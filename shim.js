@@ -188,7 +188,7 @@ async function makeDb(sb, hid, uid) {
     id: path.split('/').pop(), path,
     get: async () => snap(path),
     set: data => put(path, structuredClone(data)),
-    update: async data => { if (!cache.has(path)) throw { code: 'invalid_argument', message: 'Document does not exist' }; return put(path, merge(cache.get(path), data)); },
+    update: async data => { if (!cache.has(path)) throw { code: 'invalid_argument', message: 'Document does not exist' }; return put(path, { ...cache.get(path), ...data }); }, // top-level fields replace (like Firestore update), so removing a key inside a map really removes it
     delete: async () => { const prev = cache.get(path); cache.delete(path); notify(); const { error } = await sb.from('docs').delete().eq('household_id', hid).eq('path', path); if (error) { if (prev !== undefined) cache.set(path, prev); notify(); throw err(error); } },
     onSnapshot: (next) => { let last; const l = () => { const s = snap(path); const key = JSON.stringify(cache.get(path)); if (key !== last) { last = key; next(s); } }; listeners.add(l); setTimeout(l, 0); return () => listeners.delete(l); },
     collection: sub => collection(path + '/' + sub),
@@ -224,6 +224,27 @@ async function fnErr(e) {
   return { code: status === 429 ? 'rate_limited' : status === 401 || status === 403 ? 'not_granted' : 'unavailable', message: msg };
 }
 const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+// Fix the usual ways an AI's JSON goes wrong: a note after it, trailing commas, or an answer cut off
+// part-way (close the open strings/brackets and drop the half-written last item).
+function repairJSON(src) {
+  let t = String(src).replace(/\n_\(Answer shortened[^\n]*\)_\s*$/, '').trim();
+  const attempt = x => { try { return JSON.parse(x.replace(/,\s*([}\]])/g, '$1')); } catch { return undefined; } };
+  let r = attempt(t); if (r !== undefined) return r;
+  // walk the text, remembering where each complete value ended
+  const stack = []; let inStr = false, esc = false, lastSafe = -1, safeStack = [];
+  for (let k = 0; k < t.length; k++) {
+    const c = t[k];
+    if (inStr) { if (esc) esc = false; else if (c === '\\') esc = true; else if (c === '"') inStr = false; continue; }
+    if (c === '"') inStr = true;
+    else if (c === '{' || c === '[') stack.push(c === '{' ? '}' : ']');
+    else if (c === '}' || c === ']') { stack.pop(); lastSafe = k; safeStack = stack.slice(); if (!stack.length) break; }
+    else if (c === ',') { lastSafe = k - 1; safeStack = stack.slice(); }
+  }
+  if (lastSafe < 0) return undefined;
+  const cut = t.slice(0, lastSafe + 1).replace(/,\s*$/, '');
+  return attempt(cut + safeStack.slice().reverse().join(''));
+}
+
 function makeSample(sb) {
   const call = async (input, opts = {}) => {
     const messages = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
@@ -243,7 +264,10 @@ function makeSample(sb) {
     const s = text.replace(/```(?:json)?/g, '');
     const i = Math.min(...['[', '{'].map(c => { const k = s.indexOf(c); return k < 0 ? Infinity : k; }));
     const j = Math.max(s.lastIndexOf(']'), s.lastIndexOf('}'));
-    try { return JSON.parse(s.slice(i, j + 1)); } catch { throw { code: 'unavailable', message: 'AI returned unreadable data' }; }
+    try { return JSON.parse(s.slice(i, j + 1)); } catch { /* try to repair below */ }
+    const fixed = repairJSON(s.slice(i));
+    if (fixed !== undefined) { if (fixed && typeof fixed === 'object' && !Array.isArray(fixed)) fixed._repaired = true; return fixed; }
+    throw { code: 'unavailable', message: 'AI returned unreadable data' };
   };
   sample.limits = async () => ({ images: true });
   return sample;
