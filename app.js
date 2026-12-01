@@ -420,7 +420,7 @@ $('#wiExtra').addEventListener('input',renderWhatIf);$('#hsSave').addEventListen
 $('#wiSave').addEventListener('click',async()=>{const st=S.settings;if(!st)return;const v=+$('#wiExtra').value;const plan=(st.plan||[]).map(p=>p.id==='attack'?{...p,amount:v}:p);try{const w=await saveBudgetChange({plan});if(!w)return;toast(w==='next'?'Scheduled: '+$m(v)+'/mo extra from '+monthStartLabel(nextMonthKey()):'Plan updated: '+$m(v)+'/mo extra');logEntry('set the debt attack to '+$m(v)+'/month')}catch(e){}});
 let spMonth=null;
 function monthsAvail(){const ks=new Set(Object.keys(S.months).filter(k=>(S.months[k].items||[]).length));ks.add(todayStr().slice(0,7));return [...ks].sort().reverse()}
-function renderSpending(){
+function renderSpending(){try{renderSubs()}catch(e){console.warn(e)}
   const ms=monthsAvail();if(!spMonth||!ms.includes(spMonth))spMonth=ms[0];
   $('#monthSel').innerHTML=ms.map(k=>`<option value="${k}" ${k===spMonth?'selected':''}>${mLabel(k)}</option>`).join('');
   const tx=monthTx(spMonth);
@@ -1887,6 +1887,8 @@ DATA: ${JSON.stringify(brief)}`;
   const cats={};for(const[c,v]of Object.entries(p.categories||{}))if(FLEX.has(c)&&!NODBL.has(c))cats[c]={amount:r10(v?.amount??v),reason:String(v?.reason||'')};p.categories=cats;
   const dupe=(st.fixed||[]).filter(f=>isDebtLike(f.name)).map(f=>f.name);if(dupe.length)(p.warnings=p.warnings||[]).push(`Check your fixed bills: ${dupe.join(', ')} looks like a debt payment that's also counted under Debts. Remove it from fixed bills so it isn't subtracted twice.`);
   if(dropped.length)(p.warnings=p.warnings||[]).push(`Left out of fixed bills because they're already counted under debt payments: ${dropped.join(', ')}.`);
+  {const man=(analyzeSubscriptions().manual||[]).filter(m=>!m.covered),mt=man.reduce((a,m)=>a+(+m.amount||0),0);
+    if(mt>0){const c=p.categories.Subscriptions||(p.categories.Subscriptions={amount:0,reason:''});c.amount=r10((+c.amount||0)+mt);c.reason=(c.reason?c.reason+' · ':'')+`+${$m(mt)} you added (not on statements)`}}
   keepBuffer(p);
   SUG=p;drawSuggestion();b.disabled=false;b.textContent='Suggest again';
 }
@@ -1908,22 +1910,97 @@ function keepBuffer(p){
   (p.warnings=p.warnings||[]).unshift(need>0
     ?`Even with lower limits you're ${$m(need)} short of ${$m(MINBUF)} for surprises. Lower a goal transfer before applying.`
     :`Limits lowered by ${$m(total)} so ${$m(MINBUF)} a month stays free for surprises.`)}
-/* Subscriptions, one line each: average a month over the statement months, plus a "cancel" tick
-   that lowers the suggested Subscriptions limit straight away. */
-function subscriptionList(){
-  const s=txStats(),months=s.months.length?s.months:Object.keys(S.months||{}).sort().slice(-3),n=months.length||1,by={};
-  for(const k of months)for(const t of monthTx(k)){if(t.cat!=='Subscriptions'||!(+t.amt>0))continue;const key=normMerchant(t.desc)||'other';const e=by[key]=by[key]||{name:prettyMerchant(t.desc),total:0,months:new Set(),perMonth:{},last:'',lastAmt:0,charges:0};
-    e.total+=+t.amt;e.months.add(k);e.perMonth[k]=(e.perMonth[k]||0)+(+t.amt);e.charges++;if(t.date>=e.last){e.last=t.date;e.lastAmt=+t.amt}}
-  const latest=months[months.length-1];
-  // price per month = what it cost in the latest month it was charged (a new one isn't averaged down)
-  return Object.entries(by).map(([key,e])=>{const lm=[...e.months].sort().pop();return {key,name:e.name,monthly:Math.round(e.perMonth[lm]*100)/100,seen:e.months.size,of:n,last:e.last,lastAmt:e.lastAmt,charges:e.charges,isNew:e.months.size===1&&lm===latest&&n>1,ended:lm!==latest}}).sort((a,b)=>b.monthly-a.monthly)}
 function prettyMerchant(d){const t=String(d||'').replace(/\.(com|ca|net)\b/gi,' ').replace(/[\/_*#]+/g,' ').split(/\s+/).filter(w=>w&&!/\d/.test(w)&&w.length>1).slice(0,3).join(' ');
   return (t||String(d||'').slice(0,30)).toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase()).slice(0,36)}
+/* ---------- Subscriptions: a careful review of the statements ----------
+   1. Duplicates removed: the same charge (date + amount + merchant) uploaded from two statements counts once.
+   2. Each merchant is checked: is it a known subscription service, does it repeat monthly at a steady price?
+   3. Result per merchant: Confirmed · New · Check this (tagged Subscriptions but looks one-off) ·
+      Possibly missed (looks like a subscription but sits in another category) · Ended.
+   Changes are made by re-categorising the merchant's transactions (and remembering it), so the
+   Subscriptions total, spending averages and budget all stay consistent and nothing counts twice. */
+const SUB_KNOWN=/netflix|spotify|disney|crave|prime ?video|amazon prime|amzn prime|apple ?com ?bill|apple bill|itunes|icloud|google (one|storage|play)|youtube|microsoft|xbox|playstation|psn|nintendo|adobe|dropbox|openai|chatgpt|anthropic|claude|audible|kindle unlimited|sirius|patreon|linkedin|duolingo|canva|nytimes|new york times|globe ?(and|&) ?mail|toronto star|paramount|twitch|uber one|dashpass|skip ?plus|peloton|goodlife|fit4less|planet fitness|la fitness|anytime fitness|headspace|calm|masterclass|notion|grammarly|1password|lastpass|nordvpn|expressvpn|hulu|hbo|britbox|starz|tidal|deezer|soundcloud|substack|medium|ancestry|crunchyroll|dazn|tsn|sportsnet|fubo|apple tv|apple music|apple one|amazon music|ring protect|nest aware|costco membership|walmart\+|pc ?optimum insiders/i;
+const SUB_SKIP=new Set(['Rent & housing','Bills & utilities','Phone & internet','Insurance','Debt payments','Extra debt payment','Fees & interest','Transfers','Income','Groceries','Gas & car','Eating out','Transport']);
+function analyzeSubscriptions(){
+  const allM=Object.keys(S.months||{}).filter(k=>(S.months[k].items||[]).length).sort(),months=allM.slice(-4),latest=months[months.length-1];
+  const seen=new Map(),groups={};let dupes=0;
+  for(const k of months)for(const t of monthTx(k)){
+    if(!(+t.amt>0))continue;const mk=normMerchant(t.desc)||'other',known=SUB_KNOWN.test(String(t.desc).replace(/[._/*-]+/g,' '));
+    if(t.cat!=='Subscriptions'&&!known&&SUB_SKIP.has(t.cat))continue;
+    const dk=`${t.date}|${(+t.amt).toFixed(2)}|${mk}`;if(seen.has(dk)){if(seen.get(dk)!==(t.acct||''))dupes++;continue}seen.set(dk,t.acct||'');
+    const g=groups[mk]=groups[mk]||{key:mk,name:prettyMerchant(t.desc),known:false,cats:{},tx:[],perMonth:{},accounts:new Set()};
+    g.known=g.known||known;g.cats[t.cat]=(g.cats[t.cat]||0)+1;g.tx.push({k,id:t.id,date:t.date,amt:+t.amt});g.perMonth[k]=(g.perMonth[k]||0)+(+t.amt);if(t.acct)g.accounts.add(t.acct)}
+  const items=[];
+  for(const g of Object.values(groups)){
+    const ms=Object.keys(g.perMonth).sort(),vals=ms.map(m=>g.perMonth[m]),med=[...vals].sort((a,b)=>a-b)[Math.floor(vals.length/2)];
+    const steady=vals.every(v=>Math.abs(v-med)<=Math.max(1,med*.15)),days=g.tx.map(x=>+x.date.slice(8,10)),daySpread=Math.max(...days)-Math.min(...days);
+    const recurring=ms.length>=2&&steady&&(g.known||daySpread<=8||g.tx.length===ms.length*Math.round(g.tx.length/ms.length));
+    const isSubCat=(g.cats.Subscriptions||0)>0,mainCat=Object.entries(g.cats).sort((a,b)=>b[1]-a[1])[0][0],lastM=ms[ms.length-1],price=Math.round(g.perMonth[lastM]*100)/100;
+    let status,why;
+    if(isSubCat||g.known){
+      if(lastM!==latest&&ms.length){status='ended';why=`Not charged in ${mLabel(latest)}`}
+      else if(recurring){status='confirmed';why=`${g.known?'Known subscription service, ':''}charged every month at a steady price`}
+      else if(ms.length===1&&months.length>1&&g.known){status='new';why='Known subscription service, first charge this month'}
+      else if(ms.length===1&&months.length>1){status='check';why='Only one charge so far: could be a one-time purchase'}
+      else if(!steady){status='check';why='The amount changes a lot month to month: may be shopping, not a subscription'}
+      else{status='confirmed';why='Charged every month'}
+      if(!isSubCat){status=status==='ended'?'ended':'missed';why=`Looks like a subscription (${g.known?'known service':'repeats monthly'}) but is categorized as ${mainCat}`}
+    }else if(recurring&&price<=150){status='missed';why=`Same price every month but categorized as ${mainCat}`}
+    else continue;
+    items.push({key:g.key,name:g.name,price,months:ms,charges:g.tx.length,accounts:[...g.accounts],mainCat,status,why,known:g.known,tx:g.tx,last:g.tx.map(x=>x.date).sort().pop(),lastAmt:g.tx.sort((a,b)=>a.date<b.date?-1:1).slice(-1)[0].amt})}
+  const manual=(S.settings?.subsManual||[]).map(m=>{const cover=items.find(i=>['confirmed','new','check'].includes(i.status)&&(i.key.includes(normMerchant(m.name).split(' ')[0])||normMerchant(m.name).includes(i.key.split(' ')[0])));return {...m,covered:cover?cover.name:''}});
+  const order={confirmed:0,new:1,check:2,missed:3,ended:4};items.sort((a,b)=>order[a.status]-order[b.status]||b.price-a.price);
+  return {items,dupes,manual,months,latest}}
+/* what the budget counts as subscriptions: confirmed + new + check (they're categorized Subscriptions) + your own additions */
+function subscriptionList(){const A=analyzeSubscriptions(),n=A.months.length||1;
+  return [...A.items.filter(i=>['confirmed','new','check','ended'].includes(i.status)).map(i=>({key:i.key,name:i.name,monthly:i.price,seen:i.months.length,of:n,last:i.last,lastAmt:i.lastAmt,charges:i.charges,isNew:i.status==='new',ended:i.status==='ended',check:i.status==='check'})),
+    ...A.manual.filter(m=>!m.covered).map(m=>({key:'manual:'+m.id,name:m.name,monthly:+m.amount||0,seen:0,of:n,last:'',lastAmt:+m.amount||0,charges:0,manual:true}))].sort((a,b)=>b.monthly-a.monthly)}
+let subsWarren={};
+function renderSubs(){const el=$('#subsBody');if(!el)return;const A=analyzeSubscriptions();
+  const live=A.items.filter(i=>['confirmed','new'].includes(i.status)),chk=A.items.filter(i=>i.status==='check'),man=A.manual.filter(m=>!m.covered),tot=live.reduce((a,i)=>a+i.price,0)+man.reduce((a,m)=>a+(+m.amount||0),0),chkT=chk.reduce((a,i)=>a+i.price,0);
+  $('#sumSubs').textContent=`${live.length+man.length} · ${$c(tot)}/mo${chk.length?` · ${chk.length} to check`:''}`;
+  const cats=FLEXCATS.filter(c=>c!=='Subscriptions'&&!NODBL.has(c)).concat(['Bills & utilities','Phone & internet','Insurance']);
+  const W=k=>subsWarren[k]?`<div class="small" style="margin-top:2px">🤖 Warren: <b>${esc(subsWarren[k].verdict)}</b>${subsWarren[k].reason?' · '+esc(subsWarren[k].reason):''}</div>`:'';
+  const row=i=>`<div class="drow" style="--k:${{confirmed:'#3fbf5f',new:'#3157ff',check:'#ffb703',missed:'#8b5cf6',ended:'#868e96'}[i.status]}"><div class="drow-h"><div style="min-width:0"><b>${esc(i.name)}</b> <span class="num">${esc($c(i.price))}/mo</span>
+    <div class="small muted">${esc(i.why)} · ${i.charges} charge${i.charges===1?'':'s'} in ${i.months.map(mLabel).join(', ')}${i.accounts.length?' · '+esc(i.accounts.join(', ')):''}</div>${W(i.key)}</div></div>
+    <div class="chips" style="margin-top:6px">${i.status==='missed'?`<button type="button" data-subyes="${esc(i.key)}">It's a subscription</button>`:`<select data-subno="${esc(i.key)}" aria-label="Not a subscription: move ${esc(i.name)} to another category" style="width:auto"><option value="">Not a subscription →</option>${cats.map(c=>`<option>${esc(c)}</option>`).join('')}</select>`}</div></div>`;
+  const sec=(title,list,note)=>list.length?`<h4 style="margin:14px 0 4px">${title} <span class="muted small">${list.length}</span></h4>${note?`<p class="small muted" style="margin:0 0 4px">${note}</p>`:''}${list.map(row).join('')}`:'';
+  el.innerHTML=`<p class="small muted" style="margin:0 0 6px">Reviewed ${A.months.length} month${A.months.length===1?'':'s'} of statements (${A.months.map(mLabel).join(', ')}).${A.dupes?` <b>${A.dupes} duplicate charge${A.dupes===1?'':'s'}</b> (the same charge on two uploaded statements) counted once.`:' No duplicate charges found.'}</p>
+   ${sec('✅ Confirmed',A.items.filter(i=>i.status==='confirmed'))}
+   ${sec('🆕 New this month',A.items.filter(i=>i.status==='new'))}
+   ${sec('⚠️ Check these',A.items.filter(i=>i.status==='check'),'Tagged as subscriptions but they don\'t look like one. If it isn\'t, pick the right category.')}
+   ${sec('🔍 Possibly missed',A.items.filter(i=>i.status==='missed'),'These look like subscriptions but are in another category, so they\'re not in your Subscriptions total yet.')}
+   ${sec('⏹ Ended',A.items.filter(i=>i.status==='ended'),'Charged before but not in the latest month. Not counted in your monthly total.')}
+   <h4 style="margin:14px 0 4px">➕ Added by you</h4>${man.length||A.manual.length?A.manual.map(m=>`<div class="drow" style="--k:#00b8a9"><div class="drow-h"><div><b>${esc(m.name)}</b> <span class="num">${esc($c(+m.amount||0))}/mo</span><div class="small muted">${m.covered?`Now found on your statements as ${esc(m.covered)}, so it isn't counted twice`:'Not on your uploaded statements (e.g. paid from another card)'}</div></div><button type="button" class="ghost" data-subdel="${esc(m.id)}">Remove</button></div></div>`).join(''):'<p class="small muted" style="margin:0">Paid from an account you haven\'t uploaded? Add it here.</p>'}
+   <form id="subAdd" class="form" style="margin-top:8px"><label>Name<input id="subName" placeholder="e.g. Crave" required></label><label>A month<input id="subAmt" type="number" inputmode="decimal" min="0" step="0.01" placeholder="$" required></label><button type="submit">Add subscription</button></form>
+   <div class="row" style="margin-top:12px"><button type="button" class="ghost" id="subWarren">🤖 Ask Warren to double-check</button><span class="small muted" id="subWMsg"></span></div>
+   <p class="small"><b>Subscriptions: ${esc($c(tot))}/mo</b> (confirmed, new and added by you).${chk.length?` Plus <b>${esc($c(chkT))}</b> in "Check these": sort them out so your Subscriptions limit is right.`:''}</p>`}
+async function recatMerchant(key,cat){const byK={};for(const [k,m] of Object.entries(S.months||{})){let ch=false;const items=(m.items||[]).map(t=>{if((normMerchant(t.desc)||'other')===key&&t.cat!==cat){ch=true;return {...t,cat}}return t});if(ch)byK[k]=items}
+  for(const [k,items] of Object.entries(byK))await write('txns/'+k,{items});
+  if(S.settings)await write('app/settings',{rules:{...(S.settings.rules||{}),[key]:cat}},true);return Object.keys(byK).length}
+document.addEventListener('change',async e=>{const s0=e.target.closest?.('[data-subno]');if(!s0||!s0.value)return;const key=s0.dataset.subno,cat=s0.value,it=analyzeSubscriptions().items.find(i=>i.key===key);
+  try{await recatMerchant(key,cat);toast(`${it?.name||'It'} moved to ${cat} and remembered`);offerUndo('Moved to '+cat,()=>recatMerchant(key,'Subscriptions'))}catch(err){toast('Could not change it')}});
+document.addEventListener('click',async e=>{
+  const y=e.target.closest('[data-subyes]');if(y){const key=y.dataset.subyes,it=analyzeSubscriptions().items.find(i=>i.key===key);y.disabled=true;try{await recatMerchant(key,'Subscriptions');toast(`${it?.name||'It'} added to subscriptions`);if(it)offerUndo('Marked as subscription',()=>recatMerchant(key,it.mainCat))}catch(err){y.disabled=false}return}
+  const d=e.target.closest('[data-subdel]');if(d){const prev=S.settings?.subsManual||[],m=prev.find(x=>x.id===d.dataset.subdel);try{await write('app/settings',{subsManual:prev.filter(x=>x.id!==d.dataset.subdel)},true);offerUndo((m?.name||'Subscription')+' removed',()=>write('app/settings',{subsManual:prev},true))}catch(err){}return}
+  if(e.target.id==='subWarren'&&sample){const b=e.target,msg=$('#subWMsg'),A=analyzeSubscriptions();if(!A.items.length){msg.textContent='Nothing to check yet.';return}b.disabled=true;msg.textContent='Warren is checking…';
+    try{const list=A.items.map(i=>({key:i.key,name:i.name,merchantText:i.tx.length?undefined:'',price:i.price,months:i.months.length,charges:i.charges,category:i.mainCat,appSays:i.status}));
+      const r=await sample.json(`Here are recurring or subscription-like merchants from a Toronto household's card statements (last ${A.months.length} months). For each, decide if it is a SUBSCRIPTION (a recurring membership or service billed automatically, e.g. streaming, software, gym, memberships) or NOT (a store, restaurant, one-off purchase, bill like phone/hydro, or a loan/card payment). Return ONLY JSON {"<key>":{"verdict":"subscription|not a subscription|unsure","reason":"under 10 words"}}.\n${JSON.stringify(list)}`,{modelTier:'quick',maxTokens:1500});
+      subsWarren=r&&typeof r==='object'?r:{};delete subsWarren._repaired;renderSubs();$('#subWMsg').textContent='Warren\'s view is shown under each item. You decide: nothing changes until you pick.'}
+    catch(err){msg.textContent=err?.message||'Warren could not check right now'}b.disabled=false;return}
+});
+document.addEventListener('click',e=>{const a=e.target.closest('[data-opensubs]');if(!a)return;setTimeout(()=>{const c=$('#subsCard');if(c){c.open=true;c.scrollIntoView({behavior:'smooth',block:'start'})}},300)});
+document.addEventListener('submit',async e=>{if(e.target.id!=='subAdd')return;e.preventDefault();const name=$('#subName').value.trim(),amount=Math.round((+$('#subAmt').value||0)*100)/100;if(!name||!amount)return;
+  const A=analyzeSubscriptions(),nm=normMerchant(name),hit=A.items.find(i=>i.key.includes(nm.split(' ')[0])||nm.includes(i.key.split(' ')[0]));
+  if(hit&&['confirmed','new','check'].includes(hit.status)){toast(`${hit.name} is already counted from your statements`);return}
+  if(hit&&hit.status==='missed'){await recatMerchant(hit.key,'Subscriptions');toast(`Found ${hit.name} on your statements and marked it as a subscription`);return}
+  try{await write('app/settings',{subsManual:[...(S.settings?.subsManual||[]),{id:uid(),name:name.slice(0,40),amount,at:Date.now(),by:who()}]},true);$('#subName').value='';$('#subAmt').value='';toast('Subscription added')}catch(err){}});
+
 let SUBCUT=new Set();
 function subsRows(){const L=subscriptionList();if(!L.length)return'';const tot=L.filter(x=>!x.ended).reduce((a,x)=>a+x.monthly,0);
   return `<tr><td></td><td colspan="3" style="padding-top:0"><details class="subs" ${L.length<=8?'open':''}><summary class="small muted">${L.length} subscription${L.length===1?'':'s'} · about ${esc($c(tot))}/mo${SUBCUT.size?` · cancelling ${SUBCUT.size} saves ${esc($c(L.filter(x=>SUBCUT.has(x.key)).reduce((a,x)=>a+x.monthly,0)))}/mo`:''}${(()=>{const lim=+SUG?.categories?.Subscriptions?.amount||0,keep=L.filter(x=>!x.ended&&!SUBCUT.has(x.key)).reduce((a,x)=>a+x.monthly,0);return lim&&keep>lim+1?` · <b style="color:var(--coral)">${esc($m(keep-lim))} more than the limit: tick ones to cancel, or raise it</b>`:''})()}</summary>
-   <table class="chg" style="margin-top:4px"><thead><tr><th>Subscription</th><th class="n">A month</th><th class="n">Cancel?</th></tr></thead><tbody>${L.map(x=>`<tr${SUBCUT.has(x.key)?' style="opacity:.55;text-decoration:line-through"':''}><td>${esc(x.name)}<div class="small muted">${x.isNew?'new this month':x.ended?`not charged in ${esc(mLabel(txStats().months.slice(-1)[0]||''))}: may have ended`:x.seen<x.of?`seen ${x.seen} of ${x.of} months`:'every month'}${x.charges>x.seen?` · ${x.charges} charges`:''} · last ${esc($c(x.lastAmt))} on ${esc(x.last.slice(5))}</div></td><td class="n">${esc($c(x.monthly))}</td><td class="n"><input type="checkbox" data-subcut="${esc(x.key)}" ${SUBCUT.has(x.key)?'checked':''} aria-label="Plan to cancel ${esc(x.name)}" style="width:20px;min-height:0"></td></tr>`).join('')}</tbody></table>
-   <p class="small muted" style="margin:4px 0 0">Tick any you'll cancel: the Subscriptions limit drops by that amount. Cancelling is up to you, with each company.</p></details></td></tr>`}
+   <table class="chg" style="margin-top:4px"><thead><tr><th>Subscription</th><th class="n">A month</th><th class="n">Cancel?</th></tr></thead><tbody>${L.map(x=>`<tr${SUBCUT.has(x.key)?' style="opacity:.55;text-decoration:line-through"':''}><td>${esc(x.name)}<div class="small muted">${x.manual?'added by you':x.check?'⚠️ check: may not be a subscription':x.isNew?'new this month':x.ended?`not charged in ${esc(mLabel(txStats().months.slice(-1)[0]||''))}: may have ended`:x.seen<x.of?`seen ${x.seen} of ${x.of} months`:'every month'}${x.charges>x.seen?` · ${x.charges} charges`:''}${x.last?` · last ${esc($c(x.lastAmt))} on ${esc(x.last.slice(5))}`:''}</div></td><td class="n">${esc($c(x.monthly))}</td><td class="n"><input type="checkbox" data-subcut="${esc(x.key)}" ${SUBCUT.has(x.key)?'checked':''} aria-label="Plan to cancel ${esc(x.name)}" style="width:20px;min-height:0"></td></tr>`).join('')}</tbody></table>
+   <p class="small muted" style="margin:4px 0 0">Tick any you'll cancel: the Subscriptions limit drops by that amount. Wrong item, or one missing? <a href="#spending" data-opensubs="1" style="color:var(--blue)">Review subscriptions</a>.</p></details></td></tr>`}
 function drawSuggestion(){
   const st=S.settings,p=SUG;if(!p)return;
   const fx=n=>(st.fixed||[]).find(f=>f.name.toLowerCase()===n.toLowerCase());
