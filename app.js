@@ -177,7 +177,7 @@ const medal=(c)=>`<svg viewBox="0 0 48 48"><path d="M16 4h6l2 10-6 2zM32 4h-6l-2
 /* ---------- render ---------- */
 function render(){
   if(!S.loaded) return;
-  applyPendingIfDue();syncBudgetSnap();if((location.hash||'')==='#import')renderDocs();
+  applyPendingIfDue();syncBudgetSnap();if((location.hash||'')==='#import')renderDocs();if((location.hash||'')==='#invest')renderChecks();
   renderLevel();
   const v=(location.hash.slice(1))||'today';
   if(v==='today'||!VIEWS.includes(v)) renderToday();
@@ -1298,7 +1298,7 @@ async function seedAccounts(){if(acctSeeded||!db||!S.canWrite||!S.settings||S.se
   if(!S.accounts.length){const em=S.goals.find(g=>g.id==='emergency');if(em&&/EQ/i.test(em.name||''))try{await write('accounts/eq-emergency',{name:'EQ Bank savings (10-day notice)',owner:'Joint',type:'savings',institution:'EQ Bank',balance:+em.current||0,rate:2.5,purpose:'emergency',linkGoal:'emergency',note:'10 days\' notice to withdraw',updated:todayStr()})}catch(e){}}
   try{await write('app/settings',{accountsSeeded:true},true)}catch(e){}}
 
-const SYS_INV='You are Warren, an investment education coach for a Canadian (Toronto, Ontario) household. Use web search for current facts (index levels, interest rates, GIC/HISA rates, fund MERs, prices) and rely on them over memory. Be concrete: name specific funds and ETFs available to Canadians (ticker, MER, what it holds) as options with trade-offs, never as guarantees. Ground rules you always apply: credit cards (~20%) and CRA debt get paid before investing; money needed within ~3 years (the house) stays low-risk; long-term money follows their risk profile; favour low fees, broad diversification and account placement for tax efficiency; no market timing; past returns do not guarantee future returns; 13F data is delayed. Use their numbers. Under 420 words, short headings, bullets with "- ". End with one line: confirm with a fee-only licensed advisor before acting.';
+const SYS_INV='You are Warren, an investment education coach for a Canadian (Toronto, Ontario) household. Use web search for current facts (index levels, interest rates, GIC/HISA rates, fund MERs, prices) and rely on them over memory. Be concrete: name specific funds and ETFs available to Canadians (ticker, MER, what it holds) as options with trade-offs, never as guarantees. Ground rules you always apply: credit cards (~20%) and CRA debt get paid before investing; money needed within ~3 years (the house) stays low-risk; long-term money follows their risk profile; favour low fees, broad diversification and account placement for tax efficiency; no market timing; past returns do not guarantee future returns; 13F data is delayed. Use their numbers. Under 420 words, short headings, bullets with "- ". End with one line: confirm with a fee-only licensed advisor before acting.\nPRODUCT RULES (the app scores every product you name with these, so only suggest products likely to pass): ETFs/funds with MER at or below 0.25% for core holdings (never above 0.75%), over $500M in assets, broad diversification (100+ holdings, not a sector/theme bet), never leveraged or inverse; for single stocks: growing revenue and earnings over 5 years, return on equity above 10%, positive free cash flow, moderate debt, dividend payout under 70%, no red flags in filings. Household limits: one stock at most 5% of their investments, all single stocks at most 10%, BMO shares including the ESOP at most 10%, and avoid adding bank exposure (TJ works at BMO). Prefer broad index ETFs over single stocks. Never suggest crypto, options, penny stocks or leveraged products.\nAfter your closing line, add one final line exactly like "TICKERS: XEQT.TO, VFV.TO, AAPL" listing every specific ticker you named (add .TO for TSX listings, nothing for US), or "TICKERS: none".';
 const INV={
  market:['Market review','Give this week\'s market review. Search for current: S&P 500, TSX and Nasdaq levels and year-to-date change; Bank of Canada and Fed policy rates and next meeting dates; Canadian inflation; CAD/USD; current best Canadian HISA and 1-yr/3-yr GIC rates; S&P 500 forward P/E vs its long-term average; the 2–3 biggest risks and upcoming events. Then explain what it means for each of our goals (house money, debt payoff, 2045/2050 money).'],
  plan:['Our investment plan','Build our investment plan account by account (TJ FHSA, Ola FHSA, TFSAs, RRSPs, non-registered, and Ola\'s professional corporation from ~2029) for each goal. For long-term money compare 2–3 low-cost approaches (all-in-one asset allocation ETFs vs a DIY 3-fund portfolio) with current MERs, and give an example allocation matching our risk profile. For the house fund compare HISA ETFs, GICs and money-market funds with current yields. Give monthly contribution amounts that fit our cash flow and the debt-payoff timeline, and a projection to 2045 and 2050 at 4%, 6% and 8% (state assumptions).'],
@@ -1309,13 +1309,20 @@ const INV={
 function esopSummary(){return S.esop.map(e=>{const c=e.pct!==''&&e.pct!=null?esopCalc(e,+e.pct):null,b=esopBest(e);return {person:e.person,employer:e.employer,ticker:e.ticker,currentPct:e.pct,yourContributionPerYear:c&&Math.round(c.emp),matchPerYear:c&&Math.round(c.match),bestPct:b?.p,maxMatchPerYear:b&&Math.round(b.c.match),yourContributionsGoTo:e.split?e.split:(e.empAcct||'unknown'),eligibleEarningsBBR:e.bbr,shares:e.sharesTotal,vestedShares:e.sharesVested,value:Math.round((+e.sharesTotal||0)*esopPrice(e)),notes:'Payroll deductions: take-home pay entered in the budget is assumed to already be after these deductions.'}})}
 function invData(){return {...snapshot(),employeeSharePlans:esopSummary(),riskProfile:riskProfile(),ladderStep:(()=>{const L=ladder();const i=L.findIndex(x=>!x[2]);return i<0?'all done':L[i][0]})(),holdings:S.holdings.map(h=>({account:h.account,ticker:h.ticker,type:h.cls,units:h.units,price:h.price,value:Math.round((+h.units||0)*(+h.price||0))})),marginalTaxRates:{TJ:'~43% (Ontario, $200k)',Ola:'~31% now as resident; much higher as staff from ~2029'}}}
 let invBusy=false;
+/* Warren lists the tickers it named on a last "TICKERS:" line; turn them into one-tap scorecard checks. */
+function withTickerChips(t){const m=String(t||'').match(/\n?\s*TICKERS:\s*([^\n]*)\s*$/i);if(!m)return t;const list=m[1].split(/[,\s]+/).map(x=>x.trim().toUpperCase()).filter(x=>/^[A-Z][A-Z0-9.\-]{0,9}$/.test(x)&&x!=='NONE').slice(0,10);
+  return t.slice(0,m.index).trimEnd()+(list.length?'\n\n<!--tickers:'+list.join(',')+'-->':'')}
+const noTk=t=>String(t||'').replace(/<!--tickers:[^>]*-->/g,'').trimEnd();
+function tickerChips(t){const m=String(t||'').match(/<!--tickers:([^>]*)-->/);if(!m)return'';const L=m[1].split(',').filter(Boolean);
+  return `<div style="margin-top:12px"><div class="small muted" style="margin-bottom:4px">Run each through the scorecard before buying:</div><div class="chips">${L.map(x=>{const tsx=/\.TO$/.test(x),tk=x.replace(/\.(TO|NE|V)$/,'');return `<button type="button" data-chkt="${esc(tk)}" data-chkm="${tsx?'TSX':'US'}">🔎 Check ${esc(tk)}</button>`}).join('')}</div></div>`}
 function showSources(src){$('#invSrc').innerHTML=(src||[]).filter(s=>/^https:\/\//.test(s.url)).slice(0,10).map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="pill" style="margin:4px 6px 0 0;text-decoration:none">${esc(String(s.title||s.url).slice(0,60))}</a>`).join('')}
 async function runInv(key,extra){
   if(!sample||invBusy)return;invBusy=true;const [title,ask]=INV[key]||extra;
   $('#invTitle').textContent=title;const _st=Date.now(),_ti=setInterval(()=>{$('#invMeta').textContent='researching… '+Math.round((Date.now()-_st)/1000)+'s'},1000);$('#invMeta').textContent='researching…';$('#invOut').textContent='Searching the web and reading your numbers. This can take 30–60 seconds…';$('#invSrc').innerHTML='';
   $$('#invBtns button').forEach(b=>b.disabled=true);
   try{const r=await sample(ask+'\n\nOUR DATA:\n'+JSON.stringify(invData()),{system:SYS_INV,web:true,maxSearches:5,maxTokens:3000});
-    $('#invOut').innerHTML=r.text.trim()?mdLite(r.text):'<span class="muted">No answer came back. Please try again.</span>';showSources(r.sources);$('#invMeta').textContent=who()+' · just now';
+    r.text=withTickerChips(r.text);
+    $('#invOut').innerHTML=r.text.trim()?mdLite(noTk(r.text))+tickerChips(r.text):'<span class="muted">No answer came back. Please try again.</span>';showSources(r.sources);$('#invMeta').textContent=who()+' · just now';
     if(db&&S.canWrite)write('app/invcoach',{title,text:r.text,sources:r.sources||[],at:Date.now(),who:who()}).catch(()=>{});
   }catch(e){$('#invOut').textContent=e?.code==='rate_limited'?'The AI is busy. Try again in a minute.':(e?.message||'Something went wrong.');$('#invMeta').textContent=''}
   clearInterval(_ti);invBusy=false;$$('#invBtns button').forEach(b=>b.disabled=false);
@@ -1336,7 +1343,7 @@ async function loadWhales(refresh,summarize){
     runInv(null,['What top investors are buying','Here are well-known investors\' latest 13F changes:\n'+JSON.stringify(slim)+'\n\nSummarize the themes, which stocks more than one of them bought or sold, and anything notable. Use web search for what has happened to those stocks since the filing date. Remind us the data is delayed. Then explain how (and whether) we could get similar exposure as a small "satellite" slice of 5–10% around a low-cost core index portfolio, only after the cards and CRA are cleared.'])}
 }
 $('#wRefresh').addEventListener('click',()=>loadWhales(true,false));
-function renderInvCoach(){const c=S.invcoach;if(c&&c.text&&!invBusy&&!$('#invOut').dataset.live){$('#invTitle').textContent=c.title;$('#invMeta').textContent=`${c.who||''} · ${new Date(c.at).toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`;$('#invOut').innerHTML=mdLite(c.text);showSources(c.sources)}}
+function renderInvCoach(){const c=S.invcoach;if(c&&c.text&&!invBusy&&!$('#invOut').dataset.live){$('#invTitle').textContent=c.title;$('#invMeta').textContent=`${c.who||''} · ${new Date(c.at).toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`;$('#invOut').innerHTML=mdLite(noTk(withTickerChips(c.text)))+tickerChips(withTickerChips(c.text));showSources(c.sources)}}
 
 
 /* ---------- deleting entries ---------- */
@@ -1345,8 +1352,8 @@ const X=(path,label)=>`<button type="button" class="x" data-del="${esc(path)}" a
 let undoFn=null,undoT=null;
 function offerUndo(text,fn){undoFn=fn;$('#undoTxt').textContent=text;$('#undo').classList.add('on');clearTimeout(undoT);undoT=setTimeout(()=>{$('#undo').classList.remove('on');undoFn=null},8000)}
 $('#undoBtn').addEventListener('click',async()=>{const f=undoFn;undoFn=null;$('#undo').classList.remove('on');if(f){try{await f();toast('Restored')}catch(e){}}});
-const DELCOL={tasks:'tasks',log:'log',goals:'goals',holdings:'holdings',debts:'debts',contribs:'contribs',slips:'slips',payments:'payments',inbox:'inbox',accounts:'accounts'};
-const DELNAME={tasks:'Task',log:'Update',goals:'Goal',holdings:'Holding',contribs:'Contribution',slips:'Slip',payments:'Payment',inbox:'Notification',accounts:'Account'};
+const DELCOL={checks:'checks',tasks:'tasks',log:'log',goals:'goals',holdings:'holdings',debts:'debts',contribs:'contribs',slips:'slips',payments:'payments',inbox:'inbox',accounts:'accounts'};
+const DELNAME={checks:'Check',tasks:'Task',log:'Update',goals:'Goal',holdings:'Holding',contribs:'Contribution',slips:'Slip',payments:'Payment',inbox:'Notification',accounts:'Account'};
 function openDebtDel(item,data){
   const d=$('#delDlg');$('#delTitle').textContent='Delete '+item.name+'?';
   $('#delTxt').textContent=`Balance ${$m(item.balance)}. If it's paid off, the amount stays in your debt-free progress. If it was added by mistake, it's removed from your starting total too.`;
@@ -1373,6 +1380,230 @@ document.addEventListener('click',async e=>{
 });
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(!b)return;const t=b.dataset.edit?document.getElementById(b.dataset.edit):b.closest('.card');if(!t)return;const on=t.classList.toggle('editing');b.classList.toggle('on',on);b.textContent=on?'Done':'Edit';b.setAttribute('aria-pressed',on)});
+
+/* ---------- Check an investment: rule-based scorecard ----------
+   Numbers are computed here in code (not by the AI) so the same product always scores the same way.
+   Sources: Yahoo (5 years of monthly prices), SEC EDGAR (company financials and filing red flags),
+   and Warren's web research only for facts with no free data feed (ETF fees/size, Canadian-only filings). */
+S.checks=S.checks||[];
+const RULES_VERSION='2026-12';
+const LIMITS={single:5,stocks:10,employer:10};   // % of everything you have invested
+const BANKS=/^(BMO|RY|TD|BNS|CM|NA|CWB|LB|EQB|JPM|BAC|WFC|C|GS|MS|USB|PNC|HSBC)$/i;
+const P_=1,C_=.5,F_=0;
+const rule=(group,name,status,detail,why)=>({group,name,status,detail,why});
+const pctf=(v,d=1)=>v==null||!isFinite(v)?'—':(v>=0?'':'−')+Math.abs(v).toFixed(d)+'%';
+const nfmt=v=>v==null||!isFinite(v)?'—':Math.abs(v)>=1e9?(v/1e9).toFixed(1)+'B':Math.abs(v)>=1e6?(v/1e6).toFixed(0)+'M':Math.round(v).toLocaleString('en-CA');
+function parseAIJSON(text){const s=String(text||'').replace(/```(?:json)?/g,'');const i=s.indexOf('{'),j=s.lastIndexOf('}');if(i<0||j<i)return null;try{return JSON.parse(s.slice(i,j+1))}catch(e){return null}}
+
+/* --- price history math --- */
+function perfStats(h){
+  const m=(h.monthly||[]).filter(x=>x.a>0);if(m.length<3)return null;
+  const yrs=(Date.parse(m[m.length-1].d)-Date.parse(m[0].d))/(365.25*864e5);
+  const cagr=yrs>0?(Math.pow(m[m.length-1].a/m[0].a,1/yrs)-1)*100:null;
+  let peak=m[0].a,dd=0;for(const x of m){peak=Math.max(peak,x.a);dd=Math.min(dd,x.a/peak-1)}
+  const rets=m.slice(1).map((x,i)=>x.a/m[i].a-1),mean=rets.reduce((a,b)=>a+b,0)/rets.length;
+  const vol=Math.sqrt(rets.reduce((a,b)=>a+(b-mean)**2,0)/Math.max(1,rets.length-1))*Math.sqrt(12)*100;
+  const yAgo=m.find(x=>Date.parse(x.d)>=Date.parse(m[m.length-1].d)-365*864e5),r1=yAgo?(m[m.length-1].a/yAgo.a-1)*100:null;
+  const cut=Date.now()-365*864e5,div12=(h.dividends||[]).filter(d=>Date.parse(d.d)>=cut).reduce((a,d)=>a+(+d.amt||0),0);
+  const byYear={};for(const x of m){const y=x.d.slice(0,4);byYear[y]=byYear[y]||{first:null,last:null};if(!byYear[y].first)byYear[y].first=x;byYear[y].last=x}
+  return {years:yrs,cagr,maxDD:dd*100,vol,r1,yieldPct:h.price?div12/h.price*100:null,start:m[0].d,end:m[m.length-1].d,byYear}}
+function benchAligned(h){const b=h.benchmark?.monthly;if(!b?.length)return null;const start=h.monthly?.[0]?.d;return perfStats({monthly:b.filter(x=>x.d>=start),dividends:[],price:null})}
+function calYearReturns(h){const m=(h.monthly||[]).filter(x=>x.a>0),out={};for(let i=1;i<m.length;i++){const y=m[i].d.slice(0,4),py=m[i-1].d.slice(0,4);if(y!==py)out[py]=out[py]||null}
+  const years=[...new Set(m.map(x=>x.d.slice(0,4)))];
+  years.forEach((y,i)=>{const lastPrev=i?m.filter(x=>x.d.slice(0,4)===years[i-1]).pop():null,last=m.filter(x=>x.d.slice(0,4)===y).pop();if(lastPrev&&last)out[y]=(last.a/lastPrev.a-1)*100});
+  return out}
+
+/* --- household fit (applies to every product) --- */
+function holdingValue(ticker){const t=ticker.toUpperCase();let v=S.holdings.filter(h=>(h.ticker||'').toUpperCase()===t).reduce((a,h)=>a+hVal(h),0);
+  if(!S.holdings.some(h=>String(h.id||'').startsWith('esop-')))for(const e of S.esop||[])if((e.ticker||'').toUpperCase()===t)v+=(+e.sharesTotal||0)*esopPrice(e);
+  return v}
+function fitRules(ctx){
+  const out=[],{kind,amount,goal,ticker,name,assetClass}=ctx,isStock=kind==='stock',equity=isStock||!['Bonds','Cash / GIC / HISA'].includes(assetClass);
+  const hi=S.debts.filter(d=>['card','tax'].includes(d.kind)&&(+d.balance||0)>0),hiBal=hi.reduce((a,d)=>a+(+d.balance||0),0);
+  if(hi.length){const amt=amount||1000,rate=hi.reduce((a,d)=>a+estRate(d)*(+d.balance||0),0)/hiBal;
+    out.push(rule('fit','High-interest debt first','fail',`${$m(hiBal)} on cards and CRA at about ${rate.toFixed(1)}%`,`Putting ${$m(amt)} on that debt instead saves about ${$m(amt*rate/100)} a year in interest, a guaranteed return no investment can promise. You asked to see the scorecard anyway: treat this as research for later.`))}
+  else out.push(rule('fit','High-interest debt first','pass','No card or CRA balances','Nothing at 20% is competing with this money.'));
+  const ef=S.goals.find(g=>g.id==='emergency');
+  if(ef&&(+ef.current||0)<(+ef.target||0))out.push(rule('fit','Emergency fund','caution',`${$m(ef.current)} of ${$m(ef.target)}`,'Top up the emergency fund before taking investment risk, so a surprise bill never forces you to sell at a loss.'));
+  else if(ef)out.push(rule('fit','Emergency fund','pass','Full','You have a cushion, so this money can stay invested through bad years.'));
+  if(goal==='house'&&equity)out.push(rule('fit','Timeline','fail','House money (needed within ~3 years)',`${isStock?'A single stock':'A stock fund'} can drop 30%+ in a year and take years to recover. House money belongs in a HISA, GIC or money-market fund inside the FHSA.`));
+  else if(goal==='mid'&&equity)out.push(rule('fit','Timeline','caution','Needed in 3–5 years','Stocks need 5+ years to ride out a downturn. Use a balanced or bond-heavy mix for this money.'));
+  else out.push(rule('fit','Timeline','pass',goal==='long'?'5+ years (retirement)':'Short-term money, low-risk product','The timeline suits this kind of product.'));
+  const usListed=ctx.currency==='USD';
+  out.push(rule('fit','Best account','pass',goal==='house'?'FHSA':usListed?'RRSP':'TFSA, then RRSP',
+    goal==='house'?'The FHSA gives a tax deduction now and tax-free withdrawal for a first home.':usListed?'US-listed products in an RRSP avoid the 15% US tax on dividends that a TFSA can\'t recover. Your RRSP room depends on your returns being filed.':'Growth is tax-free in a TFSA. Use the RRSP when you need the tax deduction (TJ\'s bracket is high).'));
+  const rp=riskProfile();
+  if(!rp)out.push(rule('fit','Matches your risk profile','caution','Quiz not taken','Take the investor quiz on this page so the app can check this.'));
+  else if(isStock&&rp.equity<60)out.push(rule('fit','Matches your risk profile','caution',`${rp.name} (${rp.equity}% stocks)`,'Single stocks swing more than your profile is built for. A broad ETF fits better.'));
+  else if(equity&&rp.equity<40)out.push(rule('fit','Matches your risk profile','caution',`${rp.name} (${rp.equity}% stocks)`,'This is mostly stocks; your profile leans conservative.'));
+  else out.push(rule('fit','Matches your risk profile','pass',`${rp.name} (${rp.equity}% stocks)`,'Fits the risk level from your quiz.'));
+  const total=portfolio().value+(amount||0);
+  if(isStock){const pos=holdingValue(ticker)+(amount||0),share=total?pos/total*100:100;
+    out.push(rule('fit',`One stock ≤ ${LIMITS.single}% of investments`,share<=LIMITS.single?'pass':'fail',`${$m(pos)} of ${$m(total)} = ${share.toFixed(1)}%`,share<=LIMITS.single?'Small enough that one bad company can\'t sink your plan.':`Keep it to about ${$m(total*LIMITS.single/100)} or less.${total<20000?' With a small portfolio this limit is tight; it loosens as you invest more.':''}`));
+    const singles=new Set([ticker.toUpperCase(),...(S.esop||[]).map(e=>(e.ticker||'').toUpperCase()),...S.checks.filter(c=>c.kind==='stock').map(c=>c.ticker)]);
+    const stocksVal=[...singles].reduce((a,t)=>a+(t===ticker.toUpperCase()?pos:holdingValue(t)),0),sShare=total?stocksVal/total*100:100;
+    out.push(rule('fit',`All single stocks ≤ ${LIMITS.stocks}%`,sShare<=LIMITS.stocks?'pass':'fail',`${$m(stocksVal)} = ${sShare.toFixed(1)}% (includes ESOP shares)`,sShare<=LIMITS.stocks?'Most of your money stays in diversified funds.':'Too much would ride on a few companies. Use a broad ETF for the rest.'))}
+  const emp=(S.esop||[]).map(e=>(e.ticker||'').toUpperCase()).filter(Boolean);
+  if(emp.includes(ticker.toUpperCase())){const v=holdingValue(ticker)+(amount||0),sh=total?v/total*100:100;
+    out.push(rule('fit',`Employer shares ≤ ${LIMITS.employer}%`,sh<=LIMITS.employer?'pass':'fail',`${$m(v)} = ${sh.toFixed(1)}%`,'Your paycheque already depends on this company. If it struggles, your job and savings could fall together.'))}
+  else if(BANKS.test(ticker)||/\bbank|banque|bancorp\b/i.test(name||''))out.push(rule('fit','Bank exposure','caution','Another bank','You already own BMO through the ESOP and work there. A second bank adds to the same risk.'));
+  return out}
+
+/* --- ETF / fund rules --- */
+function fundRules(ctx,f,perf,bench){
+  const out=[];if(!f){out.push(rule('product','Fund facts','caution','Could not look up the fund\'s fees and size','Try again later, or check the issuer\'s fund page.'));return out}
+  if(f.leveraged||f.inverse)out.push(rule('product','Leveraged or inverse','fail',f.leveraged?'Leveraged':'Inverse','Built for day-trading: they lose value over time even when the market goes your way. Never suggested.'));
+  const mer=+f.mer;if(isFinite(mer)&&f.mer!=null)out.push(rule('product','Fee (MER)',mer<=.25?'pass':mer<=.75?'caution':'fail',mer.toFixed(2)+'% a year',mer<=.25?'Low cost: more of the return stays with you.':`On $10,000 that's ${$m(mer*100)} a year. ${mer>.75?'Cheaper index ETFs do the same job for ~0.2%.':'Fine for a specialty fund; for a core holding look for ≤0.25%.'}`));
+  else out.push(rule('product','Fee (MER)','caution','Not found','Check the fee on the issuer\'s page before buying.'));
+  const aum=+f.aumMillions;if(f.aumMillions!=null&&isFinite(aum))out.push(rule('product','Fund size',aum>=500?'pass':aum>=100?'caution':'fail',`${aum>=1000?(aum/1000).toFixed(1)+'B':Math.round(aum)+'M'} ${f.aumCurrency||''}`,aum>=500?'Big and established: unlikely to close.':'Small funds are more likely to close or trade with wide price gaps.'));
+  const idx=f.index5yAnnualizedPct;
+  if(perf&&perf.years<4.5)out.push(rule('product','Tracks its index','caution',`Only ${perf.years.toFixed(1)} years of history`,'Too new to judge how well it follows its index.'));
+  else if(idx!=null&&isFinite(+idx)&&perf?.cagr!=null){const gap=+idx-perf.cagr;out.push(rule('product','Tracks its index',gap<=.5?'pass':gap<=1.5?'caution':'fail',`${pctf(perf.cagr)}/yr vs index ${pctf(+idx)}/yr`,gap<=.5?'Follows its index closely, as it should.':`Lags its index by ${gap.toFixed(1)}% a year, mostly fees and costs.`))}
+  const hc=+f.holdingsCount,t10=+f.top10WeightPct,theme=f.sectorOrThemeFocus&&!/^none$/i.test(f.sectorOrThemeFocus);
+  if(theme)out.push(rule('product','Diversification','fail',`Focused on ${f.sectorOrThemeFocus}`,'A sector or theme bet. Fine as a small extra, not as a core holding.'));
+  else if(hc>=100&&(!t10||t10<=40))out.push(rule('product','Diversification','pass',`${nfmt(hc)} holdings${t10?`, top 10 = ${t10.toFixed(0)}%`:''}`,'Spread across many companies.'));
+  else if(f.holdingsCount!=null)out.push(rule('product','Diversification','caution',`${nfmt(hc)} holdings${t10?`, top 10 = ${t10.toFixed(0)}%`:''}`,'Concentrated in a few holdings.'));
+  const same=S.holdings.filter(h=>(h.ticker||'').toUpperCase()===ctx.ticker.toUpperCase()),simi=S.holdings.filter(h=>h.cls&&h.cls===f.assetClass&&f.assetClass==='All-in-one ETF'&&(h.ticker||'').toUpperCase()!==ctx.ticker.toUpperCase());
+  out.push(rule('product','Overlap with what you own',same.length?'caution':simi.length?'caution':'pass',same.length?'You already own it':simi.length?`Similar to ${simi.map(h=>h.ticker).join(', ')}`:'No overlap found',same.length?'Adding more is fine; just know it isn\'t new diversification.':simi.length?'Two all-in-one ETFs mostly own the same things. Pick one.':'Adds something you don\'t already have.'));
+  if(perf)out.push(perfRule(perf,bench,true));
+  return out}
+function perfRule(perf,bench,isFund){
+  const b=bench?.cagr,gap=b!=null&&perf.cagr!=null?perf.cagr-b:null;
+  const st=perf.maxDD<-50?'caution':gap!=null&&gap<-5?'caution':'pass';
+  return rule('product','5-year price history (reality check)',st,`${pctf(perf.cagr)}/yr${b!=null?` vs ${pctf(b)}/yr for the market`:''} · worst drop ${pctf(perf.maxDD,0)}`,
+    `${perf.maxDD<-50?'It once lost more than half its value: be ready for that. ':''}${gap!=null&&gap<-5?'It trailed the market by a lot. ':''}Past returns don't predict future ones, so this never counts in a product's favour; it only flags extreme risk.`)}
+
+/* --- single-stock rules --- */
+function stockRules(ctx,fin,web,perf,bench,h){
+  const out=[],Y=(fin?.years?.length?fin.years:(web?.years||[])).filter(y=>y&&y.end).sort((a,b)=>a.end<b.end?-1:1).slice(-6),src=fin?.years?.length?'SEC filings':'web research';
+  const bank=!!web?.isBank||/\b(bank|banque|bancorp|financial|insurance|assurance|trust)\b/i.test(ctx.name||'')||BANKS.test(ctx.ticker);
+  const ups=k=>{let up=0,n=0;for(let i=1;i<Y.length;i++){const a=Y[i-1][k],b=Y[i][k];if(a==null||b==null)continue;n++;if(b>a)up++}return {up,n}};
+  const growth=(k,label)=>{const g=ups(k);if(g.n<2)return rule('product',label,'caution','Not enough years found',`Couldn't find ${label.toLowerCase()} for enough years (${src}).`);
+    const ok=g.up>=Math.ceil(g.n*.75),mid=g.up>=Math.ceil(g.n*.5);return rule('product',label,ok?'pass':mid?'caution':'fail',`Up in ${g.up} of ${g.n} years`,ok?'Grew steadily.':mid?'Grew some years, shrank others.':'Mostly shrinking.')};
+  if(!Y.length){out.push(rule('product','Company results','caution','No financial data found','The scorecard can\'t judge the business. Check its annual report before buying.'))}
+  else{
+    out.push(growth('revenue','Revenue growth'));out.push(growth(Y.some(y=>y.eps!=null)?'eps':'netIncome','Earnings growth'));
+    const L=Y[Y.length-1],roe=L.equity?L.netIncome/L.equity*100:null;
+    if(roe!=null)out.push(rule('product','Profitability (return on equity)',roe>=10?'pass':roe>=5?'caution':'fail',pctf(roe),roe>=10?'Earns a good return on shareholders\' money.':'Weak return on the money invested in the business.'));
+    if(!bank){
+      const f=Y.filter(y=>y.fcf!=null),pos=f.filter(y=>y.fcf>0).length;
+      if(f.length>=3)out.push(rule('product','Free cash flow',pos>=f.length-1?'pass':pos>=f.length-2?'caution':'fail',`Positive in ${pos} of ${f.length} years`,'Cash left after running and investing in the business, which pays dividends and debt.'));
+      const sf=f.reduce((a,y)=>a+y.fcf,0),sn=f.reduce((a,y)=>a+(y.netIncome||0),0);
+      if(f.length>=3&&sn>0){const q=sf/sn;out.push(rule('product','Cash backs up profits',q>=.8?'pass':q>=.5?'caution':'fail',`Cash = ${(q*100).toFixed(0)}% of profits`,q>=.8?'Reported profits turn into real cash.':'Profits aren\'t turning into cash. That can be an accounting warning sign.'))}
+      if(L.debt!=null&&L.equity){const de=L.debt/L.equity;out.push(rule('product','Debt level',de<=1?'pass':de<=2?'caution':'fail',`Debt/equity ${de.toFixed(2)}`,de<=1?'Manageable debt.':'Heavy borrowing makes bad years worse.'))}
+      const op=L.opIncome??(L.netIncome!=null&&L.interest!=null?L.netIncome+L.interest:null);
+      if(op!=null&&L.interest){const cov=op/Math.abs(L.interest);out.push(rule('product','Interest covered',cov>=5?'pass':cov>=2?'caution':'fail',`${cov.toFixed(1)}× earnings`,cov>=5?'Easily pays its interest.':'Interest eats a big part of earnings.'))}
+    } else out.push(rule('product','Cash flow & debt tests','pass','Skipped for banks and insurers','Their cash flow and debt work differently (deposits are their raw material), so these tests don\'t apply.'));
+    const curOk=!fin?.currency||!h.currency||fin.currency===h.currency;
+    if(L.eps!=null&&h.price&&curOk){
+      if(L.eps<=0)out.push(rule('product','Price vs earnings (P/E)','fail','Losing money','No earnings to pay for: a bet on a turnaround.'));
+      else{const pe=h.price/L.eps,hist=Y.filter(y=>y.eps>0).map(y=>{const mm=(h.monthly||[]).filter(x=>x.d<=y.end).pop();return mm?mm.c/y.eps:null}).filter(x=>x&&isFinite(x)),avg=hist.length?hist.reduce((a,b)=>a+b,0)/hist.length:null,r=avg?pe/avg:null;
+        out.push(rule('product','Price vs earnings (P/E)',r==null?(pe<=25?'pass':'caution'):r<=1.1?'pass':r<=1.4?'caution':'fail',`P/E ${pe.toFixed(1)}${avg?` vs its ${hist.length}-yr avg ${avg.toFixed(1)}`:''}`,r==null?'No history to compare with.':r<=1.1?'Not expensive compared with its own history.':'Priced well above its usual level: expectations are high.'))}}
+    else if(L.eps!=null)out.push(rule('product','Price vs earnings (P/E)','caution','Not compared','The filings and the share price are in different currencies.'));
+    const dps=perf?.yieldPct&&h.price?perf.yieldPct/100*h.price:null,payout=L.dividends&&L.netIncome>0?Math.abs(L.dividends)/L.netIncome*100:dps&&L.eps>0&&curOk?dps/L.eps*100:null;
+    if(payout!=null)out.push(rule('product','Dividend safety',payout<70?'pass':payout<=100?'caution':'fail',`Pays out ${payout.toFixed(0)}% of profits`,payout<70?'Room to keep paying, even in a soft year.':'Little room: the dividend could be cut if profits dip.'));
+    else out.push(rule('product','Dividend safety','pass','No dividend','Not a dividend payer, so nothing to cut.'));
+    const sh=Y.filter(y=>y.shares>0);if(sh.length>=3){const yrs=(Date.parse(sh[sh.length-1].end)-Date.parse(sh[0].end))/(365.25*864e5),g=yrs>0?(Math.pow(sh[sh.length-1].shares/sh[0].shares,1/yrs)-1)*100:0;
+      out.push(rule('product','Share count',g<=2?'pass':g<=5?'caution':'fail',`${g>=0?'+':''}${g.toFixed(1)}% a year`,g<=0?'Buying back shares: your slice grows.':g<=2?'Barely changing.':'Issuing lots of new shares shrinks your slice.'))}
+  }
+  const flags=[...(fin?.flags||[]),...((web?.redFlags||[]).filter(f=>f&&f.text))];if(web?.goingConcern)flags.push({level:'fail',text:'Auditor raised a going-concern doubt'});
+  const fl=flags.some(f=>f.level==='fail')?'fail':flags.length?'caution':'pass';
+  out.push(rule('product','Red flags in filings',fl,flags.length?flags.slice(0,3).map(f=>f.text+(f.date?` (${f.date})`:'')).join('; '):fin?'None in the last 3 years':'None found',fl==='pass'?`Checked ${fin?'SEC filings for late filings, restatements and auditor changes':'recent news and reports'}${web?.insiderNet6mo&&web.insiderNet6mo!=='unknown'?`. Insiders, last 6 months: ${web.insiderNet6mo}`:''}.`:'Serious warning signs. Read the filings before going further.'));
+  if(web?.insiderNet6mo==='selling')out.push(rule('product','Insider selling','caution','Insiders mostly selling (6 months)','Not always bad (taxes, diversification), but worth a look.'));
+  if(h.price!=null&&h.price<1)out.push(rule('product','Penny stock','fail',`Price $${h.price}`,'Under $1: easy to manipulate and very risky. Never suggested.'));
+  if(perf)out.push(perfRule(perf,bench,false));
+  return out}
+
+/* --- verdict --- */
+function grade(rules){
+  const prod=rules.filter(r=>r.group==='product'),fit=rules.filter(r=>r.group==='fit'),val={pass:P_,caution:C_,fail:F_};
+  const hard=prod.some(r=>r.status==='fail'&&/Leveraged|Penny|Red flags|Crypto/.test(r.name));
+  const score=prod.length?Math.round(prod.reduce((a,r)=>a+val[r.status],0)/prod.length*100):0;
+  const product=hard?'Weak':score>=75?'Strong':score>=55?'Mixed':'Weak';
+  const verdict=fit.some(r=>r.status==='fail')||product==='Weak'?'Doesn\'t fit now':fit.some(r=>r.status==='caution')||product==='Mixed'?'Fits with caution':'Fits';
+  return {score,product,verdict}}
+
+/* --- run a check --- */
+let chkBusy=false,CHK=null;
+async function runCheck(opts){
+  if(chkBusy)return;const msg=$('#chkMsg');const ticker=String(opts.ticker||'').trim().toUpperCase().replace(/\s+/g,'');if(!ticker){msg.textContent='Type a ticker first.';return}
+  if(!window.OMP?.history){msg.textContent='Checking needs the online version of the app.';return}
+  chkBusy=true;$('#chkGo').disabled=true;const st=Date.now(),tick=setInterval(()=>{msg.textContent=msg.dataset.step+' '+Math.round((Date.now()-st)/1000)+'s'},1000);const step=t=>{msg.dataset.step=t;msg.textContent=t};
+  try{
+    step('Getting 5 years of prices…');
+    const h=await OMP.history(ticker,opts.market||'');
+    const type=String(h.type||'').toUpperCase(),kind=type==='EQUITY'?'stock':type==='ETF'?'etf':type==='MUTUALFUND'?'fund':type==='CRYPTOCURRENCY'?'crypto':'other';
+    const perf=perfStats(h),bench=benchAligned(h);
+    let fin=null,web=null,sources=[{title:'Yahoo Finance price history',url:`https://finance.yahoo.com/quote/${encodeURIComponent(h.symbol)}`}];
+    if(kind==='stock'){
+      step('Reading company filings…');try{fin=await OMP.fundamentals(ticker);if(fin?.url)sources.push({title:fin.source,url:fin.url})}catch(e){fin=null}
+      const needYears=!(fin?.years?.length>=3);
+      if(sample){step(needYears?'Researching annual reports (no SEC filings)…':'Checking news and insider activity…');
+        try{const r=await sample(`For the stock ${ticker} (${h.name}, ${h.exchange}), research ${needYears?'its last 5 fiscal years of annual results from its annual reports/SEDAR+ or reliable financial data sites, and ':''}any going-concern doubts, restatements, regulatory actions or late filings in the last 3 years, and whether insiders were net buying or selling in the last 6 months. Return ONLY JSON:
+{"isBank":false,"sector":""${needYears?',"currency":"CAD","years":[{"end":"YYYY-MM-DD","revenue":0,"netIncome":0,"opIncome":0,"ocf":0,"capex":0,"equity":0,"debt":0,"interest":0,"eps":0,"shares":0,"dividends":0}]':''},"goingConcern":false,"redFlags":[{"level":"fail|caution","text":"","date":"YYYY-MM-DD"}],"insiderNet6mo":"buying|selling|mixed|unknown"}
+${needYears?'Amounts in full currency units (not millions); capex and dividends as positive numbers; null when unknown. ':''}Only list real, sourced red flags; an empty list is fine.`,{web:true,maxSearches:4,maxTokens:1800,system:'You are a careful financial data researcher. Report only facts you found; use null when unsure.'});
+          web=parseAIJSON(r.text);(r.sources||[]).slice(0,6).forEach(s=>sources.push(s))}catch(e){web=null}}
+    }else if((kind==='etf'||kind==='fund')&&sample){
+      step('Looking up the fund\'s fees, size and holdings…');
+      try{const r=await sample(`Look up the ${kind==='etf'?'ETF':'mutual fund'} ${ticker} (${h.name}, ${h.exchange}) on the issuer's website or a reliable fund data site. Return ONLY JSON:
+{"issuer":"","mer":0.2,"aumMillions":0,"aumCurrency":"CAD","holdingsCount":0,"top10WeightPct":0,"indexName":"","index5yAnnualizedPct":null,"leveraged":false,"inverse":false,"sectorOrThemeFocus":"none","assetClass":"${ACLS.join('|')}","distributionYieldPct":0,"inceptionDate":"YYYY-MM-DD"}
+mer is the management expense ratio in % (0.20 means 0.20%). index5yAnnualizedPct is the 5-year annualized total return of the index it tracks, if published. sectorOrThemeFocus is "none" for broad-market funds. null when unknown.`,{web:true,maxSearches:3,maxTokens:1200,system:'You are a careful fund data researcher. Report only facts you found; use null when unsure.'});
+        web=parseAIJSON(r.text);(r.sources||[]).slice(0,6).forEach(s=>sources.push(s))}catch(e){web=null}}
+    step('Scoring…');
+    const ctx={ticker,name:h.name,kind,currency:h.currency,amount:+opts.amount||0,goal:opts.goal||'long',assetClass:web?.assetClass||(kind==='stock'?(h.currency==='USD'?'US stocks':'Canadian stocks'):'Other')};
+    let rules=[];
+    if(kind==='crypto')rules.push(rule('product','Crypto','fail','Cryptocurrency','No earnings, cash flow or fees to judge, and extreme swings. Never suggested.'));
+    else if(kind==='stock')rules=stockRules(ctx,fin,web,perf,bench,h);
+    else if(kind==='etf'||kind==='fund')rules=fundRules(ctx,web,perf,bench);
+    else{rules.push(rule('product','Product type','caution',type||'Unknown','The scorecard covers stocks, ETFs and mutual funds.'));if(perf)rules.push(perfRule(perf,bench,true))}
+    if(kind==='fund'&&web?.mer!=null&&+web.mer>1)rules.push(rule('product','Cheaper ETF available','caution',`MER ${(+web.mer).toFixed(2)}%`,`A broad index ETF does a similar job for about 0.2%. On $10,000 that's about ${$m((+web.mer-.2)*100)} a year saved.`));
+    rules=[...fitRules(ctx),...rules];
+    const g=grade(rules);
+    CHK={ticker,symbol:h.symbol,name:h.name,exchange:h.exchange,kind,currency:h.currency,price:h.price,asOf:h.asOf,goal:ctx.goal,amount:ctx.amount,person:opts.who||who(),
+      perf:perf?{cagr:perf.cagr,maxDD:perf.maxDD,vol:perf.vol,r1:perf.r1,yieldPct:perf.yieldPct,years:perf.years,start:perf.start}:null,bench:bench?{name:h.benchmark?.name,cagr:bench.cagr,maxDD:bench.maxDD}:null,
+      yearly:calYearReturns(h),benchYearly:h.benchmark?calYearReturns({monthly:h.benchmark.monthly.filter(x=>x.d>=h.monthly[0].d)}):{},
+      spark:(h.monthly||[]).map(x=>x.a),benchSpark:h.benchmark?h.benchmark.monthly.filter(x=>x.d>=h.monthly[0].d).map(x=>x.a):[],
+      rules,...g,sources:sources.filter(s=>/^https:\/\//.test(s.url||'')).slice(0,10),at:Date.now(),by:who(),rulesVersion:RULES_VERSION,warrenNote:''};
+    drawCheck(CHK);msg.textContent='';
+    if(db&&S.canWrite){const id=uid();write('checks/'+id,{...CHK}).then(()=>{CHK.id=id}).catch(()=>{})}
+  }catch(e){msg.textContent=(e?.message||'Could not check that ticker')+(/No price history/.test(e?.message||'')?'':'. Try again, or pick the market (TSX or US).')}
+  finally{clearInterval(tick);chkBusy=false;$('#chkGo').disabled=false}}
+
+/* --- drawing --- */
+const VCOL={'Fits':'p-g','Fits with caution':'p-y','Doesn\'t fit now':'p-r'},SICON={pass:'✅',caution:'⚠️',fail:'❌'};
+function sparkSVG(a,b){if(!a?.length)return'';const W=300,H=70,n=a.length,norm=s=>s.map(v=>v/s[0]*10000),A=norm(a),B=b?.length?norm(b):[],all=[...A,...B],mx=Math.max(...all),mn=Math.min(...all);
+  const path=s=>s.map((v,i)=>`${i?'L':'M'}${(i/(s.length-1)*W).toFixed(1)},${(H-4-(v-mn)/(mx-mn||1)*(H-8)).toFixed(1)}`).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:70px">${B.length?`<path d="${path(B)}" fill="none" stroke="currentColor" opacity=".35" stroke-width="1.5"/>`:''}<path d="${path(A)}" fill="none" stroke="#3157ff" stroke-width="2.5"/></svg>`}
+function drawCheck(c){const el=$('#chkOut');if(!c){el.innerHTML='';return}
+  const fit=c.rules.filter(r=>r.group==='fit'),prod=c.rules.filter(r=>r.group==='product'),hiDebt=fit.find(r=>r.name==='High-interest debt first'&&r.status==='fail');
+  const rows=L=>L.map(r=>`<details class="rrow"><summary><span>${SICON[r.status]} <b>${esc(r.name)}</b></span><span class="small muted" style="text-align:right">${esc(r.detail)}</span></summary><p class="small" style="margin:6px 0 4px">${esc(r.why)}</p></details>`).join('');
+  const yrs=Object.keys(c.yearly||{}).sort().slice(-5);
+  el.innerHTML=`<div class="card" style="margin-top:12px">
+   <div class="row"><div><h3 style="margin:0">${esc(c.ticker)} <span class="muted small">${esc(c.name||'')}</span></h3><div class="small muted">${esc({stock:'Stock',etf:'ETF',fund:'Mutual fund',crypto:'Crypto',other:'Other'}[c.kind]||c.kind)} · ${esc(c.exchange||'')} · ${c.price!=null?esc((c.currency==='USD'?'US':'')+$c(c.price)):''} on ${esc(c.asOf||'')}</div></div>
+   <div style="text-align:right"><span class="pill ${VCOL[c.verdict]||''}" style="font-size:15px">${esc(c.verdict)}</span><div class="small muted" style="margin-top:4px">Product: <b>${esc(c.product)}</b> (${c.score}/100)</div></div></div>
+   ${hiDebt?`<div class="banner" style="margin:10px 0">⚠️ You still have ${esc(hiDebt.detail)}. This scorecard is for research: paying that debt first is a guaranteed return that beats any investment here.</div>`:''}
+   ${c.perf?`<div class="grid g2" style="margin-top:10px;align-items:center"><div>${sparkSVG(c.spark,c.benchSpark)}<div class="small muted">Growth of $10,000 since ${esc(c.perf.start)} <span style="color:#3157ff">●</span> ${esc(c.ticker)} <span style="opacity:.5">●</span> ${esc(c.bench?.name||'market')}</div></div>
+     <div class="small"><div class="kv"><span>5-yr return / yr</span><b>${esc(pctf(c.perf.cagr))}${c.bench?` <span class="muted">vs ${esc(pctf(c.bench.cagr))}</span>`:''}</b></div><div class="kv"><span>Last 12 months</span><b>${esc(pctf(c.perf.r1))}</b></div><div class="kv"><span>Worst drop</span><b>${esc(pctf(c.perf.maxDD,0))}</b></div><div class="kv"><span>Ups and downs (volatility)</span><b>${esc(pctf(c.perf.vol,0))}/yr</b></div>${c.perf.yieldPct?`<div class="kv"><span>Dividend / distribution yield</span><b>${esc(pctf(c.perf.yieldPct,2))}</b></div>`:''}</div></div>
+     ${yrs.length?`<div class="scroll" style="margin-top:8px"><table class="chg"><thead><tr><th>Year</th>${yrs.map(y=>`<th class="n">${y}</th>`).join('')}</tr></thead><tbody><tr><td>${esc(c.ticker)}</td>${yrs.map(y=>`<td class="n">${esc(pctf(c.yearly[y],0))}</td>`).join('')}</tr>${Object.keys(c.benchYearly||{}).length?`<tr><td class="muted">${esc(c.bench?.name||'Market')}</td>${yrs.map(y=>`<td class="n muted">${esc(pctf(c.benchYearly[y],0))}</td>`).join('')}</tr>`:''}</tbody></table></div>`:''}`:''}
+   <h4 style="margin:14px 0 4px">Does it fit us?</h4>${rows(fit)}
+   <h4 style="margin:14px 0 4px">Is it a good product?</h4>${rows(prod)}
+   ${c.warrenNote?`<div class="ai" style="margin-top:12px">${mdLite(c.warrenNote)}</div>`:''}
+   <div class="row" style="margin-top:12px"><button type="button" class="ghost" id="chkWarren">${c.warrenNote?'Ask Warren again':'Ask Warren to explain'}</button></div>
+   <div style="margin-top:8px">${(c.sources||[]).map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="pill" style="margin:4px 6px 0 0;text-decoration:none">${esc(String(s.title||s.url).slice(0,50))}</a>`).join('')}</div>
+   <p class="small muted" style="margin:8px 0 0">Rules version ${esc(c.rulesVersion||'')}. Data from Yahoo Finance (delayed), SEC EDGAR and web research on ${esc(new Date(c.at).toLocaleDateString('en-CA'))}. Education, not financial advice. Past performance does not predict future returns.</p></div>`}
+function renderChecks(){const el=$('#chkList');if(!el)return;const L=[...S.checks].sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,30);
+  $('#sumChk').textContent=L.length?`${L.length} saved check${L.length===1?'':'s'}`:'Scorecard for any stock, ETF or fund';
+  el.innerHTML=L.length?L.map(c=>`<div class="drow" style="--k:${c.verdict==='Fits'?'#3fbf5f':c.verdict==='Fits with caution'?'#ffb703':'#ff5d73'}"><div class="drow-h"><div><b>${esc(c.ticker)}</b> <span class="pill ${VCOL[c.verdict]||''}">${esc(c.verdict)}</span><div class="small muted">${esc(c.name||'')} · ${esc(new Date(c.at||0).toLocaleDateString('en-CA',{month:'short',day:'numeric'}))}${c.by?' · '+esc(c.by):''}</div></div><div class="chips"><button type="button" data-chkopen="${esc(c.id)}">Open</button>${X('checks/'+c.id,'check')}</div></div></div>`).join(''):'<p class="muted small">No checks yet.</p>'}
+document.addEventListener('click',async e=>{
+  const o=e.target.closest('[data-chkopen]');if(o){const c=S.checks.find(x=>x.id===o.dataset.chkopen);if(c){CHK=c;drawCheck(c);$('#chkOut').scrollIntoView({behavior:'smooth',block:'start'})}return}
+  const t=e.target.closest('[data-chkt]');if(t){const card=$('#chkCard');if(card)card.open=true;$('#chkTicker').value=t.dataset.chkt;$('#chkMkt').value=t.dataset.chkm||'';card?.scrollIntoView({behavior:'smooth',block:'start'});runCheck({ticker:t.dataset.chkt,market:t.dataset.chkm||'',goal:$('#chkGoal').value,amount:$('#chkAmt').value,who:$('#chkWho').value});return}
+  if(e.target.id==='chkGo'){e.target.blur();runCheck({ticker:$('#chkTicker').value,market:$('#chkMkt').value,goal:$('#chkGoal').value,amount:$('#chkAmt').value,who:$('#chkWho').value});return}
+  if(e.target.id==='chkWarren'&&CHK&&sample){const b=e.target;b.disabled=true;b.textContent='Warren is thinking…';
+    try{const r=await sample(`Explain this investment scorecard to a Toronto couple in plain, friendly words (they are not finance experts). 4-6 short bullet points: what the product is, the 2-3 most important results and why they matter, and what they could do instead if it doesn't fit. Don't add new numbers; use only the scorecard. End with one line reminding them it's education, not advice.\n\nSCORECARD:\n${JSON.stringify({ticker:CHK.ticker,name:CHK.name,kind:CHK.kind,verdict:CHK.verdict,product:CHK.product,score:CHK.score,goal:CHK.goal,perf:CHK.perf,bench:CHK.bench,rules:CHK.rules.map(r=>({group:r.group,name:r.name,status:r.status,detail:r.detail}))})}`,{maxTokens:900});
+      CHK.warrenNote=r.text;drawCheck(CHK);if(CHK.id&&db&&S.canWrite)write('checks/'+CHK.id,{warrenNote:r.text},true).catch(()=>{})}
+    catch(err){b.disabled=false;b.textContent='Ask Warren to explain';toast(err?.message||'Warren could not answer')}}
+});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.id==='chkTicker'){e.preventDefault();$('#chkGo').click()}});
 
 /* ---------- original documents ---------- */
 S.files=S.files||[];
@@ -1673,6 +1904,7 @@ $('#smart').addEventListener('click',async e=>{
   db.collection('nwhist').onSnapshot(s=>{S.nwhist=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&/today|accounts/.test(location.hash||'#today')){nwChart($('#nwChart'));nwChart($('#nwSpark'),true)}},()=>{});
   db.collection('payments').onSnapshot(s=>{S.payments=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
   db.collection('inbox').orderBy('at','desc').limit(80).onSnapshot(s=>{S.inbox=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderBell();if($('#inboxDlg').open)renderInbox()}},()=>{});
+  db.collection('checks').onSnapshot(s=>{S.checks=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&location.hash==='#invest')renderChecks()},()=>{});
   db.collection('files').onSnapshot(s=>{S.files=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderDocs();if(location.hash==='#taxes')render()}},()=>{});
   db.collection('budgets').onSnapshot(s=>{const m={};s.docs.forEach(d=>m[d.id]=d.data());S.budgets=m;if(S.loaded){syncBudgetSnap();if(location.hash==='#spending')renderSpending()}},()=>{});
   db.collection('slips').onSnapshot(s=>{S.slips=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
