@@ -1,0 +1,530 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Our Money Plan</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<script>try{var t=localStorage.getItem('omp-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
+<style>
+/* VOICE: upbeat, game-like, colourful, still honest about every number.
+   IDEA: a quest map: level up by checking in, ticking tasks and climbing the debt mountain.
+   PICTURE: a gradient "Today" card with an animated daily number + the debt mountain with a climber.
+   COLOUR and TYPE: cobalt, teal, sunshine, coral and grape on a soft light/deep-night ground; Space Grotesk + Inter.
+   LAYOUT: gradient header with level bar, pill tabs, colourful cards; one column on phones, two from 900px. */
+:root{color-scheme:light dark;
+--bg:light-dark(#f3f5ff,#0a0e22);--ink:light-dark(#121633,#eef1ff);--mut:light-dark(#5d6488,#a3aacb);
+--card:light-dark(#ffffff,#141a38);--line:light-dark(#e3e7fb,#252d55);--soft:light-dark(#eef1ff,#1b2247);
+--blue:#3157ff;--teal:#00b8a9;--sun:#ffb703;--coral:#ff5d73;--grape:#8b5cf6;--lime:#3fbf5f;
+--sh:light-dark(0 10px 30px -12px rgba(49,87,255,.28),0 10px 30px -12px rgba(0,0,0,.6))}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.num,.big{font-family:"Space Grotesk",Inter,sans-serif;letter-spacing:-.01em}
+h1{font-size:21px;margin:0;line-height:1.05;font-weight:700}
+h2{font-size:clamp(26px,3.6vw,38px);line-height:1.06;margin:0 0 6px;font-weight:700;text-wrap:balance}
+h3{font-size:18px;margin:0 0 10px;font-weight:700}
+.top{background:linear-gradient(120deg,#2340ff 0%,#3157ff 35%,#00b8a9 100%);color:#fff;position:sticky;top:0;z-index:20;box-shadow:0 6px 24px -10px rgba(35,64,255,.6)}
+.bar{display:flex;align-items:center;gap:12px;padding:12px max(4vw,16px) 8px;max-width:1240px;margin:auto;flex-wrap:wrap}
+.logo{width:34px;height:34px;border-radius:11px;background:#fff;display:grid;place-items:center;flex:none}
+.lvl{flex:1;min-width:180px;max-width:360px}
+.lvl .t{display:flex;justify-content:space-between;font-size:13px;font-weight:600;color:#e6ecff}
+.lvl .t b{color:#fff}
+.xp{height:8px;border-radius:99px;background:rgba(255,255,255,.25);overflow:hidden;margin-top:4px}
+.xp i{display:block;height:100%;background:linear-gradient(90deg,#ffd166,#ffb703);border-radius:99px;transition:width .8s}
+.who{display:flex;background:rgba(255,255,255,.18);border-radius:999px;padding:3px;margin-left:auto}
+.who button{border:0;background:transparent;color:#fff;font:700 14px Inter;padding:8px 16px;border-radius:999px;min-height:36px;cursor:pointer}
+.who button.on{background:#fff;color:#2340ff}
+nav{display:flex;gap:6px;overflow-x:auto;padding:4px max(4vw,16px) 12px;max-width:1240px;margin:auto;scrollbar-width:none}
+nav a{flex:none;display:flex;align-items:center;gap:7px;color:#fff;text-decoration:none;font:600 14px Inter;padding:9px 14px;border-radius:999px;background:rgba(255,255,255,.14);transition:background .2s,transform .2s}
+nav a:hover{background:rgba(255,255,255,.26)}
+nav a.on{background:#fff;color:#2340ff}
+nav svg{width:16px;height:16px}
+main{max-width:1240px;margin:auto;padding:22px max(4vw,16px) 80px}
+.view{display:none}.view.on{display:block;animation:in .35s ease}
+@keyframes in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+.grid{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.g2{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}.g3{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.g4{grid-template-columns:repeat(2,minmax(0,1fr))}@media(min-width:900px){.g4{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:18px;box-shadow:var(--sh)}
+.muted{color:var(--mut)}.small{font-size:13px}.right{text-align:right}
+.hero{border-radius:26px;padding:24px;color:#fff;display:grid;gap:16px;grid-template-columns:minmax(0,1fr);position:relative;overflow:hidden;background:linear-gradient(135deg,#00b8a9,#3157ff 60%,#8b5cf6);box-shadow:0 20px 40px -18px rgba(49,87,255,.7);transition:background .6s}
+.hero.over{background:linear-gradient(135deg,#ff8a5c,#ff5d73 55%,#c9184a)}
+.hero::before,.hero::after{content:"";position:absolute;border-radius:50%;background:rgba(255,255,255,.12)}
+.hero::before{width:260px;height:260px;right:-80px;top:-90px}.hero::after{width:160px;height:160px;left:-50px;bottom:-70px}
+.hero>*{position:relative}
+@media(min-width:640px){.hero{grid-template-columns:minmax(0,1fr) 180px;align-items:center}}
+.hero .lbl{font-weight:700;font-size:15px;opacity:.9;display:flex;gap:8px;align-items:center}
+.big{font-size:clamp(60px,14vw,104px);line-height:.92;font-weight:700;letter-spacing:-.04em;white-space:nowrap}
+.hero .sub{opacity:.92;font-weight:500}
+.ring{width:180px;height:180px;justify-self:center}
+.tile{border-radius:20px;padding:14px 16px;color:#fff;box-shadow:var(--sh)}
+.tile .v{font:700 26px "Space Grotesk";line-height:1.1;white-space:nowrap}
+.tile .k{font-size:13px;font-weight:600;opacity:.9}
+.t1{background:linear-gradient(135deg,#ffb703,#ff8a3d)}.t2{background:linear-gradient(135deg,#00b8a9,#3fbf5f)}.t3{background:linear-gradient(135deg,#8b5cf6,#3157ff)}.t4{background:linear-gradient(135deg,#ff5d73,#ff8a5c)}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap;background:var(--soft);color:var(--blue)}
+.p-g{background:rgba(63,191,95,.15);color:#2e9c4b}.p-r{background:rgba(255,93,115,.15);color:#e23c55}.p-y{background:rgba(255,183,3,.18);color:#b57d00}.p-v{background:rgba(139,92,246,.15);color:#7346e8}.p-t{background:rgba(0,184,169,.15);color:#00897e}
+.meter{height:12px;background:var(--soft);border-radius:999px;overflow:hidden}
+.meter i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#00b8a9,#3fbf5f);transition:width .8s cubic-bezier(.2,.8,.2,1)}
+.row{display:flex;align-items:center;gap:10px;justify-content:space-between;flex-wrap:wrap}
+.list{display:grid;gap:12px}
+.num{white-space:nowrap;font-weight:700}
+button,.btn{font:700 15px Inter;border-radius:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:10px 16px;min-height:44px;cursor:pointer;transition:transform .15s,box-shadow .15s;text-decoration:none;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+button:hover,.btn:hover{transform:translateY(-1px)}
+button:active{transform:scale(.97)}
+button.pri{background:linear-gradient(135deg,#3157ff,#8b5cf6);border:0;color:#fff;box-shadow:0 8px 20px -8px rgba(49,87,255,.7)}
+button.go{background:linear-gradient(135deg,#00b8a9,#3fbf5f);border:0;color:#fff;box-shadow:0 8px 20px -8px rgba(0,184,169,.7)}
+button.ghost{background:transparent}
+button:disabled{opacity:.5;cursor:default;transform:none}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #ffb703;outline-offset:2px}
+input,select,textarea{font:16px Inter;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;width:100%}
+textarea{min-height:90px;resize:vertical}
+label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mut)}
+input[type=range]{padding:0;border:0;min-height:32px;accent-color:#3157ff;background:transparent}
+.form{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));align-items:end}
+.mtn{width:100%;height:auto;display:block}
+.steps{display:grid}
+.step{display:grid;grid-template-columns:62px 26px minmax(0,1fr);gap:10px;align-items:start;padding:8px 0}
+.step .yr{font:700 14px "Space Grotesk";color:var(--mut);text-align:right;white-space:nowrap;padding-top:2px}
+.dot{width:20px;height:20px;border-radius:50%;border:3px solid var(--line);background:var(--card);margin-top:2px}
+.step.done .dot{background:#3fbf5f;border-color:#3fbf5f}
+.step.now .dot{background:#ffb703;border-color:#ffb703;box-shadow:0 0 0 6px rgba(255,183,3,.25);animation:pulse 1.8s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 11px rgba(255,183,3,.05)}}
+.step.now b{color:#b57d00}
+.task{display:flex;gap:12px;align-items:flex-start;padding:11px 12px;border-radius:14px;cursor:pointer;transition:background .2s}
+.task:hover{background:var(--soft)}
+.task input{width:24px;height:24px;min-height:0;margin-top:1px;flex:none;accent-color:#3fbf5f}
+.task.done span{text-decoration:line-through;color:var(--mut)}
+.xpTag{margin-left:auto;font-size:12px;font-weight:700;color:#b57d00;white-space:nowrap}
+.debts{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:700px){.debts{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1100px){.debts{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.debt{border-radius:20px;padding:16px;background:var(--card);border:1px solid var(--line);border-top:6px solid var(--k);box-shadow:var(--sh);display:grid;gap:10px;position:relative}
+.debt.target{box-shadow:0 0 0 3px var(--coral),var(--sh)}
+.debt .meter i{background:var(--k)}
+.debt input{font:700 20px "Space Grotesk";padding:6px 10px}
+.payrow{display:flex;justify-content:space-between;gap:8px;align-items:baseline;font-size:14px;background:var(--soft);border-radius:12px;padding:8px 10px}
+.payrow b{font:700 16px "Space Grotesk";white-space:nowrap}
+.goalc{display:grid;grid-template-columns:76px minmax(0,1fr);gap:14px;align-items:center}
+.wi{background:linear-gradient(135deg,rgba(49,87,255,.1),rgba(0,184,169,.1));border:1px solid var(--line);border-radius:20px;padding:16px}
+.wi .res{font:700 clamp(28px,5vw,40px) "Space Grotesk";line-height:1.05}
+.badges{display:grid;gap:10px;grid-template-columns:repeat(auto-fill,minmax(96px,1fr))}
+.badge{text-align:center;font-size:12px;font-weight:700;padding:10px 6px;border-radius:16px;background:var(--soft);transition:transform .2s}
+.badge svg{width:46px;height:46px;display:block;margin:0 auto 6px}
+.badge.lock{opacity:.4;filter:grayscale(1)}
+.badge:not(.lock):hover{transform:translateY(-3px) rotate(-2deg)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;color:var(--mut);font-weight:600;padding:8px 6px;border-bottom:1px solid var(--line)}
+td{padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+td.n,th.n{text-align:right;white-space:nowrap}
+td select{min-height:36px;padding:4px 8px;font-size:14px}
+.donutWrap{display:grid;gap:16px;grid-template-columns:minmax(0,1fr);align-items:center}
+@media(min-width:560px){.donutWrap{grid-template-columns:200px minmax(0,1fr)}}
+.donut{width:200px;height:200px;justify-self:center}
+.leg{display:grid;gap:8px}
+.leg .r{display:grid;grid-template-columns:14px minmax(0,1fr) auto;gap:10px;align-items:center;font-size:15px}
+.sw{width:14px;height:14px;border-radius:5px}
+.drop{border:2.5px dashed #9fb0ff;border-radius:22px;padding:30px;text-align:center;background:linear-gradient(135deg,rgba(49,87,255,.07),rgba(139,92,246,.09));transition:transform .2s,border-color .2s}
+.drop.hot{border-color:#00b8a9;transform:scale(1.01)}
+.ai{white-space:pre-wrap;line-height:1.6}
+.ai ul{margin:4px 0 4px 18px;padding:0;white-space:normal}
+.coachBtns{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.coachBtns button{flex-direction:column;align-items:flex-start;text-align:left;padding:14px;min-height:96px;color:#fff;border:0;border-radius:18px;font-size:15px}
+.coachBtns button span{font-weight:500;font-size:12.5px;opacity:.92}
+.msg{padding:12px 14px;border-radius:16px;background:var(--soft);margin:8px 0}
+.msg.me{background:linear-gradient(135deg,#3157ff,#8b5cf6);color:#fff;margin-left:15%}
+.banner{background:var(--card);border-radius:14px;padding:12px 14px;font-size:15px;margin-bottom:14px;border-left:5px solid var(--sun)}
+.feed .f{padding:10px 0;border-bottom:1px solid var(--line);font-size:15px;display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px}
+.feed .f:last-child{border:0}
+.av{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#fff;font:700 13px Inter}
+dialog{border:0;border-radius:24px;padding:0;max-width:640px;width:calc(100% - 24px);background:var(--card);color:var(--ink)}
+dialog::backdrop{background:rgba(10,14,40,.6);backdrop-filter:blur(3px)}
+.dlg{padding:22px;display:grid;gap:12px;max-height:85vh;overflow:auto}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:linear-gradient(135deg,#3157ff,#8b5cf6);color:#fff;padding:12px 20px;border-radius:999px;font-weight:700;z-index:50;opacity:0;transition:all .3s;pointer-events:none;max-width:90vw;box-shadow:0 12px 30px -10px rgba(49,87,255,.7)}
+.toast.on{opacity:1;transform:translateX(-50%)}
+
+.gate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#2340ff,#3157ff 40%,#00b8a9)}
+.gate[hidden]{display:none}
+.gatecard{background:var(--card);color:var(--ink);border-radius:26px;padding:26px;width:min(480px,100%);max-height:92vh;overflow:auto;box-shadow:0 30px 60px -20px rgba(0,0,0,.5)}
+.x{display:none;align-items:center;justify-content:center;gap:4px;min-height:38px;min-width:38px;padding:0 10px;border-radius:12px;background:rgba(255,93,115,.12);border:0;color:#e23c55;flex:none;box-shadow:none;font-size:13px;font-weight:700}
+.x:hover{background:#ff5d73;color:#fff;transform:none}
+.editing .x,#pvTable .x{display:inline-flex;animation:pop .2s ease}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
+.editing .task{cursor:default}
+.editBtn{min-height:34px;padding:4px 14px;border-radius:999px;font-size:13px;background:var(--soft);border:0;color:var(--blue)}
+.editBtn.on{background:#ff5d73;color:#fff}
+.editHint{display:none;font-size:13px;color:#e23c55;font-weight:600;margin:4px 0 0}
+.editing .editHint,.editing+.editHint{display:block}
+.delnote{color:#e23c55;font-size:13px;min-height:36px;padding:4px 12px}
+.feed .f{grid-template-columns:34px minmax(0,1fr) auto!important}
+.undo{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(30px);background:var(--ink);color:var(--bg);padding:8px 8px 8px 18px;border-radius:999px;font-weight:700;z-index:55;opacity:0;transition:all .3s;pointer-events:none;display:flex;gap:12px;align-items:center;box-shadow:0 12px 30px -10px rgba(0,0,0,.5)}
+.undo.on{opacity:1;transform:translateX(-50%);pointer-events:auto}
+.undo button{min-height:36px;padding:6px 14px;border-radius:999px;background:#ffb703;color:#121633;border:0}
+.sug table{font-size:14px}.sug td{vertical-align:top}.sug input[type=checkbox]{width:20px;height:20px;min-height:0;accent-color:#3157ff}
+.sug .why{font-size:12.5px;color:var(--mut)}.sug h4{margin:14px 0 4px;font:700 15px "Space Grotesk"}
+.lim{grid-column:2/-1;margin:-2px 0 4px}.lim .meter{height:7px}
+.catrow{display:grid;grid-template-columns:14px minmax(0,1fr) 120px;gap:10px;align-items:center}
+.fig{position:relative;min-height:240px}.fig>svg{position:absolute;inset:0;width:100%;height:100%;color:var(--ink)}
+.sg{padding:12px 14px;border-radius:14px;background:var(--soft);margin-bottom:10px}
+.themeBtn{display:flex;align-items:center;gap:6px;border:0;background:rgba(255,255,255,.18);color:#fff;border-radius:999px;min-height:40px;padding:6px 14px;font:700 13px Inter;margin-left:auto;box-shadow:none}
+.themeBtn:hover{background:rgba(255,255,255,.3)}
+.themeBtn svg{width:18px;height:18px}
+.themeBtn+.who{margin-left:0}
+#confetti{position:fixed;inset:0;pointer-events:none;z-index:60}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}.step{grid-template-columns:46px 24px minmax(0,1fr)}.lvl{order:3;max-width:none;flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<div id="gate" class="gate"><div class="gatecard" id="gateBody"><h2>Our Money Plan</h2><p class="muted">Loading…</p></div></div>
+<header class="top">
+  <div class="bar">
+    <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M3 20 L10 8 L14 14 L17 10 L21 20 Z" fill="#3157ff"/><path d="M17 10 L17 4 L21 5.5 L17 7" fill="#ffb703"/></svg></div>
+    <h1>Our Money Plan</h1>
+    <div class="lvl"><div class="t"><span id="lvlName">Level 1</span><b id="lvlXp">0 XP</b></div><div class="xp"><i id="xpBar" style="width:0"></i></div></div>
+    <button type="button" class="themeBtn" id="themeBtn" aria-label="Theme"></button>
+    <div class="who" role="group" aria-label="Who is using the app"><button data-who="TJ">TJ</button><button data-who="Ola">Ola</button></div>
+  </div>
+  <nav id="nav">
+    <a href="#today" data-v="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Today</a>
+    <a href="#plan" data-v="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 20l6-11 4 6 3-4 5 9z"/></svg>Debts &amp; goals</a>
+    <a href="#spending" data-v="spending"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l7 5"/></svg>Spending</a>
+    <a href="#invest" data-v="invest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>Invest</a>
+    <a href="#import" data-v="import"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Add statements</a>
+    <a href="#coach" data-v="coach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 3l2.2 5.6L20 9l-4.5 3.8L17 19l-5-3.2L7 19l1.5-6.2L4 9l5.8-.4z"/></svg>Money coach</a>
+    <a href="#budget" data-v="budget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/></svg>Budget setup</a>
+  </nav>
+</header>
+<script>
+{
+const ICON={light:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>',
+ dark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
+ auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>'};
+const NAME={light:'Light',dark:'Dark',auto:'Auto'},NEXT={auto:'light',light:'dark',dark:'auto'};
+const btn=document.getElementById('themeBtn');
+let mode='auto';try{mode=localStorage.getItem('omp-theme')||'auto'}catch(e){}
+function apply(m){mode=m;const r=document.documentElement;if(m==='auto')delete r.dataset.theme;else r.dataset.theme=m;
+  btn.innerHTML=ICON[m]+'<span>'+NAME[m]+'</span>';btn.setAttribute('aria-label','Theme: '+NAME[m]+'. Tap to switch to '+NAME[NEXT[m]]);btn.title='Theme: '+NAME[m]+' (tap to change)';
+  try{localStorage.setItem('omp-theme',m)}catch(e){}}
+apply(mode);
+btn.addEventListener('click',()=>apply(NEXT[mode]));
+}
+</script>
+
+
+<main>
+<div id="status" class="banner" hidden></div>
+
+<!-- TODAY -->
+<section class="view" id="v-today">
+  <div class="grid g2">
+    <div class="grid">
+      <div class="hero" id="hero">
+        <div>
+          <div class="lbl" id="heroLbl">You can spend today</div>
+          <div class="big" id="todayLeft">$0</div>
+          <div class="sub" id="todaySub">Loading your numbers…</div>
+        </div>
+        <svg class="ring" viewBox="0 0 200 200" id="ring" aria-label="Month spending used"></svg>
+      </div>
+      <div class="grid g4" id="tiles"></div>
+      <div class="card" id="smartCard">
+        <div class="row"><h3 style="margin:0">Smart suggestions</h3><span class="pill p-v" id="smartCount"></span></div>
+        <p class="small muted" style="margin:4px 0 12px">Spotted from your statements, debts, goals and share plan. Biggest wins first.</p>
+        <div id="smart"></div>
+        <button type="button" class="ghost" id="smartMore" hidden style="width:100%">Show all</button>
+      </div>
+      <div class="card">
+        <h3>Log a spend</h3>
+        <form class="form" id="quickAdd">
+          <label>Amount<input id="qaAmt" type="number" inputmode="decimal" step="0.01" min="0" required placeholder="0.00"></label>
+          <label>What for<input id="qaDesc" placeholder="e.g. No Frills"></label>
+          <label>Category<select id="qaCat"></select></label>
+          <button class="pri" type="submit">Add spend</button>
+        </form>
+        <p class="small muted" style="margin:8px 0 0">Watch today's number drop as you log. Imported statements replace matching quick entries.</p>
+      </div>
+      <div class="card" id="watchCard" hidden><div class="row"><h3 style="margin:0">Category limits</h3><a href="#spending" class="small" style="color:var(--blue);font-weight:700">Details</a></div><div class="list" id="watch" style="margin-top:10px"></div></div>
+      <div class="card" id="setupHint" hidden></div>
+      <div class="card">
+        <div class="row"><h3 style="margin:0">Badges</h3><span class="pill p-y" id="badgeCount"></span></div>
+        <div class="badges" id="badges" style="margin-top:12px"></div>
+      </div>
+    </div>
+    <div class="grid">
+      <div class="card">
+        <div class="row"><h3 style="margin:0">Climb the debt mountain</h3><span class="pill p-g" id="paidPill"></span></div>
+        <svg class="mtn" id="mtn" viewBox="0 0 400 210" aria-label="Debt paid off progress"></svg>
+        <div class="row"><div><div class="num" style="font-size:28px" id="debtNow">$0</div><div class="muted small" id="debtSub"></div></div><span class="pill p-v" id="phasePill"></span></div>
+        <p class="small" style="margin:10px 0 0" id="phaseTxt"></p>
+      </div>
+      <div class="card">
+        <div class="row"><h3 style="margin:0">Weekly check-in</h3><span class="pill p-y" id="streak"></span></div>
+        <p class="muted small" id="lastCheck" style="margin:6px 0 12px"></p>
+        <button class="go" id="openCheckin" style="width:100%">Start our check-in · +100 XP</button>
+      </div>
+      <div class="card">
+        <div class="row"><h3 style="margin:0">Next up</h3><span class="chips" style="align-items:center"><a href="#plan" class="small" style="color:var(--blue);font-weight:700">See all</a><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button></span></div>
+        <div id="nextTasks"></div>
+      </div>
+      <div class="card">
+        <div class="row" style="margin-bottom:6px"><h3 style="margin:0">Wins &amp; updates</h3><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button></div>
+        <div class="feed" id="feed"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- PLAN -->
+<section class="view" id="v-plan">
+  <h2>Debts &amp; goals</h2>
+  <p class="muted" style="margin-top:0">Type a new balance on any card to update it. Your target debt glows red.</p>
+  <div class="grid g2">
+    <div class="wi">
+      <h3 style="margin-bottom:4px">What if we paid extra?</h3>
+      <p class="small muted" style="margin:0 0 10px">Extra each month on top of the minimum payments, aimed at the cards and CRA.</p>
+      <div class="row"><b class="num" id="wiAmt" style="font-size:22px">$0/mo</b><span class="small muted" id="wiNote"></span></div>
+      <input type="range" id="wiExtra" min="0" max="10000" step="250" aria-label="Extra monthly payment">
+      <div class="res" id="wiRes">—</div>
+      <div class="small muted" id="wiSub"></div>
+      <button class="pri" id="wiSave" style="margin-top:12px">Make this our plan</button>
+    </div>
+    <div class="wi" style="background:linear-gradient(135deg,rgba(255,183,3,.14),rgba(255,93,115,.1))">
+      <h3 style="margin-bottom:4px">When can we buy the house?</h3>
+      <p class="small muted" style="margin:0 0 10px">Monthly savings into the home fund (FHSAs + savings) once the cards and CRA are cleared.</p>
+      <div class="row"><b class="num" id="hsAmt" style="font-size:22px">$0/mo</b><span class="small muted" id="hsNote"></span></div>
+      <input type="range" id="hsSave" min="500" max="10000" step="250" value="4000" aria-label="Monthly home savings">
+      <div class="res" id="hsRes">—</div>
+      <div class="small muted" id="hsSub"></div>
+    </div>
+  </div>
+  <div class="row" style="margin:24px 0 12px"><h3 style="margin:0">Debts</h3><button type="button" class="editBtn" data-edit="debtCards" aria-pressed="false">Edit</button></div>
+  <div class="debts" id="debtCards"></div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><div class="row" style="margin-bottom:10px"><h3 style="margin:0">Goals</h3><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button></div><div class="list" id="goals"></div></div>
+    <div class="card"><h3>Roadmap to freedom</h3><div class="steps" id="roadmap"></div></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="row"><h3 style="margin:0">Checklist</h3><span class="chips" style="align-items:center"><span class="pill p-g" id="taskCount"></span><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button></span></div>
+    <div id="tasks" style="margin-top:6px"></div>
+    <form class="form" id="addTask" style="margin-top:10px;grid-template-columns:minmax(0,1fr) auto">
+      <input id="newTask" placeholder="Add a to-do"><button type="submit">Add</button>
+    </form>
+  </div>
+</section>
+
+<!-- SPENDING -->
+<section class="view" id="v-spending">
+  <div class="row"><h2 id="spTitle">Spending</h2><select id="monthSel" style="width:auto"></select></div>
+  <div class="grid g3" id="spStats" style="margin:8px 0 16px"></div>
+  <div class="grid g2">
+    <div class="card"><h3>Where it went</h3><div class="donutWrap"><svg class="donut" viewBox="0 0 200 200" id="donut"></svg><div class="leg" id="cats"></div></div></div>
+    <div class="card"><h3>Top merchants</h3><div class="list" id="merch"></div></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="row"><h3 style="margin:0">Transactions</h3><span class="chips" style="align-items:center"><input id="txSearch" placeholder="Search" style="max-width:220px"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button></span></div>
+    <p class="small muted">Change a category and the app remembers it for that merchant.</p>
+    <div class="scroll"><table class="stack" id="txTable"></table></div>
+  </div>
+</section>
+
+<!-- IMPORT -->
+<section class="view" id="v-import">
+  <h2>Add statements</h2>
+  <p class="muted" style="margin-top:0">CSV exports work best. PDF statements and screenshots work too: the AI reads them. +30 XP per statement.</p>
+  <div class="grid g2">
+    <div class="card">
+      <div class="form">
+        <label>Account<input id="impAcct" placeholder="e.g. TD Visa, Amex"></label>
+        <label>Whose<select id="impWho"><option>TJ</option><option>Ola</option><option>Joint</option></select></label>
+      </div>
+      <div class="drop" id="drop" style="margin-top:12px">
+        <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#3157ff" stroke-width="2"><path d="M12 15V4M7 9l5-5 5 5"/><rect x="3" y="15" width="18" height="6" rx="2" fill="rgba(0,184,169,.2)" stroke="#00b8a9"/></svg>
+        <p style="margin:6px 0 10px"><b>Drop files here</b><br><span class="muted small">CSV, PDF or statement screenshots</span></p>
+        <input type="file" id="fileIn" multiple accept=".csv,.txt,.pdf,image/*" style="max-width:320px;margin:auto">
+      </div>
+      <details style="margin-top:12px"><summary>Or paste statement text</summary>
+        <textarea id="pasteTxt" placeholder="Copy the transaction lines from online banking and paste here"></textarea>
+        <button id="pasteGo" style="margin-top:8px">Read pasted text</button>
+      </details>
+      <p class="small muted" id="impMsg"></p>
+    </div>
+    <div class="card" style="background:linear-gradient(135deg,rgba(0,184,169,.1),rgba(63,191,95,.1))">
+      <h3>How to export</h3>
+      <ul class="small" style="padding-left:18px;margin:0">
+        <li><b>TD:</b> Account → Download → Spreadsheet (CSV).</li>
+        <li><b>RBC, CIBC, Scotiabank, BMO:</b> Account details → Download transactions → CSV.</li>
+        <li><b>Amex:</b> Statements &amp; activity → Download → CSV.</li>
+        <li><b>Rogers, EQ Bank:</b> download the PDF statement and drop it here.</li>
+      </ul>
+      <p class="small muted">Card payments, transfers and pay deposits are kept out of spending, so nothing is counted twice.</p>
+    </div>
+  </div>
+  <div class="card" id="preview" style="margin-top:16px" hidden>
+    <div class="row"><h3 style="margin:0" id="pvTitle">Preview</h3>
+      <div class="chips"><button id="pvFlip" class="ghost">Flip +/−</button><button id="pvAI">AI categorize</button><button class="go" id="pvSave">Save</button></div></div>
+    <p class="small muted" id="pvNote"></p>
+    <div class="scroll"><table class="stack" id="pvTable"></table></div>
+  </div>
+</section>
+
+<!-- INVEST -->
+<section class="view" id="v-invest">
+  <h2>Invest &amp; grow</h2>
+  <p class="muted" style="margin-top:0">Every dollar in the right place: debt, safety, the house, then long-term growth. The AI coach researches live markets for you. It's education, not licensed advice: confirm big moves with a fee-only advisor.</p>
+  <div class="card"><h3>Where our money goes next</h3><p class="small muted" style="margin-top:0">The usual order for a household like yours. It updates as your balances change.</p><div class="steps" id="ladder"></div></div>
+  <div class="grid g2" style="margin-top:16px">
+    <div class="card"><h3>Our investor profile</h3><div id="riskQuiz"></div><div id="riskOut"></div></div>
+    <div class="card"><h3>Each goal gets its own strategy</h3><div class="list" id="buckets"></div></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="row"><h3 style="margin:0">Investment growth</h3><button class="pri" id="hPrices" type="button">Update prices</button></div>
+    <p class="small muted" style="margin:4px 0 12px">Prices refresh automatically once a day when you open this tab (free, delayed market data). No need to log in to your brokerage.</p>
+    <div class="grid g4" id="gTiles"></div>
+    <div class="fig" style="min-height:240px;margin-top:14px"><svg id="gChart" aria-label="Investment value versus money put in"></svg></div>
+    <div class="chips small" style="margin-top:6px"><span><span class="sw" style="display:inline-block;background:#00b8a9;vertical-align:middle"></span> Value</span><span><span class="sw" style="display:inline-block;background:#8b5cf6;vertical-align:middle"></span> Money you put in</span></div>
+    <div class="grid g2" style="margin-top:14px"><div><h3>By account</h3><div id="gAccts"></div></div><div><h3>Where this could get to</h3><div id="gProj"></div></div></div>
+  </div>
+  <div class="card" style="margin-top:16px" id="esopCard">
+    <div class="row"><h3 style="margin:0">Employee share plans</h3><div class="chips" id="esopWho"><button type="button" data-ew="TJ">TJ</button><button type="button" data-ew="Ola">Ola</button></div></div>
+    <p class="small muted" style="margin:4px 0 12px">Your employer's match is free money. This shows how much you get, when it vests, and the best % to contribute.</p>
+    <div id="esopBody"></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="row"><h3 style="margin:0">Our holdings</h3><div class="chips"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button><button id="hAdd" type="button">Add holding</button></div></div>
+    <p class="small muted" style="margin:4px 0 0">Enter the ticker, market, units and what you paid (book cost). For GICs or savings, choose "Cash / GIC / HISA" and enter the balance as units.</p>
+    <div class="grid g2" style="margin-top:12px;align-items:center"><div class="donutWrap"><svg class="donut" id="hDonut" viewBox="0 0 200 200"></svg><div class="leg" id="hLeg"></div></div><div id="hStats"></div></div>
+    <div class="scroll" style="margin-top:12px"><table class="stack" id="hTable"></table></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="row"><h3 style="margin:0">Contributions log</h3><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button></div>
+    <form class="form" id="cForm" style="margin-top:10px">
+      <label>Date<input type="date" id="cDate"></label>
+      <label>Account<select id="cAcct"></select></label>
+      <label>Type<select id="cKind"><option value="deposit">Deposit</option><option value="withdrawal">Withdrawal</option><option value="starting">Starting balance</option><option value="match">Employer match</option></select></label>
+      <label>Amount<input type="number" inputmode="decimal" id="cAmt" min="0" step="0.01" required></label>
+      <label>Note<input id="cNote" placeholder="optional"></label>
+      <button class="go" type="submit">Log it</button>
+    </form>
+    <p class="small muted" style="margin:8px 0 0">After you buy with a deposit, add or update the holding so its value is counted. Until then the deposit shows as cash waiting to be invested.</p>
+    <div class="scroll" id="cList" style="margin-top:12px"></div>
+  </div>
+  <h3 style="margin:24px 0 12px">AI investment coach <span class="pill p-t">live web research</span></h3>
+  <div class="coachBtns" id="invBtns">
+    <button data-i="market" style="background:linear-gradient(135deg,#3157ff,#00b8a9)">Market review<span>Indexes, rates, risks, what it means for us</span></button>
+    <button data-i="whales" style="background:linear-gradient(135deg,#8b5cf6,#c84bd6)">What top investors bought<span>Buffett, Ackman, Burry and more (13F)</span></button>
+    <button data-i="plan" style="background:linear-gradient(135deg,#00b8a9,#3fbf5f)">Build our portfolio plan<span>Accounts, funds, fees, projections</span></button>
+    <button data-i="next" style="background:linear-gradient(135deg,#ffb703,#ff8a3d)">Best use of next $1,000<span>Debt vs FHSA vs RRSP vs TFSA</span></button>
+    <button data-i="opps" style="background:linear-gradient(135deg,#ff5d73,#ff8a5c)">Opportunities now<span>Rates, promos, cheap markets, deadlines</span></button>
+    <button data-i="review" style="background:linear-gradient(135deg,#3157ff,#8b5cf6)">Review our holdings<span>Fees, overlap, rebalancing</span></button>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="row"><h3 style="margin:0" id="invTitle">Latest investment note</h3><span class="muted small" id="invMeta"></span></div>
+    <div class="ai" id="invOut"><span class="muted">Tap a button above. Notes are saved so you both see them.</span></div><div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="ghost delnote" data-notedel="app/invcoach"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete note</button></div>
+    <div id="invSrc" style="margin-top:10px"></div>
+  </div>
+  <div class="card" id="whales" style="margin-top:16px">
+    <div class="row"><h3 style="margin:0">Top investors' latest moves</h3><button id="wRefresh">Load latest filings</button></div>
+    <p class="small muted">From SEC 13F filings, published up to 45 days after each quarter ends. By the time you see them, positions may have changed.</p>
+    <div class="grid g2" id="wOut"></div>
+  </div>
+  <div class="card" style="margin-top:16px"><h3>What to review, and when</h3><div id="reviewList"></div></div>
+</section>
+
+<!-- COACH -->
+<section class="view" id="v-coach">
+  <h2>Your AI money coach</h2>
+  <p class="muted" style="margin-top:0">It reads your live numbers and answers with specifics. It isn't a licensed advisor, so confirm tax moves with your CPA.</p>
+  <div class="coachBtns" id="coachBtns">
+    <button data-p="review" style="background:linear-gradient(135deg,#3157ff,#8b5cf6)">Weekly review<span>Wins, leaks and 3 actions</span></button>
+    <button data-p="leaks" style="background:linear-gradient(135deg,#ff5d73,#ff8a5c)">Find money leaks<span>Subscriptions, fees, delivery</span></button>
+    <button data-p="opps" style="background:linear-gradient(135deg,#00b8a9,#3fbf5f)">Opportunity scan<span>Tax and benefit moves</span></button>
+    <button data-p="debt" style="background:linear-gradient(135deg,#ffb703,#ff8a3d)">Fastest debt plan<span>Month-by-month payoff</span></button>
+    <button data-p="house" style="background:linear-gradient(135deg,#8b5cf6,#c84bd6)">Home readiness<span>Score out of 10</span></button>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="row"><h3 style="margin:0" id="coachTitle">Latest coach note</h3><span class="muted small" id="coachMeta"></span></div>
+    <div class="ai" id="coachOut"><span class="muted">Tap a button above. The latest note is saved here so you both see it.</span></div><div style="display:flex;justify-content:flex-end;margin-top:8px"><button type="button" class="ghost delnote" data-notedel="app/coach"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete note</button></div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h3>Ask anything</h3>
+    <div class="chips" id="sugg" style="margin-bottom:8px">
+      <button class="ghost small" data-q="Can we afford a $2,000 trip in March?">$2,000 trip in March?</button>
+      <button class="ghost small" data-q="Which card should we pay off first and why?">Which card first?</button>
+      <button class="ghost small" data-q="How much should we put in our FHSAs before Dec 31?">FHSA before Dec 31?</button>
+    </div>
+    <div id="chat"></div>
+    <form id="chatForm" class="form" style="grid-template-columns:minmax(0,1fr) auto">
+      <input id="chatIn" placeholder="Ask about your money…"><button class="pri" type="submit">Ask</button>
+    </form>
+  </div>
+</section>
+
+<!-- BUDGET -->
+<section class="view" id="v-budget">
+  <h2>Budget setup</h2>
+  <p class="muted" style="margin-top:0">These numbers drive the daily amount. Replace the estimates with your real take-home pay and bills.</p>
+  <div class="card" id="sugCard" style="margin-bottom:16px;background:linear-gradient(135deg,rgba(49,87,255,.10),rgba(0,184,169,.12))">
+    <div class="row"><div style="flex:1;min-width:220px"><h3 style="margin:0">Suggest our budget</h3><p class="small muted" style="margin:4px 0 0" id="sugInfo">Reads your statements, debts and goals, then proposes bills, goal transfers and spending limits.</p></div><button class="pri" id="sugGo" type="button">Suggest our budget</button></div>
+    <div id="sugOut" hidden style="margin-top:14px"></div>
+  </div>
+  <div class="grid g2">
+    <div class="card">
+      <h3>Monthly take-home pay</h3>
+      <div class="form">
+        <label>TJ (after tax)<input type="number" id="incTJ" inputmode="decimal"></label>
+        <label>Ola (after tax)<input type="number" id="incOla" inputmode="decimal"></label>
+      </div>
+      <h3 style="margin-top:18px">Fixed bills</h3>
+      <div id="fixedList" class="list"></div>
+      <button id="addFixed" style="margin-top:10px">Add a bill</button>
+    </div>
+    <div class="card">
+      <h3>Monthly goal transfers</h3>
+      <p class="small muted" style="margin-top:0">Set aside first, before daily spending.</p>
+      <div id="planList" class="list"></div>
+      <h3 style="margin-top:18px">How today's number is worked out</h3>
+      <table id="mathTable"></table>
+      <button class="pri" id="saveBudget" style="margin-top:14px;width:100%">Save budget</button>
+    </div>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <h3>Household</h3>
+    <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b></p>
+    <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
+    <button id="signOut" class="ghost">Sign out</button>
+  </div>
+  <div class="card" style="margin-top:16px">
+    <div class="row"><h3 style="margin:0">Spending limits by category</h3><span class="pill" id="catLeft"></span></div>
+    <p class="small muted">Limits split your monthly spending budget. Anything not assigned is a buffer.</p>
+    <div class="list" id="catList"></div>
+    <button class="pri" id="saveCats" type="button" style="margin-top:12px">Save limits</button>
+  </div>
+</section>
+</main>
+
+<dialog id="checkDlg"><form class="dlg" id="checkForm" method="dialog">
+  <h2 style="font-size:28px">Weekly check-in</h2>
+  <p class="muted small" style="margin:0">Update anything that changed. Every dollar paid down moves your climber up the mountain.</p>
+  <h3>Debt balances</h3><div id="ckDebts" class="list"></div>
+  <h3>Savings &amp; goals</h3><div id="ckGoals" class="list"></div>
+  <label>Note for each other (optional)<textarea id="ckNote" placeholder="What went well, what to watch this week"></textarea></label>
+  <div class="row"><button type="button" class="ghost" id="ckCancel">Cancel</button><button class="go" type="submit">Save check-in · +100 XP</button></div>
+</form></dialog>
+<div class="undo" id="undo" role="status"><span id="undoTxt"></span><button id="undoBtn" type="button">Undo</button></div>
+<dialog id="delDlg"><div class="dlg"><h2 style="font-size:24px" id="delTitle"></h2><p id="delTxt" class="muted" style="margin:0"></p>
+<div class="list"><button class="go" id="delPaid" type="button">It's paid off: count it as progress</button><button id="delMistake" type="button">Added by mistake: remove it completely</button><button class="ghost" id="delCancel" type="button">Cancel</button></div></div></dialog>
+<canvas id="confetti"></canvas>
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="shim.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

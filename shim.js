@@ -1,0 +1,177 @@
+/* Our Money Plan — Supabase connection layer.
+   Handles sign-in, the shared household, live data sync and the AI calls,
+   and exposes them to app.js through window.claude.use(...). */
+{
+const C = window.OMP_CONFIG || {};
+const gate = document.getElementById('gate');
+const gBody = document.getElementById('gateBody');
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let resolveReady; const ready = new Promise(r => resolveReady = r);
+const api = {};
+window.claude = { use: async name => { await ready; return api[name] ?? null; } };
+window.OMP = {};
+
+if (!C.SUPABASE_URL || /YOUR-PROJECT/.test(C.SUPABASE_URL) || !C.SUPABASE_ANON_KEY) {
+  gBody.innerHTML = `<h2>Almost there</h2><p>Open <b>config.js</b> and paste your Supabase project URL and anon (publishable) key. See README step 4.</p>`;
+} else boot();
+
+async function boot() {
+  const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
+  window.OMP.sb = sb;
+  let { data: { session } } = await sb.auth.getSession();
+  if (!session) { showSignIn(sb); session = await new Promise(res => sb.auth.onAuthStateChange((_e, s) => { if (s) res(s); })); }
+  const user = session.user;
+
+  // Household membership
+  let { data: mem } = await sb.from('members').select('household_id').eq('user_id', user.id).limit(1);
+  let hid = mem?.[0]?.household_id;
+  if (!hid) hid = await chooseHousehold(sb);
+  const { data: hh } = await sb.from('households').select('*').eq('id', hid).single();
+  window.OMP.household = hh;
+
+  api.db = await makeDb(sb, hid, user.id);
+  api.user = { id: async () => user.id, me: async () => ({ id: user.id, name: user.email }), isOwner: async () => true, canEdit: async () => true, can: async () => true, profiles: async () => ({}) };
+  api.sample = makeSample(sb);
+  window.OMP.prices = async (items) => { const r = await sb.functions.invoke('prices', { body: { items } }); if (r.error) throw await fnErr(r.error); return r.data; };
+  window.OMP.investors = async (refresh) => { const r = await sb.functions.invoke('investors', { body: { refresh: !!refresh } }); if (r.error) throw await fnErr(r.error); return r.data; };
+
+  // Household card in Budget setup
+  const code = document.getElementById('hhCode'); if (code) code.textContent = hh?.join_code || '';
+  const em = document.getElementById('hhEmail'); if (em) em.textContent = user.email || '';
+  document.getElementById('signOut')?.addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
+
+  gate.hidden = true;
+  resolveReady();
+}
+
+function showSignIn(sb) {
+  gBody.innerHTML = `<h2>Sign in</h2><p class="muted">We'll email you a one-time sign-in link. No password needed.</p>
+  <form id="gForm" class="form" style="grid-template-columns:minmax(0,1fr)"><label>Email<input id="gEmail" type="email" required autocomplete="email"></label><button class="pri" type="submit">Email me a sign-in link</button></form><p id="gMsg" class="small muted"></p>`;
+  document.getElementById('gForm').addEventListener('submit', async e => {
+    e.preventDefault(); const email = document.getElementById('gEmail').value.trim();
+    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
+    document.getElementById('gMsg').textContent = error ? error.message : 'Check your inbox and tap the link on this device.';
+  });
+}
+
+function chooseHousehold(sb) {
+  return new Promise(resolve => {
+    gBody.innerHTML = `<h2>Set up your household</h2>
+    <div class="card" style="margin:12px 0"><h3>First time? Create it</h3><p class="small muted">Optionally load your saved data file (data-backup.json) so you start where you left off.</p>
+      <label>Data file (optional)<input type="file" id="gFile" accept=".json"></label>
+      <button class="pri" id="gCreate" style="margin-top:10px;width:100%">Create our household</button></div>
+    <div class="card"><h3>Joining your partner?</h3><p class="small muted">Ask them for the invite code in Budget setup.</p>
+      <form id="gJoin" class="form" style="grid-template-columns:minmax(0,1fr) auto"><input id="gCode" placeholder="Invite code" required><button type="submit">Join</button></form></div>
+    <p id="gMsg" class="small muted"></p>`;
+    const msg = t => document.getElementById('gMsg').textContent = t;
+    document.getElementById('gCreate').addEventListener('click', async () => {
+      let seed = null; const f = document.getElementById('gFile').files[0];
+      if (f) { try { seed = JSON.parse(await f.text()); } catch { return msg('That file is not valid JSON.'); } }
+      const { data, error } = await sb.rpc('create_household', { p_name: 'Our household' });
+      if (error) return msg(error.message);
+      const h = Array.isArray(data) ? data[0] : data;
+      if (!seed?.docs) seed = { docs: { 'app/settings': { income: { TJ: 0, Ola: 0 }, incomeEstimated: true, fixed: [{ id: 'rent', name: 'Rent', amount: 0 }], plan: [{ id: 'attack', name: 'Extra to debt', amount: 0 }, { id: 'emergency', name: 'Emergency fund top-up', amount: 0 }, { id: 'house', name: 'Home fund / FHSA', amount: 0 }], rules: {}, startDebt: 0 } } };
+      if (seed?.docs) {
+        const rows = Object.entries(seed.docs).map(([path, d]) => ({ household_id: h.id, path, data: d }));
+        for (let i = 0; i < rows.length; i += 200) { const { error: e2 } = await sb.from('docs').upsert(rows.slice(i, i + 200)); if (e2) return msg('Household created, but import failed: ' + e2.message); }
+      }
+      resolve(h.id);
+    });
+    document.getElementById('gJoin').addEventListener('submit', async e => {
+      e.preventDefault(); const { data, error } = await sb.rpc('join_household', { p_code: document.getElementById('gCode').value });
+      if (error) return msg(error.message); resolve(data);
+    });
+  });
+}
+
+/* ---------- document store with the same API the app was written for ---------- */
+async function makeDb(sb, hid, uid) {
+  const cache = new Map(); // path -> data
+  const listeners = new Set();
+  const all = [];
+  for (let from = 0; ; from += 1000) {
+    const { data, error } = await sb.from('docs').select('path,data').eq('household_id', hid).range(from, from + 999);
+    if (error) throw error; all.push(...data); if (data.length < 1000) break;
+  }
+  all.forEach(r => cache.set(r.path, r.data));
+  const notify = () => listeners.forEach(l => { try { l(); } catch (e) { console.error(e); } });
+  sb.channel('docs-' + hid).on('postgres_changes', { event: '*', schema: 'public', table: 'docs', filter: 'household_id=eq.' + hid }, p => {
+    if (p.eventType === 'DELETE') cache.delete(p.old.path); else cache.set(p.new.path, p.new.data);
+    notify();
+  }).subscribe();
+
+  const meta = { fromCache: false, hasPendingWrites: false };
+  const snap = (path) => { const d = cache.get(path); return { id: path.split('/').pop(), exists: d !== undefined, data: () => d === undefined ? undefined : structuredClone(d), metadata: meta }; };
+  const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
+  const merge = (a, b) => { const o = { ...(a || {}) }; for (const [k, v] of Object.entries(b)) o[k] = isObj(v) && isObj(o[k]) ? merge(o[k], v) : v; return o; };
+  const err = (e) => ({ code: /quota/i.test(e?.message) ? 'quota_exceeded' : /permission|policy|rls/i.test(e?.message) ? 'invalid_argument' : 'unavailable', message: e?.message });
+  const put = async (path, data) => {
+    const prev = cache.get(path); cache.set(path, data); notify();
+    const { error } = await sb.from('docs').upsert({ household_id: hid, path, data });
+    if (error) { if (prev === undefined) cache.delete(path); else cache.set(path, prev); notify(); throw err(error); }
+  };
+
+  const doc = (path) => ({
+    id: path.split('/').pop(), path,
+    get: async () => snap(path),
+    set: data => put(path, structuredClone(data)),
+    update: async data => { if (!cache.has(path)) throw { code: 'invalid_argument', message: 'Document does not exist' }; return put(path, merge(cache.get(path), data)); },
+    delete: async () => { const prev = cache.get(path); cache.delete(path); notify(); const { error } = await sb.from('docs').delete().eq('household_id', hid).eq('path', path); if (error) { if (prev !== undefined) cache.set(path, prev); notify(); throw err(error); } },
+    onSnapshot: (next) => { let last; const l = () => { const s = snap(path); const key = JSON.stringify(cache.get(path)); if (key !== last) { last = key; next(s); } }; listeners.add(l); setTimeout(l, 0); return () => listeners.delete(l); },
+    collection: sub => collection(path + '/' + sub),
+  });
+  const collection = (cpath, q = {}) => {
+    const depth = cpath.split('/').length + 1;
+    const run = () => {
+      let docs = [...cache.keys()].filter(p => p.startsWith(cpath + '/') && p.split('/').length === depth).map(snap);
+      for (const [f, op, v] of q.where || []) docs = docs.filter(d => { const x = d.data()?.[f]; return op === '==' ? x === v : op === '!=' ? x !== v : op === '<' ? x < v : op === '<=' ? x <= v : op === '>' ? x > v : op === '>=' ? x >= v : op === 'in' ? v.includes(x) : true; });
+      if (q.order) { const [f, dir] = q.order; docs.sort((a, b) => { const x = a.data()?.[f], y = b.data()?.[f]; return (x > y ? 1 : x < y ? -1 : 0) * (dir === 'desc' ? -1 : 1); }); }
+      else docs.sort((a, b) => a.id < b.id ? -1 : 1);
+      if (q.limit) docs = docs.slice(0, q.limit);
+      return { docs, size: docs.length, empty: !docs.length, docChanges: () => [], metadata: meta };
+    };
+    return {
+      path: cpath,
+      where: (f, op, v) => collection(cpath, { ...q, where: [...(q.where || []), [f, op, v]] }),
+      orderBy: (f, dir = 'asc') => collection(cpath, { ...q, order: [f, dir] }),
+      limit: n => collection(cpath, { ...q, limit: n }),
+      get: async () => run(),
+      onSnapshot: (next) => { let last; const l = () => { const s = run(); const key = JSON.stringify(s.docs.map(d => [d.id, cache.get(cpath + '/' + d.id)])); if (key !== last) { last = key; next(s); } }; listeners.add(l); setTimeout(l, 0); return () => listeners.delete(l); },
+      doc: id => doc(cpath + '/' + (id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)))),
+      add: async data => { const d = doc(cpath + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)); await d.set(data); return d; },
+    };
+  };
+  return { doc, collection };
+}
+
+/* ---------- AI calls through the "coach" edge function ---------- */
+async function fnErr(e) {
+  let status = e?.context?.status, msg = e?.message;
+  try { const b = await e.context.json(); msg = b.error || msg; if (b.code) return { code: b.code, message: msg }; } catch {}
+  return { code: status === 429 ? 'rate_limited' : status === 401 || status === 403 ? 'not_granted' : 'unavailable', message: msg };
+}
+const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
+function makeSample(sb) {
+  const call = async (input, opts = {}) => {
+    const messages = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
+    const images = opts.images ? await Promise.all(opts.images.map(async b => ({ type: b.type || 'image/png', data: await b64(b) }))) : undefined;
+    const r = await sb.functions.invoke('coach', { body: { messages, system: opts.system, web: !!opts.web, maxSearches: opts.maxSearches, tier: opts.modelTier === 'quick' ? 'quick' : 'default', maxTokens: opts.maxTokens, images } });
+    if (r.error) throw await fnErr(r.error);
+    const text = r.data?.text || '';
+    if (opts.onText) opts.onText({ text, delta: text });
+    return { text, truncated: false, sources: r.data?.sources || [] };
+  };
+  const sample = (input, opts) => call(input, opts);
+  sample.json = async (input, opts = {}) => {
+    const add = '\n\nRespond with JSON only. No prose, no code fences.';
+    const inp = typeof input === 'string' ? input + add : input.map((m, i) => i === input.length - 1 ? { ...m, content: m.content + add } : m);
+    const { text } = await call(inp, { ...opts, maxTokens: opts.maxTokens || 8000 });
+    const s = text.replace(/```(?:json)?/g, '');
+    const i = Math.min(...['[', '{'].map(c => { const k = s.indexOf(c); return k < 0 ? Infinity : k; }));
+    const j = Math.max(s.lastIndexOf(']'), s.lastIndexOf('}'));
+    try { return JSON.parse(s.slice(i, j + 1)); } catch { throw { code: 'unavailable', message: 'AI returned unreadable data' }; }
+  };
+  sample.limits = async () => ({ images: true });
+  return sample;
+}
+}
