@@ -177,7 +177,7 @@ const medal=(c)=>`<svg viewBox="0 0 48 48"><path d="M16 4h6l2 10-6 2zM32 4h-6l-2
 /* ---------- render ---------- */
 function render(){
   if(!S.loaded) return;
-  applyPendingIfDue();syncBudgetSnap();if((location.hash||'')==='#import')renderDocs();if((location.hash||'')==='#invest')renderChecks();
+  applyPendingIfDue();syncBudgetSnap();quarterReminder();autoTickTasks();if((location.hash||'')==='#import')renderDocs();if((location.hash||'')==='#invest')renderChecks();
   renderLevel();
   const v=(location.hash.slice(1))||'today';
   if(v==='today'||!VIEWS.includes(v)) renderToday();
@@ -252,7 +252,53 @@ function renderToday(){
   $('#badgeCount').textContent=`${got} of ${bl.length} unlocked`;
   $('#badges').innerHTML=bl.map(([n,ok,c])=>`<div class="badge ${ok?'':'lock'}" title="${esc(n)}">${medal(c)}${esc(n)}</div>`).join('');
 }
-function taskRow(t){return `<label class="task ${t.done?'done':''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done?'checked':''}><span>${esc(t.title)}${t.done&&t.doneBy?` <span class="muted small">· ${esc(t.doneBy)}</span>`:''}</span>${t.done?'':'<span class="xpTag">+50 XP</span>'}${X('tasks/'+t.id,'task')}</label>`}
+/* ---------- tick off document tasks automatically from what's been uploaded ----------
+   Rules, not guesses: a task is ticked only when every part of it can be checked against the uploads.
+   Parts the app can't verify (e.g. business invoices) leave it open with a progress note. */
+const YRS=t=>{const out=new Set();for(const m of String(t).matchAll(/(20\d\d)\s*[–-]\s*(20\d\d)/g))for(let y=+m[1];y<=+m[2];y++)out.add(String(y));for(const m of String(t).matchAll(/\b(20\d\d)\b/g))out.add(m[1]);return [...out].sort()};
+function acctLatest(name){const w=String(name||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(x=>x.length>2&&!['card','credit','account','the','statement','statements'].includes(x));let best='';
+  for(const m of Object.values(S.months||{}))for(const t of m.items||[]){if(t.manual)continue;const a=String(t.acct||'').toLowerCase();if(w.length&&w.every(x=>a.includes(x))&&t.date>best)best=t.date}
+  for(const l of S.stmtlog||[]){const a=String(l.account||'').toLowerCase();if(w.length&&w.every(x=>a.includes(x))&&(l.to||'')>best)best=l.to}return best}
+function taskCheck(t){
+  const title=String(t.title||''),lc=title.toLowerCase();
+  if(!/statement|slip|t4|t2202|t5\b|receipt|invoice|upload|export|gather|interest rate/i.test(title))return null;
+  // "Export 3 months of statements…"
+  const nm=lc.match(/(\d+)\s*months?\s*of\s*statements?/);
+  if(nm){const need=+nm[1],have=new Set();const cut=new Date(Date.now()-200*864e5).toISOString().slice(0,7);
+    for(const [k,m] of Object.entries(S.months||{}))if(k>=cut&&(m.items||[]).some(x=>!x.manual&&!x.keep))have.add(k);
+    return have.size>=need?{done:true,note:`${have.size} months of statements added`}:{done:false,note:`${have.size} of ${need} months added so far`}}
+  // "Add every credit card's interest rate"
+  if(/interest rate/.test(lc)&&/card/.test(lc)){const cards=S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0),miss=cards.filter(d=>d.rate==null||d.rate==='');
+    return miss.length?{done:false,note:`Still missing: ${miss.map(d=>d.name).join(', ')} (uploading a statement fills it in)`}:{done:true,note:'Every card has a rate'}}
+  // tax slips by type and year
+  const types=[...new Set([...title.matchAll(/\bT(4A?|5|3|2202|4RSP|4RIF|5008)(?:s|'s)?\b/gi)].map(m=>'T'+m[1].toUpperCase()))];
+  if(/rrsp receipt|rrsp contribution receipt/i.test(title))types.push('RRSP receipt');
+  if(types.length||/\bslips?\b/i.test(title)){
+    const years=YRS(title),who=/\bola\b/i.test(title)&&!/\btj\b/i.test(title)?'Ola':/\btj\b/i.test(title)&&!/\bola\b/i.test(title)?'TJ':null;
+    const want=(types.length?types:['T4']).flatMap(ty=>(years.length?years:[String(new Date().getFullYear()-1)]).map(y=>({ty,y})));
+    // "Ola's T2202" style ownership inside a list
+    const owner=ty=>{const m=title.match(new RegExp(`\\b(TJ|Ola)['’]s\\s+${ty}\\b`,'i'));return m?m[1].replace(/^tj$/i,'TJ').replace(/^ola$/i,'Ola'):who};
+    const missing=want.filter(({ty,y})=>!S.slips.some(s=>s.type===ty&&String(s.year)===y&&(!owner(ty)||s.person===owner(ty))));
+    const unverifiable=/invoice|expense|receipt(?!s? \(rrsp)/i.test(title)&&!/rrsp receipt/i.test(title);
+    const found=want.length-missing.length;
+    if(!missing.length&&!unverifiable)return {done:true,note:`All ${want.length} slips are uploaded`};
+    return {done:false,note:`${found} of ${want.length} slips found${missing.length?`; still need ${missing.slice(0,6).map(m=>`${m.ty} ${m.y}${owner(m.ty)?' ('+owner(m.ty)+')':''}`).join(', ')}${missing.length>6?'…':''}`:''}${unverifiable?'. Invoices and expenses can\'t be checked automatically: tick it yourself when done':''}`}}
+  // investment / ESOP statements
+  if(/statement/i.test(title)&&/equateplus|esop|computershare|investment|brokerage|wealthsimple|questrade|tfsa|rrsp|fhsa/i.test(title)){
+    const f=(S.files||[]).filter(x=>x.kind==='Investment statements').sort((a,b)=>(b.at||0)-(a.at||0))[0];
+    return f&&Date.now()-(f.at||0)<120*864e5?{done:true,note:`Uploaded ${new Date(f.at).toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`}:{done:false,note:'No investment statement uploaded in the last 4 months'}}
+  // a statement for a named card or account
+  if(/statement/i.test(title)){const names=[...S.debts.map(d=>d.name),...S.accounts.map(a=>a.name)].filter(n=>n&&title.toLowerCase().includes(String(n).toLowerCase()));
+    if(names.length){const old=names.filter(n=>{const d=acctLatest(n);return !d||Date.now()-Date.parse(d)>45*864e5});
+      return old.length?{done:false,note:`No recent statement yet for ${old.join(', ')}`}:{done:true,note:'Recent statement uploaded'}}}
+  return null}
+let autoT=null;
+function autoTickTasks(){clearTimeout(autoT);autoT=setTimeout(async()=>{if(!S.loaded||!S.canWrite||!db)return;const ticked=[];
+  for(const t of S.tasks||[]){if(t.done||t.autoSkip)continue;const c=taskCheck(t);if(!c?.done)continue;
+    try{await write('tasks/'+t.id,{done:true,doneBy:'the app (from your uploads)',doneAt:Date.now(),autoDone:true,autoNote:c.note},true);ticked.push({t,c})}catch(e){}}
+  if(ticked.length){confetti();notify(`✅ Ticked off ${ticked.length} task${ticked.length===1?'':'s'} from your uploads`,'The app checked your uploaded documents and these tasks are now complete. Untick any that aren\'t really done; it won\'t tick them again.',ticked.map(x=>({label:x.t.title,from:'to do',to:x.c.note,fmt:'text'})),'tasks')}},1200)}
+
+function taskRow(t){const c=t.done?null:taskCheck(t);return `<label class="task ${t.done?'done':''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done?'checked':''}><span>${esc(t.title)}${t.done&&t.doneBy?` <span class="muted small">· ${esc(t.doneBy)}</span>`:''}${t.done&&t.autoNote?`<br><span class="muted small">📎 ${esc(t.autoNote)}</span>`:''}${c&&!c.done?`<br><span class="muted small">📎 ${esc(c.note)}</span>`:''}</span>${t.done?'':'<span class="xpTag">+50 XP</span>'}${X('tasks/'+t.id,'task')}</label>`}
 const KCOL={card:'#ff5d73',tax:'#ffb703',loan:'#00b8a9',loc:'#8b5cf6'};
 function goalRing(p,c){const r=30,C=2*Math.PI*r;return `<svg viewBox="0 0 76 76" width="76" height="76"><circle cx="38" cy="38" r="${r}" fill="none" stroke="var(--soft)" stroke-width="9"/><circle cx="38" cy="38" r="${r}" fill="none" stroke="${c}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(Math.min(1,p)*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="43" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="16" fill="currentColor">${Math.round(Math.min(1,p)*100)}%</text></svg>`}
 function renderWhatIf(){
@@ -414,7 +460,7 @@ function status(t){const s=$('#status');s.hidden=!t;s.textContent=t||''}
 /* tasks */
 document.addEventListener('change',async e=>{
   const t=e.target;
-  if(t.dataset.task){const id=t.dataset.task,done=t.checked;try{await write('tasks/'+id,{done,doneBy:done?who():'',doneAt:done?Date.now():0},true);if(done){const tk=S.tasks.find(x=>x.id===id);confetti();toast('Nice work!');logEntry('ticked off: '+(tk?.title||'a task'))}}catch(err){t.checked=!done}}
+  if(t.dataset.task){const id=t.dataset.task,done=t.checked,tk0=S.tasks.find(x=>x.id===id);try{await write('tasks/'+id,{done,doneBy:done?who():'',doneAt:done?Date.now():0,...(!done&&tk0?.autoDone?{autoSkip:true,autoDone:false,autoNote:''}:{})},true);if(done){const tk=S.tasks.find(x=>x.id===id);confetti();toast('Nice work!');logEntry('ticked off: '+(tk?.title||'a task'))}}catch(err){t.checked=!done}}
   if(t.dataset.debt){const id=t.dataset.debt,d=S.debts.find(x=>x.id===id),v=+t.value;if(!d||isNaN(v)||v===+d.balance)return;try{await write('debts/'+id,{balance:v},true);const diff=(+d.balance)-v;if(diff>0){logEntry(`paid down ${d.name} by ${$m(diff)}`);if(v<=0){confetti();toast(d.name+' is paid off!')}else toast('Saved')}}catch(err){}}
   if(t.dataset.tx){const id=t.dataset.tx,k=t.dataset.m,m=S.months[k];if(!m)return;const items=m.items.map(x=>x.id===id?{...x,cat:t.value}:x);const tx=m.items.find(x=>x.id===id);try{await write('txns/'+k,{items});const mk=normMerchant(tx.desc);if(mk&&S.settings){const rules={...(S.settings.rules||{}),[mk]:t.value};await write('app/settings',{rules},true)}toast('Category saved and remembered')}catch(err){}}
 });
@@ -1903,8 +1949,32 @@ function renderWatch(){
 /* ---------- smart suggestions ---------- */
 S.sugg=S.sugg||{};
 let showAllSugg=false;
+/* ---------- quarter-end reminder to upload documents ---------- */
+function quarterInfo(d=new Date()){
+  const y=d.getFullYear(),m=d.getMonth(),qEndMonth=Math.floor(m/3)*3-1;  // last month of the previous quarter
+  const end=qEndMonth<0?new Date(y-1,11,31):new Date(y,qEndMonth+1,0),q=Math.floor(end.getMonth()/3)+1;
+  const daysSince=Math.floor((d-end)/864e5);
+  // also remind on the last 3 days of the current quarter
+  const curEnd=new Date(y,Math.floor(m/3)*3+3,0),daysToEnd=Math.ceil((curEnd-d)/864e5);
+  if(daysToEnd<=2)return {key:`${y}-Q${Math.floor(m/3)+1}`,label:`Q${Math.floor(m/3)+1} ${y}`,end:curEnd,lastMonth:curEnd.toISOString().slice(0,7),due:true,early:true};
+  return {key:`${end.getFullYear()}-Q${q}`,label:`Q${q} ${end.getFullYear()}`,end,lastMonth:`${end.getFullYear()}-${String(end.getMonth()+1).padStart(2,'0')}`,due:daysSince>=0&&daysSince<=21,early:false}}
+function quarterChecklist(qi){
+  const latestFor=name=>{const w=String(name||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(x=>x.length>2&&!['card','credit','account','the','chequing','checking'].includes(x));let best='';
+    for(const m of Object.values(S.months||{}))for(const t of m.items||[]){if(t.manual)continue;const a=String(t.acct||'').toLowerCase();if(w.length?w.some(x=>a.includes(x)):a.includes(String(name).toLowerCase()))if(t.date>best)best=t.date}return best};
+  const need=qi.lastMonth+'-01',items=[];
+  S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0).forEach(d=>items.push({name:d.name,kind:'card statement',done:latestFor(d.name)>=need}));
+  S.accounts.filter(a=>(a.type||'')==='chequing').forEach(a=>items.push({name:a.name,kind:'bank statement',done:latestFor(a.name)>=need}));
+  const invDone=(S.files||[]).some(f=>f.kind==='Investment statements'&&(f.at||0)>=qi.end.getTime()-25*864e5);
+  if(S.holdings.length||(S.esop||[]).length)items.push({name:'Investment & ESOP statements',kind:'investments',done:invDone});
+  return items}
+async function quarterReminder(){
+  if(!S.loaded||!S.settings||!S.canWrite)return;const qi=quarterInfo();if(!qi.due||S.settings.qReminded===qi.key)return;
+  try{await write('app/settings',{qReminded:qi.key},true)}catch(e){return}
+  const L=quarterChecklist(qi),todo=L.filter(x=>!x.done);
+  notify(`📄 ${qi.label} is ${qi.early?'ending':'over'}: time to upload your documents`,`Upload the latest statement for each account so your budget, debts and investments stay accurate. ${todo.length?todo.length+' still to do.':'Everything is already up to date.'}`,L.map(x=>({label:`${x.name} (${x.kind})`,from:null,to:x.done?'uploaded':'to do',fmt:'text'})),'reminder')}
 function smartSuggestions(){
   const out=[],add=(id,lvl,title,body,impact,hash,ask)=>out.push({id,lvl,title,body,impact:Math.round(impact||0),hash,ask:ask||title});
+  {const qi=quarterInfo();if(qi.due){const todo=quarterChecklist(qi).filter(x=>!x.done);if(todo.length)add('qdocs-'+qi.key,'high',`${qi.label} ${qi.early?'ends soon':'is over'}: upload your documents`,`Still to upload: ${todo.map(x=>x.name).join(', ')}. Fresh statements keep your budget, debts and investments accurate.`,0,'#import')}}
   const now=new Date(),cards=S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0),cardBal=cards.reduce((a,d)=>a+(+d.balance||0),0);
   // employee share plans
   for(const e of S.esop){const best=esopBest(e),has=e.pct!==''&&e.pct!=null,cur=has?esopCalc(e,+e.pct):null,ppy=+e.paysPerYear||26;
