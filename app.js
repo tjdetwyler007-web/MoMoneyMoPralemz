@@ -177,7 +177,7 @@ const medal=(c)=>`<svg viewBox="0 0 48 48"><path d="M16 4h6l2 10-6 2zM32 4h-6l-2
 /* ---------- render ---------- */
 function render(){
   if(!S.loaded) return;
-  applyPendingIfDue();syncBudgetSnap();
+  applyPendingIfDue();syncBudgetSnap();if((location.hash||'')==='#import')renderDocs();
   renderLevel();
   const v=(location.hash.slice(1))||'today';
   if(v==='today'||!VIEWS.includes(v)) renderToday();
@@ -518,6 +518,7 @@ let STMTSUM=null;
 async function handleFiles(files){
   const msg=$('#impMsg');let rows=[];STMTSUM=null;
   for(const f of files){
+    keepOriginal(f,'Bank & card statements',{account:($('#impAcct')?.value||'').slice(0,40)||undefined,person:$('#impWho')?.value||undefined});
     try{
       if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){msg.textContent='Reading '+f.name+'…';let txt='';try{txt=await pdfText(f)}catch(e){throw new Error('Could not open that PDF here. Try the CSV export or paste the text.')}rows=rows.concat(await aiExtract(txt))}
       else if(f.type.startsWith('image/')){const lim=sample&&sample.limits?await sample.limits():null;if(!lim||!lim.images)throw new Error('Image reading is not available here. Use CSV or PDF.');rows=rows.concat(await aiExtract('',[f]))}
@@ -892,7 +893,7 @@ function renderTaxes(){
   const exp=EXPECTED[taxWho]||[];
   $('#slipExpected').innerHTML=exp.map(([t,label])=>{const ok=L.some(s=>s.type===t);return `<div class="task ${ok?'done':''}" style="cursor:default"><input type="checkbox" disabled ${ok?'checked':''} aria-label="${esc(label)}"><span>${esc(label)}</span></div>`}).join('');
   $('#slipList').innerHTML=L.length?L.map(s=>{const names=KEYBOX[s.type]||{};const rows=Object.entries(s.boxes||{}).slice(0,12).map(([b,v])=>`<div class="kv"><span>${esc(names[b]||(/^\d+$/.test(b)?'Box '+b:b))}</span><b>${typeof v==='number'?esc($c(v)):esc(String(v).slice(0,40))}</b></div>`).join('');
-    return `<div class="drow" style="--k:#3157ff"><div class="drow-h"><div><b>${esc(s.type)}</b> <span class="muted small">${esc(s.issuer||'')}</span></div>${X('slips/'+s.id,'slip')}</div><div class="slipg">${rows||'<span class="muted small">No amounts read</span>'}</div>${s.summary?`<div class="small muted">${esc(s.summary)}</div>`:''}</div>`}).join(''):`<p class="muted small">No slips saved for ${esc(taxWho)} ${esc(taxYear)} yet.</p>`;
+    return `<div class="drow" style="--k:#3157ff"><div class="drow-h"><div><b>${esc(s.type)}</b> <span class="muted small">${esc(s.issuer||'')}</span></div><div class="chips">${s.fileId&&S.files.some(f=>f.id===s.fileId)?`<button type="button" class="ghost" data-fopen="${esc(s.fileId)}">View original</button>`:''}${X('slips/'+s.id,'slip')}</div></div><div class="slipg">${rows||'<span class="muted small">No amounts read</span>'}</div>${s.summary?`<div class="small muted">${esc(s.summary)}</div>`:''}</div>`}).join(''):`<p class="muted small">No slips saved for ${esc(taxWho)} ${esc(taxYear)} yet.</p>`;
   const inc=L.filter(s=>s.type==='T4').reduce((a,s)=>a+(+s.boxes?.['14']||0),0),ded=L.filter(s=>s.type==='T4').reduce((a,s)=>a+(+s.boxes?.['22']||0),0),rrsp=L.filter(s=>s.type==='RRSP receipt').reduce((a,s)=>a+(+s.boxes?.amount||0),0);
   $('#slipTotals').innerHTML=L.length?[['t3','Employment income',$m(inc)],['t1','Tax already deducted',$m(ded)],['t2','RRSP contributions',$m(rrsp)]].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])} · ${esc(taxYear)}</div><div class="v">${esc(t[2])}</div></div>`).join(''):'';
   renderTaxCoach();
@@ -904,6 +905,7 @@ const SLIP_PROMPT=(who,year)=>`Read this Canadian tax slip or receipt. Return ON
 async function readSlip(file){
   const msg=$('#slipMsg');if(!sample){msg.textContent='AI reading is not available.';return}
   msg.textContent='Reading '+file.name+'…';
+  const kept=keepOriginal(file,'Tax slips',{person:taxWho,year:String(taxYear)});
   let res;
   try{if(/\.pdf$/i.test(file.name)||file.type==='application/pdf'){const txt=await pdfText(file);res=await sample.json(SLIP_PROMPT(taxWho,taxYear)+'\n\nSLIP TEXT:\n'+txt.slice(0,15000),{modelTier:'default'})}
     else if(file.type.startsWith('image/'))res=await sample.json(SLIP_PROMPT(taxWho,taxYear),{images:[file],modelTier:'default'});
@@ -912,6 +914,7 @@ async function readSlip(file){
   const one=Array.isArray(res)?res[0]:res;if(!one){msg.textContent='Nothing found on that slip.';return}
   const boxes={};for(const[k,v]of Object.entries(one.boxes||{})){if(/sin|social|account|address|birth/i.test(k))continue;const n=+String(v).replace(/[^0-9.-]/g,'');boxes[k]=isNaN(n)?String(v).slice(0,40):n}
   const slip={person:taxWho,year:String(one.year||taxYear).slice(0,4),type:SLIPTYPES.includes(one.type)?one.type:'Other',issuer:String(one.issuer||'').slice(0,60),boxes,summary:String(one.summary||'').slice(0,200),addedBy:who(),at:Date.now()};
+  const fileId=await kept;if(fileId){slip.fileId=fileId;if(slip.year!==String(taxYear))write('files/'+fileId,{year:slip.year},true).catch(()=>{})}
   try{await write('slips/'+uid(),slip);taxYear=slip.year;msg.textContent=`Saved ${slip.type} from ${slip.issuer||'issuer'} (${slip.year}). Check the amounts below match the slip.`;renderTaxes()}catch(e){}
 }
 $('#slipIn').addEventListener('change',async e=>{for(const f of e.target.files)await readSlip(f);e.target.value=''});
@@ -949,6 +952,7 @@ function mapAcct(type,owner){const o=owner==='Ola'?'Ola':owner==='TJ'?'TJ':($('#
 async function readInvStatement(file){
   const msg=$('#hImpMsg');if(!sample){msg.textContent='AI reading is not available.';return}
   msg.textContent='Reading '+file.name+'… this can take 20–40 seconds.';
+  keepOriginal(file,'Investment statements',{person:$('#hImpWho')?.value||undefined});
   let res;
   try{if(/\.pdf$/i.test(file.name)||file.type==='application/pdf'){const txt=await pdfText(file);res=await sample.json(IMP_PROMPT()+'\n\nSTATEMENT TEXT:\n'+txt.slice(0,24000),{modelTier:'default'})}
     else if(file.type.startsWith('image/'))res=await sample.json(IMP_PROMPT(),{images:[file],modelTier:'default'});
@@ -1311,6 +1315,38 @@ document.addEventListener('click',async e=>{
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(!b)return;const t=b.dataset.edit?document.getElementById(b.dataset.edit):b.closest('.card');if(!t)return;const on=t.classList.toggle('editing');b.classList.toggle('on',on);b.textContent=on?'Done':'Edit';b.setAttribute('aria-pressed',on)});
 
+/* ---------- original documents ---------- */
+S.files=S.files||[];
+const fsize=n=>n>1048576?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
+async function keepOriginal(file,kind,extra){
+  if(!window.OMP?.files||!db||!S.canWrite)return null;
+  try{const path=await OMP.files.upload(file),id=uid();
+    await write('files/'+id,{name:String(file.name||'document').slice(0,120),kind,size:file.size||0,type:file.type||'',path,by:who(),at:Date.now(),...(extra||{})});return id}
+  catch(e){toast('Read the file, but could not keep a copy: '+(e?.message||'upload failed'));return null}}
+let docKind='All';
+function renderDocs(){const el=$('#docList');if(!el)return;
+  const kinds=['All',...new Set(S.files.map(f=>f.kind))];if(!kinds.includes(docKind))docKind='All';
+  $('#docFilter').innerHTML=kinds.length>2?kinds.map(k=>`<button type="button" class="${k===docKind?'on':''}" data-dk="${esc(k)}">${esc(k)}${k==='All'?'':' · '+S.files.filter(f=>f.kind===k).length}</button>`).join(''):'';
+  const q=($('#docSearch')?.value||'').toLowerCase().trim();
+  const L=[...S.files].filter(f=>docKind==='All'||f.kind===docKind).filter(f=>!q||[f.name,f.kind,f.account,f.person,f.year,f.by,f.institution].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.at||0)-(a.at||0));
+  $('#sumDocs').textContent=S.files.length?`${S.files.length} file${S.files.length===1?'':'s'}`:'Every file you upload';
+  el.innerHTML=L.length?L.map(f=>`<div class="drow" style="--k:#3157ff"><div><div style="min-width:0"><b style="word-break:break-all">${esc(f.name)}</b><div class="small muted">${esc([f.kind,f.account,f.person,f.year?'tax year '+f.year:'',f.institution].filter(Boolean).join(' · '))}</div><div class="small muted">Added ${esc(new Date(f.at||0).toLocaleDateString('en-CA',{year:'numeric',month:'short',day:'numeric'}))}${f.by?' by '+esc(f.by):''} · ${esc(fsize(+f.size||0))}</div></div>
+    <div class="chips" style="margin-top:8px"><button type="button" data-fopen="${esc(f.id)}">Open</button><button type="button" class="ghost" data-fdl="${esc(f.id)}">Download</button><button type="button" class="ghost" data-fdel="${esc(f.id)}" aria-label="Delete ${esc(f.name)}">Delete</button></div></div></div>`).join(''):`<p class="muted small">${S.files.length?'No documents match.':'No documents yet. Files you upload on this page, in Taxes or in Invest will appear here.'}</p>`}
+async function openDoc(id,download){const f=S.files.find(x=>x.id===id);if(!f)return;
+  const w=download?null:window.open('','_blank');
+  try{const url=await OMP.files.url(f.path,download?f.name:undefined);if(w)w.location.href=url;else{const a=document.createElement('a');a.href=url;a.rel='noopener';if(download)a.download=f.name;else a.target='_blank';document.body.appendChild(a);a.click();a.remove()}}
+  catch(e){if(w)w.close();toast('Could not open: '+(e?.message||'error'))}}
+const pendingDel=new Map();
+document.addEventListener('click',async e=>{const b=e.target.closest('[data-fopen],[data-fdl],[data-fdel],[data-dk]');if(!b)return;
+  if(b.dataset.dk){docKind=b.dataset.dk;renderDocs();return}
+  if(b.dataset.fopen){openDoc(b.dataset.fopen);return}
+  if(b.dataset.fdl){openDoc(b.dataset.fdl,true);return}
+  const f=S.files.find(x=>x.id===b.dataset.fdel);if(!f)return;const {id,...data}=f;b.blur();
+  try{await db.doc('files/'+id).delete();
+    const t=setTimeout(async()=>{pendingDel.delete(id);try{await OMP.files.remove(f.path)}catch(err){}},9000);pendingDel.set(id,t);
+    offerUndo(f.name+' deleted',async()=>{clearTimeout(pendingDel.get(id));pendingDel.delete(id);await write('files/'+id,data)})}catch(err){toast('Could not delete')}});
+document.addEventListener('input',e=>{if(e.target.id==='docSearch')renderDocs()});
+
 /* ---------- budget history & scheduled changes ---------- */
 S.budgets=S.budgets||{};
 const BKEYS=['income','fixed','plan','catBudgets'];
@@ -1427,8 +1463,27 @@ DATA: ${JSON.stringify(data)}`;
   const cats={};for(const[c,v]of Object.entries(p.categories||{}))if(FLEX.has(c)&&!NODBL.has(c))cats[c]={amount:r10(v?.amount??v),reason:String(v?.reason||'')};p.categories=cats;
   const dupe=(st.fixed||[]).filter(f=>isDebtLike(f.name)).map(f=>f.name);if(dupe.length)(p.warnings=p.warnings||[]).push(`Check your fixed bills: ${dupe.join(', ')} looks like a debt payment that's also counted under Debts. Remove it from fixed bills so it isn't subtracted twice.`);
   if(dropped.length)(p.warnings=p.warnings||[]).push(`Left out of fixed bills because they're already counted under debt payments: ${dropped.join(', ')}.`);
+  keepBuffer(p);
   SUG=p;drawSuggestion();b.disabled=false;b.textContent='Suggest again';
 }
+/* make sure category limits leave at least MINBUF of spending money unassigned */
+const MINBUF=200,PROTECT=new Set(['Groceries','Health']);
+function keepBuffer(p){
+  const a=sugAccepted(p,true),st=S.settings,inc=(+st.income?.TJ||0)+(+st.income?.Ola||0);
+  const flex=inc-a.fixed.reduce((x,f)=>x+(+f.amount||0),0)-debtPayments()-a.plan.reduce((x,y)=>x+(+y.amount||0),0);
+  const cats=p.categories,lim=()=>Object.values(cats).reduce((x,c)=>x+(+c.amount||0),0);
+  let need=lim()-(flex-MINBUF);if(need<=0)return;
+  const cut={};
+  const pass=names=>{const pool=names.filter(c=>cats[c]&&cats[c].amount>0),tot=pool.reduce((x,c)=>x+cats[c].amount,0);if(!tot||need<=0)return;
+    for(const c of pool){const want=Math.min(cats[c].amount,Math.ceil(need*cats[c].amount/tot/10)*10);cats[c].amount-=want;cut[c]=(cut[c]||0)+want}
+    need=lim()-(flex-MINBUF)};
+  pass(Object.keys(cats).filter(c=>DISC.has(c)||c==='Food delivery'));
+  pass(Object.keys(cats).filter(c=>!PROTECT.has(c)));
+  for(const[c,v]of Object.entries(cut))if(v>0)cats[c].reason=(cats[c].reason?cats[c].reason+' · ':'')+`trimmed ${$m(v)} to keep a buffer`;
+  const total=Object.values(cut).reduce((x,v)=>x+v,0);
+  (p.warnings=p.warnings||[]).unshift(need>0
+    ?`Even with lower limits, this budget is ${$m(need)} short of a ${$m(MINBUF)} buffer. Untick or lower a goal transfer (like the extra debt payment) before applying.`
+    :`Spending limits were trimmed by ${$m(total)} in total so at least ${$m(MINBUF)} a month stays free for surprises (the buffer).`)}
 function drawSuggestion(){
   const st=S.settings,p=SUG;if(!p)return;
   const fx=n=>(st.fixed||[]).find(f=>f.name.toLowerCase()===n.toLowerCase());
@@ -1443,8 +1498,8 @@ function drawSuggestion(){
   <div class="row" style="margin-top:12px"><button class="ghost" id="sugCancel" type="button">Discard</button><button class="go" id="sugApply" type="button">Apply selected</button></div></div>`;
   sugTotals();
 }
-function sugAccepted(){
-  const st=S.settings,p=SUG,ok=k=>$(`[data-sk="${CSS.escape(k)}"]`)?.checked;
+function sugAccepted(p0,all){
+  const st=S.settings,p=p0||SUG,ok=all?()=>true:k=>$(`[data-sk="${CSS.escape(k)}"]`)?.checked;
   const fixed=(st.fixed||[]).map(f=>({...f}));
   p.fixed.forEach((f,i)=>{if(!ok('f'+i))return;const e=fixed.find(x=>x.name.toLowerCase()===f.name.toLowerCase());if(e)e.amount=f.amount;else fixed.push({id:uid(),name:f.name,amount:f.amount})});
   const plan=(st.plan||[]).map(x=>{const s=p.plan.find(y=>y.id===x.id);return s&&ok('p'+x.id)?{...x,amount:s.amount}:x});
@@ -1459,7 +1514,7 @@ function sugTotals(){
   const amt=pl0=>{const g=id=>+(pl0.find(x=>x.id===id)?.amount||0);return {attack:g('attack'),emergency:g('emergency'),house:g('house'),invest:g('invest')}};
   const f0=forecast(amt(st.plan||[])),f1=forecast(amt(a.plan)),dd=(x,y)=>x==null||y==null||x===y?'':y<x?` <span class="pill p-g">${x-y} mo sooner</span>`:` <span class="pill p-r">${y-x} mo later</span>`;
   const impact=`<h4 style="margin:14px 0 6px">How this changes your goals</h4><table class="chg"><thead><tr><th>Goal</th><th class="n">Current budget</th><th class="n">With these changes</th></tr></thead><tbody>${[['Cards paid off',f0.cards,f1.cards],['CRA cleared',f0.cra,f1.cra],['Emergency fund full',f0.emergency,f1.emergency],['Home fund ready',f0.home,f1.home]].map(r=>`<tr><td>${r[0]}</td><td class="n">${esc(when(r[1]))}</td><td class="n"><b>${esc(when(r[2]))}</b>${dd(r[1],r[2])}</td></tr>`).join('')}<tr><td>Interest paid on cards &amp; CRA</td><td class="n">${esc($m(f0.interest))}</td><td class="n"><b>${esc($m(f1.interest))}</b></td></tr></tbody></table>`;
-  $('#sugTotal').innerHTML=impact+`<div class="small muted">With the selected changes</div><div class="res">${esc($m(flex))}/month to spend</div><div class="small">About <b>${esc($m(flex/days))}</b> a day · category limits use ${esc($m(lim))}, leaving a <b>${esc($m(flex-lim))}</b> buffer${flex-lim<0?' <span class="pill p-r">limits exceed the budget</span>':''}</div>`;
+  $('#sugTotal').innerHTML=impact+`<div class="small muted">With the selected changes</div><div class="res">${esc($m(flex))}/month to spend</div><div class="small">About <b>${esc($m(flex/days))}</b> a day · category limits use ${esc($m(lim))}, leaving <b>${esc($m(flex-lim))}</b> unassigned for surprises (your buffer)${flex-lim<0?' <span class="pill p-r">limits are more than you have</span>':flex-lim<MINBUF?' <span class="pill p-r">aim for at least '+esc($m(MINBUF))+'</span>':''}</div>`;
 }
 $('#sugGo').addEventListener('click',suggestBudget);
 $('#sugOut').addEventListener('change',e=>{if(e.target.dataset.sk)sugTotals()});
@@ -1559,6 +1614,7 @@ $('#smart').addEventListener('click',async e=>{
   db.collection('nwhist').onSnapshot(s=>{S.nwhist=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&/today|accounts/.test(location.hash||'#today')){nwChart($('#nwChart'));nwChart($('#nwSpark'),true)}},()=>{});
   db.collection('payments').onSnapshot(s=>{S.payments=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
   db.collection('inbox').orderBy('at','desc').limit(80).onSnapshot(s=>{S.inbox=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderBell();if($('#inboxDlg').open)renderInbox()}},()=>{});
+  db.collection('files').onSnapshot(s=>{S.files=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderDocs();if(location.hash==='#taxes')render()}},()=>{});
   db.collection('budgets').onSnapshot(s=>{const m={};s.docs.forEach(d=>m[d.id]=d.data());S.budgets=m;if(S.loaded){syncBudgetSnap();if(location.hash==='#spending')renderSpending()}},()=>{});
   db.collection('slips').onSnapshot(s=>{S.slips=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
   db.doc('app/taxstatus').onSnapshot(s=>{S.taxstatus=s.exists?s.data():{};if(S.loaded)render()},()=>{});

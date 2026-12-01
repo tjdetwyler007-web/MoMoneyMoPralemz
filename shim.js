@@ -34,6 +34,25 @@ async function boot() {
   api.sample = makeSample(sb);
   window.OMP.prices = async (items) => { const r = await sb.functions.invoke('prices', { body: { items } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.investors = async (refresh) => { const r = await sb.functions.invoke('investors', { body: { refresh: !!refresh } }); if (r.error) throw await fnErr(r.error); return r.data; };
+  // Original documents, kept in a private Supabase Storage bucket under the household's folder.
+  // Only signed-in members of this household can read them (see supabase/schema.sql).
+  const BUCKET = 'documents';
+  const storageErr = (e) => { const m = String(e?.message || e || ''); return new Error(/bucket not found|not found/i.test(m) ? 'Document storage is not set up yet: run the new part of schema.sql in Supabase.' : /row-level|policy|unauthor/i.test(m) ? 'Document storage permissions are missing: run the new part of schema.sql in Supabase.' : m || 'Upload failed'); };
+  window.OMP.files = {
+    upload: async (file) => {
+      const safe = String(file.name || 'document').replace(/[^\w.\-]+/g, '_').slice(-80);
+      const path = `${hid}/${new Date().toISOString().slice(0, 7)}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}-${safe}`;
+      const { error } = await sb.storage.from(BUCKET).upload(path, file, { contentType: file.type || 'application/octet-stream', upsert: false });
+      if (error) throw storageErr(error);
+      return path;
+    },
+    url: async (path, downloadName) => {
+      const { data, error } = await sb.storage.from(BUCKET).createSignedUrl(path, 300, downloadName ? { download: downloadName } : undefined);
+      if (error) throw storageErr(error);
+      return data.signedUrl;
+    },
+    remove: async (path) => { const { error } = await sb.storage.from(BUCKET).remove([path]); if (error) throw storageErr(error); }
+  };
 
   // Household card in Budget setup
   const code = document.getElementById('hhCode'); if (code) code.textContent = hh?.join_code || '';

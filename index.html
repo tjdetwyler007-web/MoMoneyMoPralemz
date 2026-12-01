@@ -474,7 +474,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <details class="card acc" open><summary><span>Slips &amp; receipts</span><span class="acc-s">T4, T2202, RRSP, FHSA and more</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <div class="row" style="margin-bottom:10px"><label style="max-width:160px">Tax year<select id="taxYear"></select></label><button type="button" class="editBtn" data-edit="slipList" aria-pressed="false">Edit</button></div>
     <div class="grid g2">
-      <div><div class="drop" id="slipDrop"><b>Drop slips here</b><br><span class="small muted">PDF or a clear photo. The AI reads the box amounts. Your SIN and account numbers are never saved.</span><input type="file" id="slipIn" multiple accept=".pdf,image/*" style="max-width:300px;margin:10px auto 0"></div><p class="small muted" id="slipMsg"></p></div>
+      <div><div class="drop" id="slipDrop"><b>Drop slips here</b><br><span class="small muted">PDF or a clear photo. The AI reads the box amounts. The original file is kept privately in Your documents; your SIN and account numbers are never copied into the app's data.</span><input type="file" id="slipIn" multiple accept=".pdf,image/*" style="max-width:300px;margin:10px auto 0"></div><p class="small muted" id="slipMsg"></p></div>
       <div><h3 style="font-size:16px">Slips you should have</h3><div id="slipExpected"></div></div>
     </div>
     <div class="grid g3" id="slipTotals" style="margin:12px 0"></div>
@@ -523,6 +523,12 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
       </ul>
       <p class="small muted">Card payments, transfers and pay deposits are kept out of spending, so nothing is counted twice.</p>
     </div></details>
+  <details class="card acc" id="docsCard"><summary><span>📁 Your documents</span><span class="acc-s" id="sumDocs">Every file you upload</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></summary><div class="acc-b">
+    <p class="small muted" style="margin:0 0 8px">Every statement, tax slip and investment statement you upload is kept here, privately. Only you two can open them. Links expire after 5 minutes.</p>
+    <div class="chips" id="docFilter" style="margin-bottom:8px"></div>
+    <input id="docSearch" placeholder="Search by file name, account or year" aria-label="Search documents" style="margin-bottom:8px">
+    <div id="docList"></div>
+  </div></details>
   <div class="card" id="preview" style="margin-top:16px" hidden>
     <div class="row"><h3 style="margin:0" id="pvTitle">Preview</h3>
       <div class="chips"><button id="pvFlip" class="ghost">Flip +/−</button><button id="pvAI">AI categorize</button><button class="go" id="pvSave">Save</button></div></div>
