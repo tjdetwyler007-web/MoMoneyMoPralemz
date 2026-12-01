@@ -494,6 +494,37 @@ function fromCSV(text){
   return out;
 }
 function loadScript(src){return new Promise((res,rej)=>{const s=document.createElement('script');s.src=src;s.onload=res;s.onerror=rej;document.head.appendChild(s)})}
+/* ---------- making photos & screenshots readable for the AI ----------
+   The AI shrinks any picture whose long side is over ~1,568px, which turns small print on a tall
+   phone screenshot into mush. So: fix rotation, limit width to 1,500px, cut tall pages into
+   overlapping slices, boost contrast a little, and send sharp JPEGs. */
+const IMG_W=1500,IMG_MAX=12;
+const canvasBlob=(c,q)=>new Promise(r=>c.toBlob(r,'image/jpeg',q||.9));
+async function sliceCanvasSource(src,sw,sh,name){
+  const scale=Math.min(1,IMG_W/sw),w=Math.round(sw*scale),h=Math.round(sh*scale);
+  const chunk=Math.min(1560,Math.max(900,Math.round(w*1.3))),overlap=90,out=[];
+  for(let y=0;y<h&&out.length<IMG_MAX;y+=chunk-overlap){const ch=Math.min(chunk,h-y);if(ch<120&&out.length)break;
+    const c=document.createElement('canvas');c.width=w;c.height=ch;const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,w,ch);
+    try{x.filter='contrast(1.15)'}catch(e){}
+    x.drawImage(src,0,y/scale,sw,ch/scale,0,0,w,ch);const b=await canvasBlob(c,.9);if(b)out.push(new File([b],`${name}-part${out.length+1}.jpg`,{type:'image/jpeg'}));
+    if(y+ch>=h)break}
+  return out}
+async function prepImages(files){let out=[];
+  for(const f of files){if(out.length>=IMG_MAX)break;
+    try{let src,sw,sh;
+      if(window.createImageBitmap){src=await createImageBitmap(f,{imageOrientation:'from-image'});sw=src.width;sh=src.height}
+      else{src=await new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=rej;i.src=URL.createObjectURL(f)});sw=src.naturalWidth;sh=src.naturalHeight}
+      out=out.concat(await sliceCanvasSource(src,sw,sh,String(f.name||'image').replace(/\.\w+$/,'')))}
+    catch(e){out.push(f)}}
+  return out.slice(0,IMG_MAX)}
+/* scanned PDFs have no text layer: render the pages to pictures instead */
+async function pdfPageImages(file,maxPages){await pdfText(file).catch(()=>'');
+  const pdf=await window.pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise;let out=[];
+  for(let p=1;p<=Math.min(pdf.numPages,maxPages||6)&&out.length<IMG_MAX;p++){const pg=await pdf.getPage(p),v0=pg.getViewport({scale:1}),v=pg.getViewport({scale:IMG_W/v0.width});
+    const c=document.createElement('canvas');c.width=Math.round(v.width);c.height=Math.round(v.height);await pg.render({canvasContext:c.getContext('2d'),viewport:v}).promise;
+    out=out.concat(await sliceCanvasSource(c,c.width,c.height,'page'+p))}
+  return out.slice(0,IMG_MAX)}
+const thinText=t=>String(t||'').replace(/\s+/g,'').length<200;
 async function pdfText(file){
   const B='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/';
   if(!window.pdfjsLib){await loadScript(B+'pdf.min.js');await loadScript(B+'pdf.worker.min.js');window.pdfjsLib.GlobalWorkerOptions.workerSrc=B+'pdf.worker.min.js'}
@@ -506,12 +537,14 @@ async function pdfText(file){
 const EXTRACT=`Extract every transaction from this Canadian bank or credit card statement. Return ONLY a JSON array of objects {"date":"YYYY-MM-DD","desc":"merchant/description","amt":number,"cat":"category"}. amt is POSITIVE for money spent or charged and NEGATIVE for payments to the card, refunds, deposits and income. Skip opening/closing balances, totals and summaries. If the year is missing infer it from the statement period (today is ${todayStr()}). cat must be one of: ${CATS.join(', ')}. Use "Transfers" for card payments and moves between own accounts, "Income" for pay deposits, "Food delivery" for Uber Eats/DoorDash/SkipTheDishes. If the statement shows an account summary, ALSO return it: respond with {"summary":{"accountName":"","accountType":"credit card|chequing|savings|line of credit|loan","statementDate":"YYYY-MM-DD","closingBalance":0,"minimumPayment":0,"interestRate":0,"creditLimit":0,"paymentDueDate":"YYYY-MM-DD"},"transactions":[...]} instead of a bare array (omit fields not shown; interestRate is the purchase APR %). Never include account numbers.`;
 async function aiExtract(text,images){
   if(!sample)throw new Error('AI is not available in this view');
-  const chunks=[];if(text){for(let i=0;i<text.length;i+=14000)chunks.push(text.slice(i,i+14000))}else chunks.push('');
-  let all=[];
+  const chunks=[];if(text){for(let i=0;i<text.length;i+=14000)chunks.push({t:text.slice(i,i+14000)})}else if(images&&images.length){for(let i=0;i<images.length;i+=6)chunks.push({im:images.slice(i,i+6)})}else chunks.push({t:''});
+  let all=[],prevKeys=new Set();const key=t=>`${t.date}|${(+t.amt||+t.amount||0).toFixed(2)}|${String(t.desc||t.description||'').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,12)}`;
   for(const [i,ch] of chunks.entries()){$('#impMsg').textContent=`AI is reading the statement${chunks.length>1?` (part ${i+1} of ${chunks.length})`:''}…`;
-    const res=await sample.json(EXTRACT+(ch?'\n\nSTATEMENT TEXT:\n'+ch:'\n\nThe statement is in the attached image(s).'),{modelTier:'default',...(images?{images}:{})});
+    const res=await sample.json(EXTRACT+(ch.t?'\n\nSTATEMENT TEXT:\n'+ch.t:'\n\nThe statement is in the attached image(s). They are consecutive slices of the same pages, in order, overlapping slightly: list each transaction once.'),{modelTier:'default',...(ch.im?{images:ch.im}:{})});
     if(res&&!Array.isArray(res)&&res.summary&&(+res.summary.closingBalance||+res.summary.minimumPayment||+res.summary.interestRate))STMTSUM=res.summary;
-    const arr=Array.isArray(res)?res:(res?.transactions||[]);all=all.concat(arr)}
+    let arr=Array.isArray(res)?res:(res?.transactions||[]);
+    if(ch.im&&i>0)arr=arr.filter(t=>!prevKeys.has(key(t)));  /* rows repeated where two batches of slices overlap */
+    prevKeys=new Set(arr.map(key));all=all.concat(arr)}
   return all.map(t=>({date:parseDate(t.date)||null,desc:String(t.desc||t.description||'').slice(0,120),amt:+t.amt||+t.amount||0,cat:CATS.includes(t.cat)?t.cat:null})).filter(t=>t.date&&t.amt);
 }
 let STMTSUM=null;
@@ -520,8 +553,8 @@ async function handleFiles(files){
   for(const f of files){
     keepOriginal(f,'Bank & card statements',{account:($('#impAcct')?.value||'').slice(0,40)||undefined,person:$('#impWho')?.value||undefined});
     try{
-      if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){msg.textContent='Reading '+f.name+'…';let txt='';try{txt=await pdfText(f)}catch(e){throw new Error('Could not open that PDF here. Try the CSV export or paste the text.')}rows=rows.concat(await aiExtract(txt))}
-      else if(f.type.startsWith('image/')){const lim=sample&&sample.limits?await sample.limits():null;if(!lim||!lim.images)throw new Error('Image reading is not available here. Use CSV or PDF.');rows=rows.concat(await aiExtract('',[f]))}
+      if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){msg.textContent='Reading '+f.name+'…';let txt='';try{txt=await pdfText(f)}catch(e){throw new Error('Could not open that PDF here. Try the CSV export or paste the text.')}if(thinText(txt)){msg.textContent='This PDF is a scan. Reading the pages as pictures…';rows=rows.concat(await aiExtract('',await pdfPageImages(f)))}else rows=rows.concat(await aiExtract(txt))}
+      else if(f.type.startsWith('image/')||/\.(heic|heif|jpe?g|png|webp)$/i.test(f.name)){const lim=sample&&sample.limits?await sample.limits():null;if(!lim||!lim.images)throw new Error('Image reading is not available here. Use CSV or PDF.');msg.textContent='Sharpening '+f.name+'…';rows=rows.concat(await aiExtract('',await prepImages([f])))}
       else{const txt=await f.text();let r=fromCSV(txt);if(!r.length&&sample)r=await aiExtract(txt);rows=rows.concat(r)}
     }catch(e){msg.textContent=(e?.message||'Could not read '+f.name);if(e?.code==='not_granted')msg.textContent='AI reading needs permission. Use CSV files, or allow AI when asked.';return}
   }
@@ -907,8 +940,8 @@ async function readSlip(file){
   msg.textContent='Reading '+file.name+'…';
   const kept=keepOriginal(file,'Tax slips',{person:taxWho,year:String(taxYear)});
   let res;
-  try{if(/\.pdf$/i.test(file.name)||file.type==='application/pdf'){const txt=await pdfText(file);res=await sample.json(SLIP_PROMPT(taxWho,taxYear)+'\n\nSLIP TEXT:\n'+txt.slice(0,15000),{modelTier:'default'})}
-    else if(file.type.startsWith('image/'))res=await sample.json(SLIP_PROMPT(taxWho,taxYear),{images:[file],modelTier:'default'});
+  try{if(/\.pdf$/i.test(file.name)||file.type==='application/pdf'){const txt=await pdfText(file);res=thinText(txt)?await sample.json(SLIP_PROMPT(taxWho,taxYear),{images:await pdfPageImages(file,3),modelTier:'default'}):await sample.json(SLIP_PROMPT(taxWho,taxYear)+'\n\nSLIP TEXT:\n'+txt.slice(0,15000),{modelTier:'default'})}
+    else if(file.type.startsWith('image/')||/\.(heic|heif|jpe?g|png|webp)$/i.test(file.name))res=await sample.json(SLIP_PROMPT(taxWho,taxYear),{images:await prepImages([file]),modelTier:'default'});
     else{msg.textContent='Use a PDF or a photo of the slip.';return}}
   catch(e){msg.textContent='Could not read '+file.name+': '+(e?.message||'error');return}
   const one=Array.isArray(res)?res[0]:res;if(!one){msg.textContent='Nothing found on that slip.';return}
@@ -943,21 +976,38 @@ function renderTaxCoach(){const c=S.taxcoach;if(!c&&!taxBusy&&$('#taxMeta').text
 $('#taxCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#taxOut').innerText);toast('Copied')}catch(e){toast('Select the text and copy it')}});
 
 /* ---------- import holdings from investment statements ---------- */
-let HIMP=null;
+let HIMP=null,ESOPIMP=null;
+function esopImportBox(){const ep=ESOPIMP;if(!ep)return'';const who=$('#hImpWho')?.value||'TJ',e=esopOf(who);
+  const tot=+ep.sharesTotal||((+ep.sharesAvailable||0)+(+ep.sharesLocked||0)),vest=+ep.sharesAvailable||Math.max(0,tot-(+ep.sharesLocked||0));
+  const rows=[['Total shares',e?.sharesTotal,tot,'num'],['Vested (available) shares',e?.sharesVested,vest,'num'],['Your contributions so far',e?.contribEmp,+ep.employeeContributionsTotal||null,'$'],['Employer match so far',e?.contribMatch,+ep.employerContributionsTotal||null,'$'],['Share price',e?esopPrice(e):null,+ep.price||null,'$']].filter(r=>r[2]!=null);
+  const fm=(v,k)=>v==null||v===''?'—':k==='$'?$m(+v):(+v).toFixed(4);
+  return `<div class="card" style="margin:10px 0;border:2px solid var(--teal,#00b8a9)"><b>This is an employee share plan statement${ep.employer?' ('+esc(ep.employer)+')':''}.</b>
+  <p class="small muted" style="margin:4px 0 8px">Update ${esc(who)}'s ESOP card instead of adding these as separate holdings, so the shares aren't counted twice.${ep.matchAccount&&ep.matchAccount!=='unknown'?` The match goes to the <b>${esc(ep.matchAccount)}</b>.`:''}${ep.lockedUntil?` Locked shares unlock from ${esc(ep.lockedUntil)}.`:''}${+ep.dividendsReinvested?` Dividends reinvested: ${esc($m(+ep.dividendsReinvested))}.`:''}</p>
+  <div class="scroll"><table class="chg"><thead><tr><th>Field</th><th class="n">ESOP card now</th><th class="n">From statement</th></tr></thead><tbody>${rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${esc(fm(r[1],r[3]))}</td><td class="n"><b>${esc(fm(r[2],r[3]))}</b></td></tr>`).join('')}</tbody></table></div>
+  <p class="small muted" style="margin:6px 0">Contribution totals cover this statement's period only. If your plan started earlier, add the earlier amounts before saving.</p>
+  <div class="row"><button type="button" class="go" id="esopImpApply">${e?'Update '+esc(who)+"'s ESOP card":'Create '+esc(who)+"'s ESOP card"}</button></div></div>`}
 const IMP_PROMPT=()=>`Read this Canadian investment or brokerage statement (or screenshot). Return ONLY JSON:
-{"statementDate":"YYYY-MM-DD","institution":"","accounts":[{"type":"TFSA|RRSP|FHSA|RESP|Non-registered|Corporate|DPSP|EPSP|LIRA|Other","owner":"TJ|Ola|unknown","positions":[{"ticker":"","name":"","units":0,"price":0,"marketValue":0,"bookCost":0,"currency":"CAD|USD","assetClass":"${ACLS.join('|')}"}],"cash":0}]}
+{"statementDate":"YYYY-MM-DD","institution":"","accounts":[{"type":"TFSA|RRSP|FHSA|RESP|Non-registered|Corporate|DPSP|EPSP|LIRA|Other","owner":"TJ|Ola|unknown","positions":[{"ticker":"","name":"","units":0,"price":0,"marketValue":0,"bookCost":0,"currency":"CAD|USD","assetClass":"${ACLS.join('|')}"}],"cash":0}],"employeePlan":null}
+If this is an employee share purchase plan statement (ESOP/ESPP, e.g. Computershare/EquatePlus, Solium, Shareworks), ALSO fill "employeePlan":{"employer":"","ticker":"","price":0,"priceDate":"YYYY-MM-DD","sharesTotal":0,"sharesAvailable":0,"sharesLocked":0,"lockedUntil":"YYYY-MM-DD","employeeContributionsTotal":0,"employerContributionsTotal":0,"dividendsReinvested":0,"matchAccount":"DPSP|EPSP|unknown","firstContributionDate":"YYYY-MM-DD"} where sharesAvailable = vested/available-for-trading shares, sharesLocked = unvested/locked matching shares, the contribution totals add up every purchase in the statement period by who paid (Participant vs Company/Employer), and lockedUntil is the earliest "available from" date of locked shares. Otherwise leave it null.
 Rules: one entry per account on the statement. Use the exchange ticker without suffix (e.g. XEQT, VFV, AAPL); for mutual funds use the fund code; for GICs use "GIC" and put the principal in units with price 1. units and price as numbers. bookCost is the total book/ACB value for the position if shown, else 0. Classify all-in-one asset allocation ETFs (XEQT, VEQT, VGRO, XGRO, VBAL, ZEQT...) as "All-in-one ETF". NEVER include account numbers, SIN, addresses or dates of birth.`;
 function mapAcct(type,owner){const o=owner==='Ola'?'Ola':owner==='TJ'?'TJ':($('#hImpWho')?.value||'TJ');
   return {TFSA:o+' TFSA',RRSP:o+' RRSP',FHSA:o+' FHSA',DPSP:o+' ESOP',EPSP:o+' ESOP','Non-registered':'Non-registered',Corporate:'Corporation'}[type]||'Non-registered'}
-async function readInvStatement(file){
+async function readInvStatement(fileOrFiles){
+  const files=Array.isArray(fileOrFiles)?fileOrFiles:[fileOrFiles];
   const msg=$('#hImpMsg');if(!sample){msg.textContent='AI reading is not available.';return}
-  msg.textContent='Reading '+file.name+'… this can take 20–40 seconds.';
-  keepOriginal(file,'Investment statements',{person:$('#hImpWho')?.value||undefined});
+  const label=files.length>1?files.length+' files':files[0].name;
+  msg.textContent='Reading '+label+'… this can take 20–60 seconds.';
+  files.forEach(f=>keepOriginal(f,'Investment statements',{person:$('#hImpWho')?.value||undefined}));
   let res;
-  try{if(/\.pdf$/i.test(file.name)||file.type==='application/pdf'){const txt=await pdfText(file);res=await sample.json(IMP_PROMPT()+'\n\nSTATEMENT TEXT:\n'+txt.slice(0,24000),{modelTier:'default'})}
-    else if(file.type.startsWith('image/'))res=await sample.json(IMP_PROMPT(),{images:[file],modelTier:'default'});
-    else{const txt=await file.text();res=await sample.json(IMP_PROMPT()+'\n\nSTATEMENT TEXT:\n'+txt.slice(0,24000),{modelTier:'default'})}}
-  catch(e){msg.textContent='Could not read '+file.name+': '+(e?.message||'error');return}
+  try{let text='',imgs=[];
+    for(const f of files){
+      if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){const t=await pdfText(f);if(thinText(t)){msg.textContent='Scanned PDF: reading the pages as pictures…';imgs=imgs.concat(await pdfPageImages(f))}else text+='\n'+t}
+      else if(f.type.startsWith('image/')||/\.(heic|heif|jpe?g|png|webp)$/i.test(f.name)){msg.textContent='Sharpening '+f.name+'…';imgs=imgs.concat(await prepImages([f]))}
+      else text+='\n'+await f.text()}
+    imgs=imgs.slice(0,IMG_MAX);msg.textContent=`AI is reading ${label}${imgs.length?` (${imgs.length} picture${imgs.length===1?'':'s'})`:''}… this can take 20–60 seconds.`;
+    res=await sample.json(IMP_PROMPT()+(text?'\n\nSTATEMENT TEXT:\n'+text.slice(0,24000):'')+(imgs.length>1?'\n\nThe pictures are consecutive slices/pages of the same statement, in order, overlapping slightly: count each line once.':''),{modelTier:'default',...(imgs.length?{images:imgs}:{})})}
+  catch(e){msg.textContent='Could not read '+label+': '+(e?.message||'error');return}
+  const ep=res?.employeePlan;ESOPIMP=ep&&(+ep.sharesTotal||+ep.sharesAvailable||+ep.sharesLocked)?ep:null;
   const rows=[],date=parseDate(res?.statementDate||'')||todayStr();
   for(const a of res?.accounts||[]){const acct=mapAcct(a.type,a.owner);
     for(const p of a.positions||[]){const t=String(p.ticker||p.name||'').toUpperCase().replace(/\.(TO|NE|V|CN)$/,'').trim().slice(0,20);if(!t)continue;
@@ -965,21 +1015,30 @@ async function readInvStatement(file){
       const ex=S.holdings.find(h=>h.account===acct&&(h.ticker||'').toUpperCase()===t);
       rows.push({use:true,account:acct,ticker:t,name:String(p.name||'').slice(0,60),units,price,cost:+p.bookCost||0,currency:(p.currency||'CAD').toUpperCase(),market:(p.currency||'').toUpperCase()==='USD'?'US':'TSX',cls:ACLS.includes(p.assetClass)?p.assetClass:'Other',exId:ex?.id||null})}
     if(+a.cash>0){const ex=S.holdings.find(h=>h.account===acct&&(h.ticker||'').toUpperCase()==='CASH');rows.push({use:true,account:acct,ticker:'CASH',name:'Cash',units:+a.cash,price:0,cost:+a.cash,currency:'CAD',market:'Other',cls:'Cash / GIC / HISA',exId:ex?.id||null})}}
-  if(!rows.length){msg.textContent='No positions found. Try a clearer screenshot or the PDF statement.';return}
+  if(ESOPIMP)rows.forEach(r=>r.use=false);
+  if(!rows.length&&!ESOPIMP){msg.textContent='No positions found. Try a clearer screenshot or the PDF statement.';return}
   HIMP={date,institution:String(res?.institution||'').slice(0,40),rows};msg.textContent='';drawInvImport();
 }
 function drawInvImport(){
   const o=$('#hImpOut');if(!HIMP){o.hidden=true;return}o.hidden=false;
   const tot=HIMP.rows.filter(r=>r.use).reduce((a,r)=>a+(r.price?r.units*r.price:r.units),0);
-  o.innerHTML=`<div class="banner" style="margin:10px 0">Found ${HIMP.rows.length} position${HIMP.rows.length===1?'':'s'}${HIMP.institution?' at '+esc(HIMP.institution):''} as of ${esc(HIMP.date)} · about ${esc($m(tot))}. Check the account and numbers, then apply.</div>
+  o.innerHTML=esopImportBox()+`<div class="banner" style="margin:10px 0">${ESOPIMP?'Positions below are unticked because they are the same ESOP shares. ':''}Found ${HIMP.rows.length} position${HIMP.rows.length===1?'':'s'}${HIMP.institution?' at '+esc(HIMP.institution):''} as of ${esc(HIMP.date)} · about ${esc($m(tot))}. Check the account and numbers, then apply.</div>
   <div class="scroll"><table class="stack"><thead><tr><th></th><th>Account</th><th>Ticker</th><th class="n">Units</th><th class="n">Price</th><th class="n">Book cost</th><th>Will</th></tr></thead><tbody>${HIMP.rows.map((r,i)=>`<tr><td><input type="checkbox" data-hi="${i}" data-hk="use" ${r.use?'checked':''} style="width:20px;min-height:0" aria-label="Include ${esc(r.ticker)}"></td><td><select data-hi="${i}" data-hk="account">${ACCTS.map(a=>`<option ${a===r.account?'selected':''}>${esc(a)}</option>`).join('')}</select></td><td><b>${esc(r.ticker)}</b><div class="small muted">${esc(r.name)}</div></td><td class="n"><input type="number" data-hi="${i}" data-hk="units" value="${esc(r.units)}" style="max-width:100px;text-align:right"></td><td class="n"><input type="number" data-hi="${i}" data-hk="price" value="${esc(r.price)}" style="max-width:90px;text-align:right"><div class="small muted">${esc(r.currency)}</div></td><td class="n"><input type="number" data-hi="${i}" data-hk="cost" value="${esc(r.cost)}" style="max-width:100px;text-align:right"></td><td>${(()=>{const ex=S.holdings.find(h=>h.account===r.account&&(h.ticker||'').toUpperCase()===r.ticker);return ex?'<span class="pill">Update</span>':'<span class="pill p-g">Add</span>'})()}</td></tr>`).join('')}</tbody></table></div>
   <label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-weight:500;color:var(--ink)"><input type="checkbox" id="hImpStart" checked style="width:20px;min-height:0"> For accounts with no contributions logged yet, record the book cost as a starting balance (so growth is measured correctly)</label>
   <div class="row" style="margin-top:12px"><button type="button" class="ghost" id="hImpCancel">Discard</button><button type="button" class="go" id="hImpApply">Apply to our holdings</button></div>`;
 }
-$('#hImpIn').addEventListener('change',async e=>{const f=e.target.files[0];if(f)await readInvStatement(f);e.target.value=''});
+$('#hImpIn').addEventListener('change',async e=>{const fs=[...e.target.files];if(fs.length)await readInvStatement(fs);e.target.value=''});
 $('#hImpOut').addEventListener('change',e=>{const i=e.target.dataset.hi,k=e.target.dataset.hk;if(i==null||!HIMP)return;const r=HIMP.rows[+i];r[k]=k==='use'?e.target.checked:['units','price','cost'].includes(k)?(+e.target.value||0):e.target.value;if(k==='account')drawInvImport()});
 $('#hImpOut').addEventListener('click',async e=>{
-  if(e.target.id==='hImpCancel'){HIMP=null;drawInvImport();return}
+  if(e.target.id==='hImpCancel'){HIMP=null;ESOPIMP=null;drawInvImport();return}
+  if(e.target.id==='esopImpApply'&&ESOPIMP){const ep=ESOPIMP,who=$('#hImpWho')?.value||'TJ',ex=esopOf(who),id=who.toLowerCase();
+    const tot=+ep.sharesTotal||((+ep.sharesAvailable||0)+(+ep.sharesLocked||0)),vest=+ep.sharesAvailable||Math.max(0,tot-(+ep.sharesLocked||0));
+    const data={sharesTotal:Math.round(tot*1e6)/1e6,sharesVested:Math.round(vest*1e6)/1e6,...(+ep.price?{lastPrice:+ep.price,lastPriceDate:ep.priceDate||HIMP.date}:{}),...(+ep.employeeContributionsTotal?{contribEmp:Math.round(+ep.employeeContributionsTotal*100)/100}:{}),...(+ep.employerContributionsTotal?{contribMatch:Math.round(+ep.employerContributionsTotal*100)/100}:{}),...(ep.firstContributionDate&&!ex?.firstDeduction?{firstDeduction:ep.firstContributionDate}:{})};
+    const prev=ex?{sharesTotal:ex.sharesTotal,sharesVested:ex.sharesVested,lastPrice:ex.lastPrice,contribEmp:ex.contribEmp,contribMatch:ex.contribMatch}:null;
+    try{if(ex)await write('esop/'+id,data,true);else{const pr=ESOP_PRESETS.BMO&&/bmo/i.test(ep.employer||ep.ticker||'')?ESOP_PRESETS.BMO:ESOP_PRESETS.Custom;await write('esop/'+id,{person:who,preset:pr===ESOP_PRESETS.BMO?'BMO':'Custom',employer:ep.employer||pr.employer,ticker:(ep.ticker||pr.ticker||'').toUpperCase(),market:pr.market,rules:pr.rules,notes:pr.notes,...data})}
+      notify(`${who}'s ESOP updated from a statement`,`Statement dated ${HIMP?.date||''}.`,[['Total shares',prev?.sharesTotal,data.sharesTotal,'num'],['Vested shares',prev?.sharesVested,data.sharesVested,'num'],['Your contributions',prev?.contribEmp,data.contribEmp],['Employer match',prev?.contribMatch,data.contribMatch],['Share price',prev?.lastPrice,data.lastPrice]].filter(r=>r[2]!=null).map(r=>({label:r[0],from:r[1]??null,to:r[2],...(r[3]?{fmt:r[3]}:{})})),'import');
+      ESOPIMP=null;if(!HIMP.rows.some(r=>r.use))HIMP=null;drawInvImport();toast('ESOP card updated');if(prev)offerUndo('ESOP updated',()=>write('esop/'+id,prev,true))}catch(err){}
+    return}
   if(e.target.id!=='hImpApply'||!HIMP)return;
   const b=e.target;b.disabled=true;let n=0;const startAccts={};const impChg=HIMP.rows.filter(r=>r.use).map(r=>{const ex=S.holdings.find(h=>h.account===r.account&&(h.ticker||'').toUpperCase()===r.ticker);return {label:`${r.ticker} (${r.account}) units`,from:ex?+ex.units:null,to:r.units,fmt:'num'}});
   try{for(const r of HIMP.rows.filter(r=>r.use)){const ex=S.holdings.find(h=>h.account===r.account&&(h.ticker||'').toUpperCase()===r.ticker);
