@@ -73,7 +73,7 @@ $$('.who button').forEach(b=>b.addEventListener('click',()=>setWho(b.dataset.who
 if(S.me) setWho(S.me);
 
 /* ---------- routing ---------- */
-const VIEWS=['today','plan','spending','invest','taxes','import','coach','budget'];
+const VIEWS=['today','plan','accounts','spending','invest','taxes','import','coach','budget'];
 function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));$$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));render()}
 addEventListener('hashchange',route);
 
@@ -185,8 +185,9 @@ function render(){
   else if(v==='coach') renderCoach();
   else if(v==='invest') renderInvest();
   else if(v==='taxes') renderTaxes();
+  else if(v==='accounts') renderAccounts();
   else if(v==='budget') renderBudget();
-  accSums();renderBell();
+  accSums();renderBell();if(!acctSeeded)seedAccounts();
 }
 function ringSvg(used){
   const u=Math.max(0,Math.min(1,used)),r=78,C=2*Math.PI*r;
@@ -226,6 +227,7 @@ function renderToday(){
     `of ${$m(Math.max(0,b.dailyStart))} today · ${b.today>0?'spent '+$m(b.today)+' so far':'nothing spent yet, nice'}`;
   $('#ring').innerHTML=ringSvg(b.flexBudget>0?b.spent/b.flexBudget:0);
   renderWatch();
+  try{renderNWCard()}catch(e){}
   try{renderSmart()}catch(e){console.error(e)}
   const s=streak();
   $('#tiles').innerHTML=[['t2',$m(b.monthLeft),'left this month'],['t3',b.daysLeft,b.daysLeft===1?'day to go (last day)':'days to go'],['t1',s+(s===1?' week':' weeks'),'check-in streak'],['t4',$m(b.flexBudget),'monthly spending budget']].map(t=>`<div class="tile ${t[0]}"><div class="v">${esc(t[1])}</div><div class="k">${esc(t[2])}</div></div>`).join('');
@@ -500,7 +502,7 @@ async function pdfText(file){
     out+=Object.keys(lines).sort((a,b)=>b-a).map(y=>lines[y].sort((a,b)=>a[0]-b[0]).map(x=>x[1]).join(' ')).join('\n')+'\n'}
   return out;
 }
-const EXTRACT=`Extract every transaction from this Canadian bank or credit card statement. Return ONLY a JSON array of objects {"date":"YYYY-MM-DD","desc":"merchant/description","amt":number,"cat":"category"}. amt is POSITIVE for money spent or charged and NEGATIVE for payments to the card, refunds, deposits and income. Skip opening/closing balances, totals and summaries. If the year is missing infer it from the statement period (today is ${todayStr()}). cat must be one of: ${CATS.join(', ')}. Use "Transfers" for card payments and moves between own accounts, "Income" for pay deposits, "Food delivery" for Uber Eats/DoorDash/SkipTheDishes. If the statement shows an account summary, ALSO return it: respond with {"summary":{"accountName":"","statementDate":"YYYY-MM-DD","closingBalance":0,"minimumPayment":0,"interestRate":0,"creditLimit":0,"paymentDueDate":"YYYY-MM-DD"},"transactions":[...]} instead of a bare array (omit fields not shown; interestRate is the purchase APR %). Never include account numbers.`;
+const EXTRACT=`Extract every transaction from this Canadian bank or credit card statement. Return ONLY a JSON array of objects {"date":"YYYY-MM-DD","desc":"merchant/description","amt":number,"cat":"category"}. amt is POSITIVE for money spent or charged and NEGATIVE for payments to the card, refunds, deposits and income. Skip opening/closing balances, totals and summaries. If the year is missing infer it from the statement period (today is ${todayStr()}). cat must be one of: ${CATS.join(', ')}. Use "Transfers" for card payments and moves between own accounts, "Income" for pay deposits, "Food delivery" for Uber Eats/DoorDash/SkipTheDishes. If the statement shows an account summary, ALSO return it: respond with {"summary":{"accountName":"","accountType":"credit card|chequing|savings|line of credit|loan","statementDate":"YYYY-MM-DD","closingBalance":0,"minimumPayment":0,"interestRate":0,"creditLimit":0,"paymentDueDate":"YYYY-MM-DD"},"transactions":[...]} instead of a bare array (omit fields not shown; interestRate is the purchase APR %). Never include account numbers.`;
 async function aiExtract(text,images){
   if(!sample)throw new Error('AI is not available in this view');
   const chunks=[];if(text){for(let i=0;i<text.length;i+=14000)chunks.push(text.slice(i,i+14000))}else chunks.push('');
@@ -590,7 +592,7 @@ function snapshot(){
    openTasks:S.tasks.filter(t=>!t.done).map(t=>t.title),
    spendingLast3Months:spend,
    topMerchants:Object.entries(merch).sort((a,b)=>b[1]-a[1]).slice(0,15).map(([n,v])=>({merchant:n,amount:Math.round(v)})),
-   recentActivity:S.log.slice(0,8).map(l=>l.who+' '+l.text),debtStrategies,paymentsLast90Days:S.payments.filter(p=>Date.parse(p.date)>Date.now()-90*864e5).map(p=>({debt:p.debtName,amount:p.amount,date:p.date}))};
+   recentActivity:S.log.slice(0,8).map(l=>l.who+' '+l.text),debtStrategies,cashAccounts:S.accounts.map(a=>({name:a.name,owner:a.owner,balance:a.balance,ratePct:a.rate,purpose:a.purpose})),cashBuffer:cashBuffer(),idleCash:Math.round(idleCash().excess),netWorth:(()=>{const n=netWorth();return {cash:Math.round(n.cash),investments:Math.round(n.inv),debts:Math.round(n.debt),netWorth:Math.round(n.nw)}})(),paymentsLast90Days:S.payments.filter(p=>Date.parse(p.date)>Date.now()-90*864e5).map(p=>({debt:p.debtName,amount:p.amount,date:p.date}))};
 }
 const SYS='You are Warren, a warm, direct family finance coach for a Canadian (Ontario) household. Use their live data below. Be specific with dollar amounts and dates. Plain text, short headings, bullets with "- ". Under 260 words. Never invent numbers not in the data; say what data is missing. You are not a licensed advisor: flag tax/legal moves to confirm with their CPA in one short line at the end.';
 const PROMPTS={
@@ -631,8 +633,13 @@ $('#sugg').addEventListener('click',e=>{const q=e.target.dataset?.q;if(q){$('#ch
 /* statements → debt fields */
 function matchDebt(name){const words=String(name||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(w=>w.length>1&&!['card','credit','account','the','bank','of','statement'].includes(w));
   let best=null,score=0;for(const d of S.debts.filter(d=>['card','loc','loan'].includes(d.kind))){const n=String(d.name).toLowerCase();const sc=words.filter(w=>n.includes(w)).length;if(sc>score){score=sc;best=d}}return best}
+function matchAcct(name){const words=String(name||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(w=>w.length>1&&!['account','the','bank','of','statement'].includes(w));let best=null,score=0;for(const a of S.accounts){const n=(String(a.name)+' '+String(a.institution||'')).toLowerCase();const sc=words.filter(w=>n.includes(w)).length;if(sc>score){score=sc;best=a}}return best}
 function proposeFromStatement(acct){
   const sm=STMTSUM;STMTSUM=null;if(!sm)return;
+  if(/chequing|checking|savings/i.test(sm.accountType||'')||(!matchDebt(acct+' '+(sm.accountName||''))&&matchAcct(acct+' '+(sm.accountName||'')))){const a=matchAcct(acct+' '+(sm.accountName||''));
+    if(!a){notify(`Statement read: ${sm.accountName||acct}`,`Closing balance ${$m(sm.closingBalance)}. Add this account under Accounts to track it.`,[],'import');return}
+    const items=[];if(sm.closingBalance!=null&&+sm.closingBalance!==+a.balance)items.push({path:'accounts/'+a.id,field:'balance',label:a.name+': balance (statement '+(sm.statementDate||'')+')',from:+a.balance,to:+sm.closingBalance});if(+sm.interestRate>0&&+sm.interestRate!==+a.rate)items.push({path:'accounts/'+a.id,field:'rate',label:a.name+': interest rate',from:a.rate,to:+sm.interestRate,fmt:'pct'});
+    if(items.length)propose(`Update ${a.name} from its statement?`,'The statement shows newer figures than the app.',items,'import',()=>{write('accounts/'+a.id,{updated:sm.statementDate||todayStr()},true).catch(()=>{});if(a.linkGoal)setTimeout(()=>syncGoalFromAccounts(a.linkGoal),400)});return}
   const d=matchDebt(acct+' '+(sm.accountName||''));if(!d){notify(`Statement read: ${sm.accountName||acct}`,`Closing balance ${$m(sm.closingBalance)}${sm.minimumPayment?', minimum '+$m(sm.minimumPayment):''}${sm.interestRate?', rate '+sm.interestRate+'%':''}. No matching debt found: add it under Debts & goals if it's yours.`,[],'import');return}
   const items=[];const P='debts/'+d.id;
   if(+sm.closingBalance>=0&&sm.closingBalance!==''&&sm.closingBalance!=null&&+sm.closingBalance!==+d.balance)items.push({path:P,field:'balance',label:d.name+': balance (statement '+(sm.statementDate||'')+')',from:+d.balance,to:+sm.closingBalance});
@@ -1154,6 +1161,77 @@ function payHistory(d){const L=S.payments.filter(p=>p.debtId===d.id).sort((a,b)=
   return `<div class="small muted" style="margin:4px 0">${L.length} payment${L.length===1?'':'s'} · ${esc($m(tot))} total</div><table class="chg"><thead><tr><th>Date</th><th>By</th><th class="n">Paid</th><th class="n">Balance after</th><th></th></tr></thead><tbody>${L.slice(0,24).map(p=>`<tr><td>${esc(p.date)}</td><td>${esc(p.who||'')}${p.note?` <span class="muted">· ${esc(p.note)}</span>`:''}</td><td class="n"><b>${esc($c(p.amount))}</b></td><td class="n">${esc($m(p.balanceAfter))}</td><td>${X('payments/'+p.id,'payment')}</td></tr>`).join('')}</tbody></table>`}
 
 document.addEventListener('click',e=>{const a=e.target.closest('[data-openacc]');if(!a)return;e.preventDefault();const d=document.getElementById(a.dataset.openacc)?.closest('details');if(d){d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'})}});
+/* ---------- cash accounts & net worth ---------- */
+S.accounts=S.accounts||[];S.nwhist=S.nwhist||[];
+const ATYPES=[['chequing','Chequing','#3157ff'],['savings','Savings & high-interest','#00b8a9'],['other','Other cash','#868e96']];
+const APURP={bills:'Bills & spending',emergency:'Emergency fund',home:'Home fund',general:'General savings'};
+const cashTotal=()=>S.accounts.reduce((a,x)=>a+(+x.balance||0),0);
+const cashBuffer=()=>S.settings?.cashBuffer!=null&&S.settings.cashBuffer!==''?+S.settings.cashBuffer:Math.round(budgetNums().fixed+debtPayments());
+function idleCash(){
+  const free=S.accounts.filter(a=>!a.linkGoal&&['bills','general'].includes(a.purpose||'general')&&(+a.rate||0)<1);
+  const bal=free.reduce((s,a)=>s+(+a.balance||0),0);return {accounts:free,balance:bal,excess:Math.max(0,bal-cashBuffer())};
+}
+function netWorth(){const cash=cashTotal(),inv=typeof portfolio==='function'?portfolio().value:0,debt=totalDebt();return {cash,inv,debt,nw:cash+inv-debt}}
+async function snapNW(){if(!db||!S.canWrite||!S.loaded)return;const n=netWorth(),d=todayStr(),cur=S.nwhist.find(v=>v.id===d),data={cash:Math.round(n.cash),inv:Math.round(n.inv),debt:Math.round(n.debt),nw:Math.round(n.nw)};
+  if(cur&&cur.nw===data.nw&&cur.cash===data.cash)return;try{await write('nwhist/'+d,data)}catch(e){}}
+function nwChart(svg,small){
+  const pts=[...S.nwhist].sort((a,b)=>a.id<b.id?-1:1).slice(-365);if(!svg)return;
+  if(pts.length<2){svg.innerHTML=`<text x="50%" y="55%" text-anchor="middle" fill="currentColor" opacity=".55" font-size="13">${small?'History starts tomorrow':'Your net worth line starts after your second day.'}</text>`;return}
+  const W=svg.clientWidth||600,H=svg.clientHeight||(small?70:220),P=small?{l:4,r:4,t:6,b:6}:{l:70,r:12,t:12,b:24};
+  const v=pts.map(p=>+p.nw||0),mx=Math.max(...v),mn=Math.min(...v),pad=(mx-mn)*.15||1000,lo=mn-pad,hi=mx+pad;
+  const x=i=>P.l+i/(pts.length-1)*(W-P.l-P.r),y=val=>P.t+(1-(val-lo)/(hi-lo))*(H-P.t-P.b);
+  const d=v.map((val,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(val).toFixed(1)}`).join(''),up=v[v.length-1]>=v[0],col=up?'#3fbf5f':'#ff5d73';
+  svg.innerHTML=(small?'':[lo+pad,(lo+hi)/2,hi-pad].map(t=>`<line x1="${P.l}" x2="${W-P.r}" y1="${y(t)}" y2="${y(t)}" stroke="currentColor" opacity=".1"/><text x="${P.l-6}" y="${y(t)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${esc(W<520?'':$m(t))}</text>`).join('')+`<text x="${P.l}" y="${H-6}" font-size="11" fill="currentColor" opacity=".6">${esc(pts[0].id)}</text><text x="${W-P.r}" y="${H-6}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${esc(pts[pts.length-1].id)}</text>`)+
+   `<path d="${d}" fill="none" stroke="${col}" stroke-width="${small?2.5:3}" stroke-linejoin="round"/>`;
+}
+const nwro=new ResizeObserver(()=>{nwChart($('#nwChart'));nwChart($('#nwSpark'),true)});
+function acctRow(a){
+  const col=(ATYPES.find(t=>t[0]===(a.type||'other'))||ATYPES[2])[2],earn=(+a.balance||0)*(+a.rate||0)/100,g=a.linkGoal?S.goals.find(x=>x.id===a.linkGoal):null;
+  return `<div class="drow" style="--k:${col}"><div class="drow-h"><div><b>${esc(a.name)}</b> <span class="chips" style="display:inline-flex;gap:4px;vertical-align:middle"><span class="pill">${esc(a.owner||'Joint')}</span><span class="pill p-t">${esc(APURP[a.purpose||'general'])}</span>${g?`<span class="pill p-g">Counts toward: ${esc(g.name)}</span>`:''}</span></div>${X('accounts/'+a.id,'account')}</div>
+   <div class="drow-g"><label>Balance<input type="number" inputmode="decimal" data-acct="${esc(a.id)}" value="${esc(a.balance)}" aria-label="Balance for ${esc(a.name)}"></label>
+   <div class="kv"><span>Interest rate</span><b>${a.rate!=null&&a.rate!==''?esc(a.rate)+'%':'0%'}</b></div>
+   <div class="kv"><span>Earns per year</span><b>${esc($m(earn))}</b></div>
+   <div class="kv"><span>Updated</span><b>${esc(a.updated||'—')}</b></div></div>
+   <div class="sugpay"><span class="muted">${esc(a.institution||'')}${a.note?' · '+esc(a.note):''}</span><button type="button" class="linkbtn" data-aedit="${esc(a.id)}">Details</button></div></div>`;
+}
+function renderAccounts(){
+  const n=netWorth(),pts=[...S.nwhist].sort((a,b)=>a.id<b.id?-1:1),first=pts[0],ch=first?n.nw-(+first.nw||0):0;
+  $('#acTiles').innerHTML=[[n.nw>=0?'t2':'t4','Net worth',(n.nw<0?'−':'')+$m(Math.abs(n.nw)),first&&pts.length>1?`${ch>=0?'up':'down'} ${$m(Math.abs(ch))} since ${first.id}`:'what you own minus what you owe'],['t3','Cash in accounts',$m(n.cash),`${S.accounts.length} account${S.accounts.length===1?'':'s'}`],['t1','Investments',$m(n.inv),'from the Invest page'],['t4','Debts',$m(n.debt),'from Debts & goals']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
+  nwChart($('#nwChart'));nwro.observe($('#nwChart'));
+  const ic=idleCash(),buf=cashBuffer(),cards=S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0).sort(byAvalanche),cardBal=cards.reduce((s,d)=>s+(+d.balance||0),0);
+  $('#idleBox').innerHTML=ic.excess>100?`<b>${esc($m(ic.excess))} is sitting idle</b> above your ${esc($m(buf))} buffer in accounts that pay little or no interest.<br>${cardBal?`Putting it on ${esc(cards[0].name)} (~${esc(String(estRate(cards[0])))}%) would save about <b>${esc($m(Math.min(ic.excess,cardBal)*estRate(cards[0])/100))} a year</b> in interest.`:`Moving it to a high-interest savings account (~2.5%) would earn about <b>${esc($m(ic.excess*.025))} a year</b>.`}`:`<b>Nice:</b> your spending accounts hold about your ${esc($m(buf))} buffer, so no money is sitting idle.`;
+  $('#idleBox').style.borderLeftColor=ic.excess>100?'#ffb703':'#3fbf5f';
+  if(!(document.activeElement?.tagName==='INPUT'&&$('#acctList').contains(document.activeElement)))
+  $('#acctList').innerHTML=ATYPES.map(([k,name,col])=>{const L=S.accounts.filter(a=>(a.type||'other')===k);if(!L.length)return'';const bal=L.reduce((s,a)=>s+(+a.balance||0),0);
+    return `<details class="grp" open><summary><span class="gdot" style="background:${col}"></span><span><b>${esc(name)}</b> <span class="muted small">${L.length}</span></span><span class="right"><b class="num">${esc($m(bal))}</b></span>${CHEV}</summary><div class="grp-b">${L.map(acctRow).join('')}</div></details>`}).join('')||'<p class="muted">No accounts yet. Tap <b>Add an account</b> for each chequing and savings account.</p>';
+  if(document.activeElement!==$('#bufIn'))$('#bufIn').value=S.settings?.cashBuffer??'';$('#bufIn').placeholder=String(Math.round(budgetNums().fixed+debtPayments()));
+  $('#sumBuf').textContent=$m(buf);$('#sumAcctList').textContent=`${S.accounts.length} account${S.accounts.length===1?'':'s'} · ${$m(n.cash)}`;
+  setTimeout(snapNW,300);
+}
+function renderNWCard(){const n=netWorth();const e=$('#nwToday');if(!e)return;e.textContent=(n.nw<0?'−':'')+$m(Math.abs(n.nw));$('#nwTodaySub').textContent=`${$m(n.cash)} cash + ${$m(n.inv)} invested − ${$m(n.debt)} debt`;nwChart($('#nwSpark'),true);nwro.observe($('#nwSpark'))}
+/* account linked to a goal keeps the goal current */
+async function syncGoalFromAccounts(goalId){if(!goalId)return;const g=S.goals.find(x=>x.id===goalId);if(!g)return;const sum=S.accounts.filter(a=>a.linkGoal===goalId).reduce((s,a)=>s+(+a.balance||0),0);if(Math.round(sum)!==Math.round(+g.current||0)){try{await write('goals/'+goalId,{current:Math.round(sum*100)/100},true)}catch(e){}}}
+document.addEventListener('change',async e=>{const id=e.target.dataset?.acct;if(!id)return;const a=S.accounts.find(x=>x.id===id),v=+e.target.value;if(!a||isNaN(v)||v===+a.balance)return;
+  try{await write('accounts/'+id,{balance:v,updated:todayStr()},true);toast('Saved');if(a.linkGoal)setTimeout(()=>syncGoalFromAccounts(a.linkGoal),300);setTimeout(snapNW,500)}catch(err){}});
+let editingAcct=null;
+function openAcct(a){editingAcct=a||null;const f=$('#acctForm');$('#afTitle').textContent=a?'Edit '+a.name:'Add an account';
+  f.afName.value=a?.name||'';f.afOwner.value=a?.owner||'Joint';f.afType.value=a?.type||'chequing';f.afInst.value=a?.institution||'';f.afBal.value=a?.balance??'';f.afRate.value=a?.rate??'';f.afPurp.value=a?.purpose||'bills';
+  $('#afLink').innerHTML='<option value="">No</option>'+S.goals.map(g=>`<option value="${esc(g.id)}" ${a?.linkGoal===g.id?'selected':''}>${esc(g.name)}</option>`).join('');f.afNote.value=a?.note||'';$('#acctDlg').showModal()}
+$('#acctAdd').addEventListener('click',()=>openAcct(null));
+$('#acctList').addEventListener('click',e=>{const b=e.target.closest('[data-aedit]');if(b)openAcct(S.accounts.find(a=>a.id===b.dataset.aedit))});
+$('#afCancel').addEventListener('click',()=>$('#acctDlg').close());
+$('#afPurp').addEventListener('change',e=>{const m={emergency:'emergency',home:'house'}[e.target.value];if(m&&S.goals.some(g=>g.id===m))$('#afLink').value=m});
+$('#acctForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.target;
+  const data={name:f.afName.value.trim()||'Account',owner:f.afOwner.value,type:f.afType.value,institution:f.afInst.value.trim(),balance:+f.afBal.value||0,rate:f.afRate.value===''?0:+f.afRate.value,purpose:f.afPurp.value,linkGoal:f.afLink.value,note:f.afNote.value.trim(),updated:todayStr()};
+  try{const id=editingAcct?.id||uid();if(editingAcct)await write('accounts/'+id,data,true);else await write('accounts/'+id,data);$('#acctDlg').close();toast(editingAcct?'Saved':'Account added');
+    if(!editingAcct)logEntry('added the '+data.name+' account');if(data.linkGoal)setTimeout(()=>syncGoalFromAccounts(data.linkGoal),400);if(editingAcct?.linkGoal&&editingAcct.linkGoal!==data.linkGoal)setTimeout(()=>syncGoalFromAccounts(editingAcct.linkGoal),600);setTimeout(snapNW,700)}catch(err){}});
+$('#bufIn').addEventListener('change',async e=>{const v=e.target.value===''?null:+e.target.value;try{await write('app/settings',{cashBuffer:v},true);toast('Buffer saved')}catch(err){}});
+/* first run: create the EQ emergency account the user described */
+let acctSeeded=false;
+async function seedAccounts(){if(acctSeeded||!db||!S.canWrite||!S.settings||S.settings.accountsSeeded)return;acctSeeded=true;
+  if(!S.accounts.length){const em=S.goals.find(g=>g.id==='emergency');if(em&&/EQ/i.test(em.name||''))try{await write('accounts/eq-emergency',{name:'EQ Bank savings (10-day notice)',owner:'Joint',type:'savings',institution:'EQ Bank',balance:+em.current||0,rate:2.5,purpose:'emergency',linkGoal:'emergency',note:'10 days\' notice to withdraw',updated:todayStr()})}catch(e){}}
+  try{await write('app/settings',{accountsSeeded:true},true)}catch(e){}}
+
 const SYS_INV='You are Warren, an investment education coach for a Canadian (Toronto, Ontario) household. Use web search for current facts (index levels, interest rates, GIC/HISA rates, fund MERs, prices) and rely on them over memory. Be concrete: name specific funds and ETFs available to Canadians (ticker, MER, what it holds) as options with trade-offs, never as guarantees. Ground rules you always apply: credit cards (~20%) and CRA debt get paid before investing; money needed within ~3 years (the house) stays low-risk; long-term money follows their risk profile; favour low fees, broad diversification and account placement for tax efficiency; no market timing; past returns do not guarantee future returns; 13F data is delayed. Use their numbers. Under 420 words, short headings, bullets with "- ". End with one line: confirm with a fee-only licensed advisor before acting.';
 const INV={
  market:['Market review','Give this week\'s market review. Search for current: S&P 500, TSX and Nasdaq levels and year-to-date change; Bank of Canada and Fed policy rates and next meeting dates; Canadian inflation; CAD/USD; current best Canadian HISA and 1-yr/3-yr GIC rates; S&P 500 forward P/E vs its long-term average; the 2–3 biggest risks and upcoming events. Then explain what it means for each of our goals (house money, debt payoff, 2045/2050 money).'],
@@ -1201,8 +1279,8 @@ const X=(path,label)=>`<button type="button" class="x" data-del="${esc(path)}" a
 let undoFn=null,undoT=null;
 function offerUndo(text,fn){undoFn=fn;$('#undoTxt').textContent=text;$('#undo').classList.add('on');clearTimeout(undoT);undoT=setTimeout(()=>{$('#undo').classList.remove('on');undoFn=null},8000)}
 $('#undoBtn').addEventListener('click',async()=>{const f=undoFn;undoFn=null;$('#undo').classList.remove('on');if(f){try{await f();toast('Restored')}catch(e){}}});
-const DELCOL={tasks:'tasks',log:'log',goals:'goals',holdings:'holdings',debts:'debts',contribs:'contribs',slips:'slips',payments:'payments',inbox:'inbox'};
-const DELNAME={tasks:'Task',log:'Update',goals:'Goal',holdings:'Holding',contribs:'Contribution',slips:'Slip',payments:'Payment',inbox:'Notification'};
+const DELCOL={tasks:'tasks',log:'log',goals:'goals',holdings:'holdings',debts:'debts',contribs:'contribs',slips:'slips',payments:'payments',inbox:'inbox',accounts:'accounts'};
+const DELNAME={tasks:'Task',log:'Update',goals:'Goal',holdings:'Holding',contribs:'Contribution',slips:'Slip',payments:'Payment',inbox:'Notification',accounts:'Account'};
 function openDebtDel(item,data){
   const d=$('#delDlg');$('#delTitle').textContent='Delete '+item.name+'?';
   $('#delTxt').textContent=`Balance ${$m(item.balance)}. If it's paid off, the amount stays in your debt-free progress. If it was added by mistake, it's removed from your starting total too.`;
@@ -1352,6 +1430,7 @@ function smartSuggestions(){
     const P=portfolio(),val=(+e.sharesTotal||0)*esopPrice(e);if(P.value>5000&&val/P.value>.1)add('esop-conc-'+e.id,'med',`${e.employer||'Employer'} shares are ${Math.round(val/P.value*100)}% of your investments`,'Your job and savings depend on the same company. Many planners suggest keeping it near 10%.',0,'invest')
     const vested=(+e.sharesVested||0)*esopPrice(e);if(cardBal&&vested>500)add('esop-sell-'+e.id,'med',`Use ${$m(vested)} of vested shares on card debt?`,`Selling vested shares and paying a ~20% card is a guaranteed ~20% return (about ${$m(Math.min(vested,cardBal)*.2)} a year). Check plan rules and tax on the sale first.`,Math.min(vested,cardBal)*.2,'invest')}
   // debts
+  {const ic=idleCash();if(ic.excess>300){const tgt=cards.slice().sort(byAvalanche)[0];if(tgt)add('idle','high',`${$m(ic.excess)} is sitting idle in your bank accounts`,`That's above your ${$m(cashBuffer())} buffer and earns little or nothing. Paying it toward ${tgt.name} saves about ${$m(Math.min(ic.excess,cardBal)*estRate(tgt)/100)} a year in interest.`,Math.min(ic.excess,cardBal)*estRate(tgt)/100,'accounts');else add('idle','med',`${$m(ic.excess)} could be earning interest`,`It's above your ${$m(cashBuffer())} buffer. A high-interest savings account (~2.5%) would earn about ${$m(ic.excess*.025)} a year.`,ic.excess*.025,'accounts')}}
   const noRate=cards.filter(d=>d.rate==null||d.rate==='');if(noRate.length)add('rates','med',`Add interest rates for ${noRate.length} card${noRate.length>1?'s':''}`,`Without them the payoff order and dates are estimates. The rate is on each statement (often 19.99%–22.99%).`,0,'plan');
   for(const d of S.debts)if(+d.limit&&(+d.balance||0)>+d.limit)add('overlimit-'+d.id,'high',`${d.name} is ${$m(d.balance-d.limit)} over its limit`,'Over-limit balances can bring fees or a frozen account. Call the lender about a limit increase or bring it under the limit.',0,'plan');
   const top=attackDebts().sort(byAvalanche)[0];if(top&&planExtra()>0)add('target','low',`This month's extra ${$m(planExtra())} goes to ${top.name}`,`It has the highest interest rate${top.rate!=null&&top.rate!==''?` (${top.rate}%)`:''}. Pay minimums on everything else.`,0,'plan');
@@ -1403,6 +1482,8 @@ $('#smart').addEventListener('click',async e=>{
   db.doc('app/coach').onSnapshot(s=>{S.coach=s.exists?s.data():null;if(S.loaded)render()},()=>{});
   const col=(name,key,q)=>(q||db.collection(name)).onSnapshot(s=>{S[key]=s.docs.map(d=>({id:d.id,...d.data()}));ready(name)},err);
   db.collection('holdings').onSnapshot(s=>{S.holdings=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
+  db.collection('accounts').onSnapshot(s=>{S.accounts=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
+  db.collection('nwhist').onSnapshot(s=>{S.nwhist=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&/today|accounts/.test(location.hash||'#today')){nwChart($('#nwChart'));nwChart($('#nwSpark'),true)}},()=>{});
   db.collection('payments').onSnapshot(s=>{S.payments=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
   db.collection('inbox').orderBy('at','desc').limit(80).onSnapshot(s=>{S.inbox=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderBell();if($('#inboxDlg').open)renderInbox()}},()=>{});
   db.collection('slips').onSnapshot(s=>{S.slips=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
