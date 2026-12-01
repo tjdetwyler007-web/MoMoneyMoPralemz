@@ -11,11 +11,11 @@ const MONTHS=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov',
 const mLabel=k=>{const[y,m]=k.split('-');return MONTHS[+m-1]+' '+y};
 const uid=()=>Math.random().toString(36).slice(2,10)+Date.now().toString(36).slice(-4);
 
-const FLEXCATS=['Groceries','Eating out','Food delivery','Transport','Gas & car','Shopping','Subscriptions','Entertainment','Personal care','Health','Travel','Family','Giving','Other'];
+const FLEXCATS=['Groceries','Eating out','Food delivery','Transport','Gas & car','Shopping','Subscriptions','Entertainment','Personal care','Health','Travel','Family','Giving','Other','Extra debt payment'];
 const CATS=[...FLEXCATS,'Rent & housing','Bills & utilities','Phone & internet','Insurance','Debt payments','Fees & interest','Transfers','Income'];
 const FLEX=new Set(FLEXCATS);
 const EXCL=new Set(['Transfers','Income']);
-const CCOL={'Groceries':'#3fbf5f','Eating out':'#ff8a3d','Transport':'#3157ff','Gas & car':'#5c7cfa','Shopping':'#c2255c','Subscriptions':'#7048e8','Entertainment':'#f08c00','Personal care':'#d6336c','Health':'#099268','Travel':'#1098ad','Family':'#a61e4d','Giving':'#e64980','Food delivery':'#f76707','Other':'#868e96','Rent & housing':'#364fc7','Bills & utilities':'#3b5bdb','Phone & internet':'#4263eb','Insurance':'#495057','Debt payments':'#2b8a3e','Fees & interest':'#d9452b','Transfers':'#adb5bd','Income':'#2f9e44'};
+const CCOL={'Groceries':'#3fbf5f','Eating out':'#ff8a3d','Transport':'#3157ff','Gas & car':'#5c7cfa','Shopping':'#c2255c','Subscriptions':'#7048e8','Entertainment':'#f08c00','Personal care':'#d6336c','Health':'#099268','Travel':'#1098ad','Family':'#a61e4d','Giving':'#e64980','Food delivery':'#f76707','Extra debt payment':'#2b8a3e','Other':'#868e96','Rent & housing':'#364fc7','Bills & utilities':'#3b5bdb','Phone & internet':'#4263eb','Insurance':'#495057','Debt payments':'#2b8a3e','Fees & interest':'#d9452b','Transfers':'#adb5bd','Income':'#2f9e44'};
 const RULES=[
 ['Transfers',['payment - thank','payment thank','paiement','payment received','pymt','e-transfer','etransfer','interac','transfer','tfr','eq bank','wealthsimple','questrade','fhsa','tfsa','rrsp']],
 ['Income',['payroll','salary','pay/pay','direct dep','dep-pay','hospital pay','canada pro dep','gst credit','cra refund','income tax refund']],
@@ -562,7 +562,7 @@ $('#pvSave').addEventListener('click',async()=>{
   try{
     for(const [k,list] of Object.entries(byM)){
       let items=[...monthTx(k)];
-      for(const t of list){const j=items.findIndex(x=>x.manual&&Math.abs(x.amt-t.amt)<.01&&Math.abs(Date.parse(x.date)-Date.parse(t.date))<=4*864e5);if(j>=0){items.splice(j,1);replaced++}}
+      for(const t of list){const j=items.findIndex(x=>x.manual&&!x.keep&&Math.abs(x.amt-t.amt)<.01&&Math.abs(Date.parse(x.date)-Date.parse(t.date))<=4*864e5);if(j>=0){items.splice(j,1);replaced++}}
       items=items.concat(list);await write('txns/'+k,{items});
     }
     toast(`Saved ${fresh.length} transactions`);setTimeout(()=>proposeFromStatement(acct),400);logEntry(`added ${fresh.length} transactions from ${acct}`);
@@ -1148,17 +1148,19 @@ function suggestedPayments(){
 /* payments log */
 S.payments=S.payments||[];
 let payDebt=null;
-function openPay(d){payDebt=d;const sp=suggestedPayments()[d.id];$('#payTitle').textContent='Log a payment: '+d.name;$('#payAmt').value=sp?Math.round(sp.amt*100)/100:'';$('#payDate').value=todayStr();$('#payNote').value='';$('#payReduce').checked=dPtype(d)!=='interest-only';$('#payHint').textContent=dPtype(d)==='interest-only'?'Interest-only payments mostly cover interest, so the balance is not reduced unless you tick the box.':'The balance goes down by this amount. Fine-tune it later from your statement.';$('#payDlg').showModal()}
+function openPay(d){payDebt=d;const sp=suggestedPayments()[d.id];$('#payTitle').textContent='Log a payment: '+d.name;$('#payAmt').value=sp?Math.round(sp.amt*100)/100:'';$('#payDate').value=todayStr();$('#payNote').value='';$('#payReduce').checked=dPtype(d)!=='interest-only';$('#payFromSpend').checked=false;$('#payHint').textContent=dPtype(d)==='interest-only'?'Interest-only payments mostly cover interest, so the balance is not reduced unless you tick the box.':'The balance goes down by this amount. Fine-tune it later from your statement.';$('#payDlg').showModal()}
 $('#payCancel').addEventListener('click',()=>$('#payDlg').close());
 $('#payForm').addEventListener('submit',async e=>{e.preventDefault();const d=payDebt;if(!d)return;const amt=+$('#payAmt').value;if(!(amt>0))return;
   const before=+d.balance||0,after=$('#payReduce').checked?Math.max(0,Math.round((before-amt)*100)/100):before;
-  try{await write('payments/'+uid(),{debtId:d.id,debtName:d.name,amount:amt,date:$('#payDate').value||todayStr(),note:$('#payNote').value.trim(),who:who(),balanceBefore:before,balanceAfter:after,at:Date.now()});
+  const pdate=$('#payDate').value||todayStr(),fromSpend=$('#payFromSpend').checked;let txnId=null;
+  try{if(fromSpend){const k=mKey(pdate);txnId='p'+uid();const items=[...((S.months[k]?.items)||[]),{id:txnId,date:pdate,desc:'Extra payment: '+d.name,amt,cat:'Extra debt payment',acct:'Debt payment',who:who(),manual:true,keep:true}];await write('txns/'+k,{items})}
+    await write('payments/'+uid(),{debtId:d.id,debtName:d.name,amount:amt,date:pdate,note:$('#payNote').value.trim(),who:who(),balanceBefore:before,balanceAfter:after,at:Date.now(),fromSpend,txnId});
     if(after!==before)await write('debts/'+d.id,{balance:after},true);
-    $('#payDlg').close();logEntry(`paid ${$m(amt)} on ${d.name}`);toast(after<=0?d.name+' is paid off!':'Payment logged');if(after<=0||amt>=500)confetti()}catch(err){}});
+    $('#payDlg').close();logEntry(`paid ${$m(amt)} on ${d.name}`);toast(after<=0?d.name+' is paid off!':fromSpend?`Payment logged. ${$m(amt)} taken from this month's spending`:'Payment logged');if(after<=0||amt>=500)confetti()}catch(err){}});
 function payHistory(d){const L=S.payments.filter(p=>p.debtId===d.id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.at-a.at));
   if(!L.length)return '<p class="small muted" style="margin:4px 0">No payments logged yet.</p>';
   const tot=L.reduce((a,p)=>a+(+p.amount||0),0);
-  return `<div class="small muted" style="margin:4px 0">${L.length} payment${L.length===1?'':'s'} · ${esc($m(tot))} total</div><table class="chg"><thead><tr><th>Date</th><th>By</th><th class="n">Paid</th><th class="n">Balance after</th><th></th></tr></thead><tbody>${L.slice(0,24).map(p=>`<tr><td>${esc(p.date)}</td><td>${esc(p.who||'')}${p.note?` <span class="muted">· ${esc(p.note)}</span>`:''}</td><td class="n"><b>${esc($c(p.amount))}</b></td><td class="n">${esc($m(p.balanceAfter))}</td><td>${X('payments/'+p.id,'payment')}</td></tr>`).join('')}</tbody></table>`}
+  return `<div class="small muted" style="margin:4px 0">${L.length} payment${L.length===1?'':'s'} · ${esc($m(tot))} total</div><table class="chg"><thead><tr><th>Date</th><th>By</th><th class="n">Paid</th><th class="n">Balance after</th><th></th></tr></thead><tbody>${L.slice(0,24).map(p=>`<tr><td>${esc(p.date)}</td><td>${esc(p.who||'')}${p.note?` <span class="muted">· ${esc(p.note)}</span>`:''}${p.fromSpend?' <span class="pill p-y">from spending</span>':''}</td><td class="n"><b>${esc($c(p.amount))}</b></td><td class="n">${esc($m(p.balanceAfter))}</td><td>${X('payments/'+p.id,'payment')}</td></tr>`).join('')}</tbody></table>`}
 
 document.addEventListener('click',e=>{const a=e.target.closest('[data-openacc]');if(!a)return;e.preventDefault();const d=document.getElementById(a.dataset.openacc)?.closest('details');if(d){d.open=true;d.scrollIntoView({behavior:'smooth',block:'start'})}});
 /* ---------- cash accounts & net worth ---------- */
@@ -1302,7 +1304,7 @@ document.addEventListener('click',async e=>{
   const path=b.dataset.del,[col,id]=path.split('/'),item=(S[DELCOL[col]]||[]).find(x=>x.id===id);if(!item)return;
   const {id:_omit,...data}=item;
   if(col==='debts'){openDebtDel(item,data);return}
-  if(col==='payments'){const d=S.debts.find(x=>x.id===item.debtId);try{await db.doc(path).delete();if(d&&item.balanceAfter!==item.balanceBefore)await write('debts/'+d.id,{balance:Math.round(((+d.balance||0)+(+item.amount||0))*100)/100},true);offerUndo('Payment removed'+(d?' and balance restored':''),async()=>{await write(path,data);if(d&&item.balanceAfter!==item.balanceBefore)await write('debts/'+d.id,{balance:+d.balance||0},true)})}catch(err){toast('Could not delete')}return}
+  if(col==='payments'){const d=S.debts.find(x=>x.id===item.debtId);try{await db.doc(path).delete();if(item.txnId){const k=mKey(item.date);const m=S.months[k];if(m)await write('txns/'+k,{items:(m.items||[]).filter(t=>t.id!==item.txnId)})}if(d&&item.balanceAfter!==item.balanceBefore)await write('debts/'+d.id,{balance:Math.round(((+d.balance||0)+(+item.amount||0))*100)/100},true);offerUndo('Payment removed'+(d?' and balance restored':''),async()=>{await write(path,data);if(d&&item.balanceAfter!==item.balanceBefore)await write('debts/'+d.id,{balance:+d.balance||0},true)})}catch(err){toast('Could not delete')}return}
   try{await db.doc(path).delete();offerUndo((DELNAME[col]||'Entry')+' deleted',()=>write(path,data))}catch(err){toast('Could not delete')}
 });
 
