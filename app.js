@@ -939,7 +939,7 @@ async function runTax(key){
   clearInterval(_ti);taxBusy=false;$$('#taxBtns button').forEach(b=>b.disabled=false);
 }
 $('#taxBtns').addEventListener('click',e=>{const b=e.target.closest('[data-tx2]');if(b)runTax(b.dataset.tx2)});
-function renderTaxCoach(){const c=S.taxcoach;if(c&&c.text&&!taxBusy){$('#taxTitle').textContent=c.title;$('#taxMeta').textContent=`${c.who||''} · ${new Date(c.at).toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`;$('#taxOut').innerHTML=mdLite(c.text);$('#taxSrc').innerHTML=(c.sources||[]).filter(s=>/^https:\/\//.test(s.url)).slice(0,8).map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="pill" style="margin:4px 6px 0 0;text-decoration:none">${esc(String(s.title||s.url).slice(0,60))}</a>`).join('')}}
+function renderTaxCoach(){const c=S.taxcoach;if(!c&&!taxBusy&&$('#taxMeta').textContent){$('#taxTitle').textContent='Latest tax note';$('#taxMeta').textContent='';$('#taxSrc').innerHTML='';$('#taxOut').innerHTML='<span class="muted">Note deleted.</span>'}if(c&&c.text&&!taxBusy){$('#taxTitle').textContent=c.title;$('#taxMeta').textContent=`${c.who||''} · ${new Date(c.at).toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`;$('#taxOut').innerHTML=mdLite(c.text);$('#taxSrc').innerHTML=(c.sources||[]).filter(s=>/^https:\/\//.test(s.url)).slice(0,8).map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="pill" style="margin:4px 6px 0 0;text-decoration:none">${esc(String(s.title||s.url).slice(0,60))}</a>`).join('')}}
 $('#taxCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#taxOut').innerText);toast('Copied')}catch(e){toast('Select the text and copy it')}});
 
 /* ---------- import holdings from investment statements ---------- */
@@ -1304,8 +1304,8 @@ document.addEventListener('click',async e=>{
   if(!db||!S.canWrite){toast('You have view-only access');return}
   if(b.dataset.txdel){const k=b.dataset.m,id=b.dataset.txdel,m=S.months[k];if(!m)return;const t=m.items.find(x=>x.id===id);if(!t)return;
     try{await write('txns/'+k,{items:m.items.filter(x=>x.id!==id)});offerUndo('Transaction deleted',()=>write('txns/'+k,{items:[...monthTx(k),t]}))}catch(err){}return}
-  if(b.dataset.notedel){const p=b.dataset.notedel,prev=p==='app/coach'?S.coach:S.invcoach;if(!prev)return;
-    try{await db.doc(p).delete();(p==='app/coach'?$('#coachOut'):$('#invOut')).innerHTML='<span class="muted">Note deleted.</span>';offerUndo('Note deleted',()=>write(p,{...prev}))}catch(err){toast('Could not delete')}return}
+  if(b.dataset.notedel){const p=b.dataset.notedel,NOTE={'app/coach':['coach','#coachOut'],'app/invcoach':['invcoach','#invOut'],'app/taxcoach':['taxcoach','#taxOut']}[p];if(!NOTE)return;const prev=S[NOTE[0]];b.blur();if(!prev){toast('No note to delete');return}
+    try{await db.doc(p).delete();S[NOTE[0]]=null;$(NOTE[1]).innerHTML='<span class="muted">Note deleted.</span>';if(p==='app/taxcoach'){$('#taxTitle').textContent='Latest tax note';$('#taxMeta').textContent='';$('#taxSrc').innerHTML=''}offerUndo('Note deleted',()=>write(p,{...prev}))}catch(err){toast('Could not delete')}return}
   const path=b.dataset.del,[col,id]=path.split('/'),item=(S[DELCOL[col]]||[]).find(x=>x.id===id);if(!item)return;
   const {id:_omit,...data}=item;
   if(col==='debts'){openDebtDel(item,data);return}
