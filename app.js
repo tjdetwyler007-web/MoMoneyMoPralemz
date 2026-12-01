@@ -70,7 +70,7 @@ $$('.who button').forEach(b=>b.addEventListener('click',()=>setWho(b.dataset.who
 if(S.me) setWho(S.me);
 
 /* ---------- routing ---------- */
-const VIEWS=['today','plan','spending','invest','import','coach','budget'];
+const VIEWS=['today','plan','spending','invest','taxes','import','coach','budget'];
 function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));$$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));render()}
 addEventListener('hashchange',route);
 
@@ -181,6 +181,7 @@ function render(){
   else if(v==='spending') renderSpending();
   else if(v==='coach') renderCoach();
   else if(v==='invest') renderInvest();
+  else if(v==='taxes') renderTaxes();
   else if(v==='budget') renderBudget();
 }
 function ringSvg(used){
@@ -260,27 +261,78 @@ function renderWhatIf(){
   $('#hsRes').textContent='Home fund ready by '+addMonths(start+m);
   $('#hsSub').textContent=`${$m(need)} to save · starts after cards & CRA (${start?addMonths(start):'now'}) · ${m} months of saving${start+m>36?'. Ola goes staff around mid-2029, which speeds this up a lot.':''}`;
 }
+/* ---------- debts & goals (categorised) ---------- */
+const DCATS=[['card','Credit cards','#ff5d73'],['tax','Taxes owed (CRA)','#ffb703'],['loc','Lines of credit','#8b5cf6'],['student','Student loans','#00b8a9'],['vehicle','Vehicle','#3157ff'],['other','Other loans','#868e96']];
+const dcat=d=>d.cat||(d.kind==='card'?'card':d.kind==='tax'?'tax':d.kind==='loc'?'loc':/student|osap|nslsc/i.test(d.name||'')?'student':/car|auto|vehicle|truck/i.test(d.name||'')?'vehicle':'other');
+const dPtype=d=>d.ptype||({card:'minimum',tax:'none',loc:'interest-only'}[d.kind]||'amortizing');
+const dCoPay=d=>d.coPay!=null?+d.coPay:(/Ade pays \$600/.test(d.note||'')?600:0);
+const dCoPayer=d=>d.coPayer||(/Ade pays/.test(d.note||'')?'Ade':'');
+const dVariable=d=>d.variable!=null?!!d.variable:d.kind==='loc';
+function dMath(d){const bal=+d.balance||0,known=d.rate!=null&&d.rate!=='',r=estRate(d)/1200,int=bal*r,total=(+d.payment||0)+dCoPay(d),prin=Math.max(0,total-int);return {bal,known,int,total,prin}}
+function monthsToClear(bal,rate,pay){const r=rate/1200;if(pay<=bal*r+0.01)return null;let m=0;while(bal>0.5&&m<600){bal=bal*(1+r)-pay;m++}return m<600?m:null}
+const PTNAME={minimum:'Minimum payment',amortizing:'Required payment','interest-only':'Interest-only payment',none:'No set payment'};
+const openGroups=new Set(['card']);
+const CHEV='<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>';
+function debtRow(d,tgt){
+  const M=dMath(d),st=+d.startBalance||M.bal,pct=st?Math.max(0,(st-M.bal)/st*100):0,pt=dPtype(d),co=dCoPay(d),col=(DCATS.find(c=>c[0]===dcat(d))||DCATS[5])[2];
+  const pills=[tgt?'<span class="pill p-r">Pay this first</span>':'',M.bal<=0?'<span class="pill p-g">Paid off</span>':'',`<span class="pill">${esc(d.owner||'')}</span>`,pt==='interest-only'?'<span class="pill p-v">Interest only</span>':'',dVariable(d)?'<span class="pill p-t">Variable rate</span>':''].join('');
+  let note='';
+  if(pt==='interest-only'&&M.bal>0){const extra=1000,m=monthsToClear(M.bal,estRate(d),M.int+extra);note=`Covers ${M.known?'about '+esc($m(M.int))+' of interest':'the interest'}${co?` (you ${esc($m(d.payment))} + ${esc(dCoPayer(d)||'co-payer')} ${esc($m(co))})`:''}, so the balance barely moves${M.prin>1?` (≈${esc($m(M.prin))}/mo principal)`:''}. Every extra $1,000/mo of principal clears it in about ${m?Math.ceil(m/12)+' years':'many years'}.${d.convertDate?` Interest-only ends ${esc(d.convertDate)}: payments will rise.`:''}`}
+  else if(pt==='none'&&M.bal>0)note='No set payment: pay in full or set up a CRA payment arrangement. Interest grows daily until it is paid.';
+  else if(M.bal>0&&M.known){const m=monthsToClear(M.bal,estRate(d),M.total);note=m?`At ${esc($m(M.total))}/mo it's paid off around ${esc(addMonths(m))}.`:'This payment barely covers the interest.'}
+  const rateTxt=M.known?esc(d.rate)+'%':'<span class="pill p-y">add</span>';
+  return `<div class="drow ${tgt?'target':''}" style="--k:${col}">
+   <div class="drow-h"><div><b>${esc(d.name)}</b> <span class="chips" style="display:inline-flex;gap:4px;vertical-align:middle">${pills}</span></div>${X('debts/'+d.id,'debt')}</div>
+   <div class="drow-g"><label>Balance<input type="number" inputmode="decimal" data-debt="${esc(d.id)}" value="${esc(d.balance)}" aria-label="Balance for ${esc(d.name)}"></label>
+    <div class="kv"><span>Interest rate</span><b>${rateTxt}</b></div>
+    <div class="kv"><span>${esc(PTNAME[pt])}${d.estPayment?' (est.)':''}</span><b>${pt==='none'&&!(+d.payment)?'—':esc($m(d.payment))+'/mo'}</b></div>
+    <div class="kv"><span>Interest cost</span><b>${M.bal>0?(M.known?'':'~')+esc($m(M.int))+'/mo':'—'}</b></div></div>
+   <div class="meter"><i style="width:${Math.max(pct,M.bal<=0?100:1.5).toFixed(1)}%;background:${col}"></i></div>
+   <div class="row small" style="align-items:flex-start;flex-wrap:nowrap"><span class="muted">${pct>0.5?esc(pct.toFixed(0))+'% paid off. ':''}${note}${d.note&&!/Ade pays/.test(d.note)?' '+esc(d.note):''}</span><button type="button" class="linkbtn" data-dedit="${esc(d.id)}">Details</button></div></div>`;
+}
 function renderPlan(){
   if(document.activeElement!==$('#wiExtra'))$('#wiExtra').value=planExtra();
   renderWhatIf();
-  const next=attackDebts().sort(byAvalanche)[0];
-  const rows=[...S.debts].sort((a,b)=>(a.order??99)-(b.order??99));
-  $('#debtCards').innerHTML=rows.map(d=>{const bal=+d.balance||0,st=+d.startBalance||bal,pct=st?Math.max(0,(st-bal)/st*100):0,[pl,ps]=payInfo(d),col=KCOL[d.kind]||'#3157ff',tgt=next&&next.id===d.id;
-    return `<div class="debt ${tgt?'target':''}" style="--k:${col}">
-    <div class="row"><b style="font-size:16px">${esc(d.name)}</b><span class="pill ${tgt?'p-r':bal<=0?'p-g':'p-v'}">${tgt?'Pay this first':bal<=0?'Paid off!':esc(d.owner||'')}</span>${X('debts/'+d.id,'debt')}</div>
-    <label>Balance<input type="number" inputmode="decimal" data-debt="${esc(d.id)}" value="${esc(d.balance)}" aria-label="Balance for ${esc(d.name)}"></label>
-    <div class="meter"><i style="width:${Math.max(pct,bal<=0?100:2).toFixed(1)}%"></i></div>
-    <div class="row small"><span class="muted">${pct>0?esc(pct.toFixed(0))+'% paid':'Starting line'}</span><span>${d.rate==null||d.rate===''?`<span class="pill p-y">Rate: add from statement</span>`:`<b>${esc(d.rate)}%</b> interest`}</span></div>
-    <div class="payrow"><span><b style="font:700 13px Inter">${esc(pl)}</b><br><span class="muted small">${esc(ps)}</span></span><b>${d.kind==='tax'&&!(+d.payment)?'—':esc($m(d.payment))+'/mo'}</b></div>
-    ${d.note?`<div class="small muted">${esc(d.note)}</div>`:''}</div>`}).join('');
+  const next=attackDebts().sort(byAvalanche)[0],tot=totalDebt();
+  const ints=S.debts.reduce((a,d)=>a+dMath(d).int,0),pays=debtPayments(),sim=simulate(planExtra());
+  $('#planTiles').innerHTML=[['t4','Total debt',$m(tot),`${S.debts.filter(d=>(+d.balance||0)>0).length} debts`],['t3','Your monthly payments',$m(pays),'required and minimums'],['t1','Interest cost',$m(ints)+'/mo','about '+$m(ints*12)+' a year'],['t2','Cards & CRA gone',sim.months?addMonths(sim.months):sim.months===0?'Done!':'—',sim.months?`at ${$m(planExtra())}/mo extra`:'add an extra payment']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
+  $('#debtSum').textContent=`${$m(tot)} · ${$m(pays)}/mo`;
+  if(!(document.activeElement?.tagName==='INPUT'&&$('#debtCards').contains(document.activeElement)))
+  $('#debtCards').innerHTML=DCATS.map(([k,name,col])=>{const L=S.debts.filter(d=>dcat(d)===k).sort((a,b)=>(a.order??99)-(b.order??99));if(!L.length)return'';
+    const bal=L.reduce((a,d)=>a+(+d.balance||0),0),pay=L.reduce((a,d)=>a+((+d.balance||0)>0?(+d.payment||0):0),0),st=L.reduce((a,d)=>a+(+d.startBalance||+d.balance||0),0),pct=st?Math.max(0,(st-bal)/st*100):0;
+    return `<details class="grp" data-grp="${k}" ${openGroups.has(k)?'open':''}><summary><span class="gdot" style="background:${col}"></span><span><b>${esc(name)}</b> <span class="muted small">${L.length}</span><span class="gbar"><i style="width:${Math.max(pct,1).toFixed(1)}%;background:${col}"></i></span></span><span class="right"><b class="num">${esc($m(bal))}</b><br><span class="small muted">${esc($m(pay))}/mo</span></span>${CHEV}</summary><div class="grp-b">${L.map(d=>debtRow(d,next&&next.id===d.id)).join('')}</div></details>`}).join('')||'<p class="muted">No debts. Add one with the button above.</p>';
   const gc=['#3fbf5f','#3157ff','#8b5cf6','#ffb703','#00b8a9'];
-  $('#goals').innerHTML=[...S.goals].sort((a,b)=>(a.order||0)-(b.order||0)).map((g,i)=>{const p=g.target?(+g.current||0)/g.target:0;return `<div class="goalc">${goalRing(p,gc[i%gc.length])}<div><div class="row" style="flex-wrap:nowrap"><b>${esc(g.name)}</b>${X('goals/'+g.id,'goal')}</div><div class="num">${esc($m(g.current))} <span class="muted" style="font-weight:500">of ${esc($m(g.target))}</span></div><div class="small muted">${p>=1?'Goal reached!':esc($m(Math.max(0,g.target-g.current)))+' to go'}${g.due?' · by '+esc(g.due):''}</div></div></div>`}).join('');
-  const ph=phaseNow();
+  const G=[...S.goals].sort((a,b)=>(a.order||0)-(b.order||0));
+  $('#goalSum').textContent=`${G.filter(g=>(+g.current||0)>=(+g.target||1)).length} of ${G.length} reached`;
+  $('#goals').innerHTML=G.map((g,i)=>{const p=g.target?(+g.current||0)/g.target:0;return `<div class="goalc">${goalRing(p,gc[i%gc.length])}<div><div class="row" style="flex-wrap:nowrap"><b>${esc(g.name)}</b>${X('goals/'+g.id,'goal')}</div><div class="num">${esc($m(g.current))} <span class="muted" style="font-weight:500">of ${esc($m(g.target))}</span></div><div class="small muted">${p>=1?'Goal reached!':esc($m(Math.max(0,g.target-g.current)))+' to go'}${g.due?' · by '+esc(g.due):''}</div></div></div>`}).join('');
+  const ph=phaseNow();$('#roadSum').textContent=`Phase ${ph} of 7: ${PHASES[ph-1].t}`;
   $('#roadmap').innerHTML=PHASES.map(p=>`<div class="step ${p.n<ph?'done':p.n===ph?'now':''}"><div class="yr">${esc(p.yr)}</div><div class="dot"></div><div><b>${esc(p.t)}</b><div class="small muted">${esc(p.d)}</div></div></div>`).join('');
   const tasks=[...S.tasks].sort((a,b)=>(a.done-b.done)||(a.phase-b.phase)||((a.order||0)-(b.order||0)));
   $('#tasks').innerHTML=tasks.map(taskRow).join('');
   $('#taskCount').textContent=`${S.tasks.filter(t=>t.done).length} of ${S.tasks.length} done`;
 }
+$('#debtCards').addEventListener('toggle',e=>{const g=e.target.closest?.('[data-grp]');if(g){g.open?openGroups.add(g.dataset.grp):openGroups.delete(g.dataset.grp)}},true);
+/* add / edit debt */
+let editingDebt=null;
+function openDebtDialog(d){
+  editingDebt=d||null;const f=$('#debtForm');$('#dfTitle').textContent=d?'Edit '+d.name:'Add a debt';
+  const v=(k,def='')=>d?(d[k]??def):def;
+  f.dfName.value=v('name');f.dfOwner.value=v('owner','Joint');f.dfCat.value=d?dcat(d):'card';f.dfBal.value=v('balance');f.dfRate.value=v('rate','');
+  f.dfType.value=d?dPtype(d):'minimum';f.dfPay.value=v('payment','');f.dfCoPay.value=d?dCoPay(d)||'':'';f.dfCoPayer.value=d?dCoPayer(d):'';f.dfLimit.value=v('limit','');
+  f.dfVar.checked=d?dVariable(d):false;f.dfConv.value=v('convertDate','');f.dfNote.value=v('note','');
+  $('#debtDlg').showModal();
+}
+$('#debtAddBtn').addEventListener('click',()=>openDebtDialog(null));
+$('#debtCards').addEventListener('click',e=>{const b=e.target.closest('[data-dedit]');if(b)openDebtDialog(S.debts.find(d=>d.id===b.dataset.dedit))});
+$('#dfCancel').addEventListener('click',()=>$('#debtDlg').close());
+$('#dfCat').addEventListener('change',e=>{const t={card:'minimum',tax:'none',loc:'interest-only',student:'amortizing',vehicle:'amortizing',other:'amortizing'}[e.target.value];if(t&&!editingDebt)$('#dfType').value=t;if(e.target.value==='loc')$('#dfVar').checked=true});
+$('#debtForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.target,cat=f.dfCat.value,num=x=>x===''?null:+x;
+  const kind={card:'card',tax:'tax',loc:'loc'}[cat]||'loan',group={card:'attack',tax:'attack',loc:'later',student:'later'}[cat]||'steady';
+  const data={name:f.dfName.value.trim()||'Debt',owner:f.dfOwner.value,cat,kind,group,balance:+f.dfBal.value||0,rate:num(f.dfRate.value),ptype:f.dfType.value,payment:+f.dfPay.value||0,estPayment:false,coPay:+f.dfCoPay.value||0,coPayer:f.dfCoPayer.value.trim(),limit:num(f.dfLimit.value),variable:f.dfVar.checked,convertDate:f.dfConv.value,note:f.dfNote.value.trim()};
+  try{if(editingDebt){await write('debts/'+editingDebt.id,data,true);toast('Saved')}
+    else{const id=uid();await write('debts/'+id,{...data,startBalance:data.balance,order:50});if(S.settings)await write('app/settings',{startDebt:(+S.settings.startDebt||0)+data.balance},true);openGroups.add(cat);toast('Debt added');logEntry('added '+data.name)}
+    $('#debtDlg').close()}catch(err){}});
+
 $('#wiExtra').addEventListener('input',renderWhatIf);$('#hsSave').addEventListener('input',renderWhatIf);
 $('#wiSave').addEventListener('click',async()=>{const st=S.settings;if(!st)return;const v=+$('#wiExtra').value;const plan=(st.plan||[]).map(p=>p.id==='attack'?{...p,amount:v}:p);try{await write('app/settings',{plan},true);toast('Plan updated: '+$m(v)+'/mo extra');logEntry('set the debt attack to '+$m(v)+'/month')}catch(e){}});
 let spMonth=null;
@@ -547,7 +599,7 @@ async function runCoach(key){
   try{const r=await sample(SYS+'\n\nTASK: '+ask+'\n\nDATA:\n'+JSON.stringify(snapshot()),{modelTier:'complex',cache:false,onText:({text})=>{$('#coachOut').innerHTML=mdLite(text)}});
     const text=r.text||'';$('#coachOut').innerHTML=mdLite(text);$('#coachMeta').textContent=who()+' · just now';
     if(db&&S.canWrite)write('app/coach',{title,text,at:Date.now(),who:who()}).catch(()=>{});
-  }catch(e){$('#coachOut').textContent=e?.code==='not_granted'?'AI access was not allowed. Tap again to allow it.':e?.code==='rate_limited'?'The AI is busy. Try again in a minute.':'Something went wrong. Try again.';$('#coachMeta').textContent=''}
+  }catch(e){$('#coachOut').textContent=e?.code==='not_granted'?'AI access was not allowed. Tap again to allow it.':e?.code==='rate_limited'?'The AI is busy. Try again in a minute.':'Something went wrong: '+(e?.message||'unknown error')+'. Try again, or see the function logs in Supabase.';$('#coachMeta').textContent=''}
   coachBusy=false;$$('#coachBtns button').forEach(b=>b.disabled=false);
 }
 $('#coachBtns').addEventListener('click',e=>{const k=e.target.dataset?.p;if(k)runCoach(k)});
@@ -556,7 +608,7 @@ $('#chatForm').addEventListener('submit',async e=>{e.preventDefault();const q=$(
   chatMsgs.push({role:'user',content:q});chatMsgs.push({role:'assistant',content:'Thinking…'});drawChat();
   const msgs=chatMsgs.slice(0,-1).map((m,i)=>i===0?{role:'user',content:SYS+'\n\nDATA:\n'+JSON.stringify(snapshot())+'\n\nQUESTION: '+m.content}:m);
   try{const r=await sample(msgs,{cache:false,modelTier:'default',onText:({text})=>{chatMsgs[chatMsgs.length-1].content=text;drawChat()}});chatMsgs[chatMsgs.length-1].content=r.text||''}
-  catch(err){chatMsgs[chatMsgs.length-1].content=err?.code==='rate_limited'?'Busy, try again in a minute.':'Could not answer right now.'}
+  catch(err){chatMsgs[chatMsgs.length-1].content=err?.code==='rate_limited'?'Busy, try again in a minute.':'Could not answer right now: '+(err?.message||'unknown error')}
   drawChat()});
 $('#monthSel').addEventListener('change',e=>{spMonth=e.target.value;renderSpending()});
 $('#txSearch').addEventListener('input',()=>renderSpending());
@@ -781,6 +833,76 @@ $('#esopBody').addEventListener('click',async ev=>{
 $('#esopBody').addEventListener('change',async ev=>{ev.target.blur();const e0=esopOf(esopWho),sk=ev.target.dataset.esplit;if(sk&&e0){const split={RRSP:0,TFSA:0,EPSP:0,...(e0.split||{}),[sk]:Math.max(0,Math.round(+ev.target.value||0))};try{await write('esop/'+e0.id,{split},true)}catch(err){}return}
   const k=ev.target.dataset.ek,e=esopOf(esopWho);if(!k||!e)return;let v=ev.target.value;if(['bbr','sharesTotal','sharesVested'].includes(k))v=+v||0;if(k==='pct')v=v===''?'':+v;if(k==='ticker')v=v.toUpperCase().trim();try{await write('esop/'+e.id,{[k]:v},true)}catch(err){}});
 
+/* ---------- taxes ---------- */
+S.slips=S.slips||[];S.taxstatus=S.taxstatus||{};
+const TAXWHO=['TJ','Ola','Corporation'];
+const TAXYEARS=['2023','2024','2025','2026'];
+const TSTAT=['Not started','Gathering slips','With CPA','Filed','Assessed (NOA received)','Not required'];
+const SLIPTYPES=['T4','T4A','T5','T3','T5008','T2202','RRSP receipt','FHSA (T4FHSA)','T4E','T4RSP','Student loan interest','Professional dues receipt','Donation receipt','Medical receipt','Childcare receipt','Other'];
+const KEYBOX={T4:{'14':'Employment income','22':'Income tax deducted','16':'CPP contributions','18':'EI premiums','20':'RPP contributions','44':'Union / professional dues','52':'Pension adjustment'},T2202:{'23':'Tuition (eligible)','24':'Months part-time','25':'Months full-time'},T5:{'13':'Interest','24':'Eligible dividends','18':'Capital gains dividends'},'RRSP receipt':{amount:'Contribution'},'FHSA (T4FHSA)':{amount:'Contribution'}};
+const EXPECTED={TJ:[['T4','T4 from BMO (and any other employer)'],['RRSP receipt','RRSP receipts, including ESOP RRSP contributions'],['T5','T5 for bank interest or dividends over $50'],['FHSA (T4FHSA)','FHSA slip, from the year you open one'],['Donation receipt','Donation receipts (optional)']],
+ Ola:[['T4','T4 from the hospital / residency program'],['T2202','T2202 tuition slips from medical school (unused credits carry forward)'],['Student loan interest','Interest paid on government student loans (NSLSC / OSAP)'],['Professional dues receipt','CPSO, OMA/PARO or CMPA receipts not already on the T4 (box 44)'],['FHSA (T4FHSA)','FHSA slip, from the year she opens one']],
+ Corporation:[['Other','Bank statements, invoices and expenses for each fiscal year'],['Other','Any HST filings or registration letters']]};
+let taxWho='TJ',taxYear='2025';
+const slipKey=(w,y)=>w+'-'+y;
+function renderTaxes(){
+  $$('#taxWho button').forEach(b=>b.classList.toggle('pri',b.dataset.tw===taxWho));
+  $('#taxYear').innerHTML=TAXYEARS.map(y=>`<option ${y===taxYear?'selected':''}>${y}</option>`).join('');
+  // status matrix
+  const due={TJ:'Apr 30 (Jun 15 if self-employed; balance due Apr 30)',Ola:'Apr 30',Corporation:'6 months after year-end'};
+  $('#taxMatrix').innerHTML=`<table class="stack"><thead><tr><th>Who</th>${TAXYEARS.slice(0,3).map(y=>`<th>${y}</th>`).join('')}<th>Deadline</th></tr></thead><tbody>${TAXWHO.map(w=>`<tr><td><b>${esc(w)}</b></td>${TAXYEARS.slice(0,3).map(y=>{const k=slipKey(w,y),v=S.taxstatus[k]||(w==='TJ'&&y==='2023'?'Filed':'Not started'),c=/Filed|Assessed|Not required/.test(v)?'#3fbf5f':/CPA|Gathering/.test(v)?'#ffb703':'#ff5d73';return `<td><select data-ts="${esc(k)}" style="border-left:5px solid ${c};font-size:14px;min-height:38px">${TSTAT.map(s=>`<option ${s===v?'selected':''}>${esc(s)}</option>`).join('')}</select></td>`}).join('')}<td class="small muted">${esc(due[w])}</td></tr>`).join('')}</tbody></table>`;
+  // slips for selected person/year
+  const L=S.slips.filter(s=>s.person===taxWho&&String(s.year)===taxYear);
+  const exp=EXPECTED[taxWho]||[];
+  $('#slipExpected').innerHTML=exp.map(([t,label])=>{const ok=L.some(s=>s.type===t);return `<div class="task ${ok?'done':''}" style="cursor:default"><input type="checkbox" disabled ${ok?'checked':''} aria-label="${esc(label)}"><span>${esc(label)}</span></div>`}).join('');
+  $('#slipList').innerHTML=L.length?L.map(s=>{const names=KEYBOX[s.type]||{};const rows=Object.entries(s.boxes||{}).slice(0,12).map(([b,v])=>`<div class="kv"><span>${esc(names[b]||(/^\d+$/.test(b)?'Box '+b:b))}</span><b>${typeof v==='number'?esc($c(v)):esc(String(v).slice(0,40))}</b></div>`).join('');
+    return `<div class="drow" style="--k:#3157ff"><div class="drow-h"><div><b>${esc(s.type)}</b> <span class="muted small">${esc(s.issuer||'')}</span></div>${X('slips/'+s.id,'slip')}</div><div class="slipg">${rows||'<span class="muted small">No amounts read</span>'}</div>${s.summary?`<div class="small muted">${esc(s.summary)}</div>`:''}</div>`}).join(''):`<p class="muted small">No slips saved for ${esc(taxWho)} ${esc(taxYear)} yet.</p>`;
+  const inc=L.filter(s=>s.type==='T4').reduce((a,s)=>a+(+s.boxes?.['14']||0),0),ded=L.filter(s=>s.type==='T4').reduce((a,s)=>a+(+s.boxes?.['22']||0),0),rrsp=L.filter(s=>s.type==='RRSP receipt').reduce((a,s)=>a+(+s.boxes?.amount||0),0);
+  $('#slipTotals').innerHTML=L.length?[['t3','Employment income',$m(inc)],['t1','Tax already deducted',$m(ded)],['t2','RRSP contributions',$m(rrsp)]].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])} · ${esc(taxYear)}</div><div class="v">${esc(t[2])}</div></div>`).join(''):'';
+  renderTaxCoach();
+}
+$('#taxWho').addEventListener('click',e=>{const b=e.target.closest('[data-tw]');if(b){taxWho=b.dataset.tw;renderTaxes()}});
+$('#taxYear').addEventListener('change',e=>{taxYear=e.target.value;renderTaxes()});
+$('#taxMatrix').addEventListener('change',async e=>{const k=e.target.dataset.ts;if(!k)return;try{await write('app/taxstatus',{...S.taxstatus,[k]:e.target.value});toast('Saved');if(/Filed|Assessed/.test(e.target.value)){confetti();logEntry(`marked ${k.replace('-',' ')} taxes as ${e.target.value.toLowerCase()}`)}}catch(err){}});
+const SLIP_PROMPT=(who,year)=>`Read this Canadian tax slip or receipt. Return ONLY JSON: {"type":"one of ${SLIPTYPES.join(' | ')}","year":"tax year","issuer":"payer or institution name","boxes":{"14":0},"summary":"one short sentence"}. For T-slips use the box numbers as keys with numeric dollar values (e.g. T4 boxes 14,16,17,18,20,22,24,26,44,46,52; T2202 boxes 23,24,25; T5 boxes 13,18,24,25). For receipts use {"amount":number}. NEVER include the Social Insurance Number, account numbers, addresses or dates of birth. The slip belongs to ${who}; the year selected in the app is ${year}.`;
+async function readSlip(file){
+  const msg=$('#slipMsg');if(!sample){msg.textContent='AI reading is not available.';return}
+  msg.textContent='Reading '+file.name+'…';
+  let res;
+  try{if(/\.pdf$/i.test(file.name)||file.type==='application/pdf'){const txt=await pdfText(file);res=await sample.json(SLIP_PROMPT(taxWho,taxYear)+'\n\nSLIP TEXT:\n'+txt.slice(0,15000),{modelTier:'default'})}
+    else if(file.type.startsWith('image/'))res=await sample.json(SLIP_PROMPT(taxWho,taxYear),{images:[file],modelTier:'default'});
+    else{msg.textContent='Use a PDF or a photo of the slip.';return}}
+  catch(e){msg.textContent='Could not read '+file.name+': '+(e?.message||'error');return}
+  const one=Array.isArray(res)?res[0]:res;if(!one){msg.textContent='Nothing found on that slip.';return}
+  const boxes={};for(const[k,v]of Object.entries(one.boxes||{})){if(/sin|social|account|address|birth/i.test(k))continue;const n=+String(v).replace(/[^0-9.-]/g,'');boxes[k]=isNaN(n)?String(v).slice(0,40):n}
+  const slip={person:taxWho,year:String(one.year||taxYear).slice(0,4),type:SLIPTYPES.includes(one.type)?one.type:'Other',issuer:String(one.issuer||'').slice(0,60),boxes,summary:String(one.summary||'').slice(0,200),addedBy:who(),at:Date.now()};
+  try{await write('slips/'+uid(),slip);taxYear=slip.year;msg.textContent=`Saved ${slip.type} from ${slip.issuer||'issuer'} (${slip.year}). Check the amounts below match the slip.`;renderTaxes()}catch(e){}
+}
+$('#slipIn').addEventListener('change',async e=>{for(const f of e.target.files)await readSlip(f);e.target.value=''});
+const sdrop=$('#slipDrop');['dragenter','dragover'].forEach(t=>sdrop.addEventListener(t,e=>{e.preventDefault();sdrop.classList.add('hot')}));['dragleave','drop'].forEach(t=>sdrop.addEventListener(t,e=>{e.preventDefault();sdrop.classList.remove('hot')}));
+sdrop.addEventListener('drop',async e=>{for(const f of e.dataTransfer.files)await readSlip(f)});
+const TAXP={
+ review:['Slip review','Review the tax slips we have saved, person by person and year by year: total income, tax already deducted, a rough estimate of refund or balance owing using current federal and Ontario rates (state it is an estimate), slips that look missing compared with our situation, and anything unusual. Use web search for the correct year\'s brackets and credits.'],
+ strategies:['Ways to cut our taxes','Using web search for current Canadian and Ontario rules, list the strategies that could reduce our taxable income or tax, ranked by estimated dollars saved for us: RRSP (incl. BMO ESOP RRSP) and FHSA deductions and when to claim them (Ola can carry FHSA/RRSP deductions forward to her higher-income staff years), spousal RRSP timing, tuition credit carry-forward, student loan interest credit, professional dues, moving expenses if Ola relocates for work, TJ\'s corporation (salary vs dividends, expenses, whether to keep it), Ola\'s future professional corporation, pension adjustment effects, charitable giving, and tax-efficient investing (what to hold in TFSA vs RRSP vs non-registered, capital gains vs interest). For each: who, how much, what to do, and when.'],
+ steps:['Our filing plan','Give us a numbered, step-by-step plan to get every overdue return filed (TJ personal, Ola personal, the corporation\'s T2s and any HST), in the right order, with what to gather, where to get slips (CRA My Account Auto-fill), whether to use the Voluntary Disclosures Program, payment arrangements, and the 2026 deadlines. Mark which steps the CPA does and which we do.'],
+ cpa:['Package for our CPA','Write a concise, well-organised summary to hand to our CPA: each person and year, filing status, slips we have with key amounts, slips still missing, our questions (ESOP RRSP/DPSP vs EPSP treatment, shareholder loan, VDP, tuition credits, FHSA), and relevant facts about our situation. Plain text, ready to email.']
+};
+let taxBusy=false;
+async function runTax(key){
+  if(!sample||taxBusy)return;taxBusy=true;const [title,ask]=TAXP[key];
+  $('#taxTitle').textContent=title;$('#taxMeta').textContent='working…';$('#taxOut').textContent='Reading your slips and researching current rules. This can take up to a minute…';$('#taxSrc').innerHTML='';
+  $$('#taxBtns button').forEach(b=>b.disabled=true);
+  const data={today:todayStr(),filingStatus:S.taxstatus,slips:S.slips.map(s=>({person:s.person,year:s.year,type:s.type,issuer:s.issuer,boxes:s.boxes})),household:snapshot().household,incomes:S.settings?.income,employeeSharePlans:typeof esopSummary==='function'?esopSummary():[],debts:S.debts.filter(d=>d.kind==='tax').map(d=>({name:d.name,balance:d.balance,note:d.note})),goals:S.goals.map(g=>({name:g.name,current:g.current,target:g.target}))};
+  try{const r=await sample(ask+'\n\nOUR DATA:\n'+JSON.stringify(data),{system:'You are a careful Canadian personal and small-business tax educator for an Ontario household. Use web search to confirm current-year rules and numbers, and cite sources. Be specific and practical, use their numbers, show estimates as estimates. Never ask for or repeat a SIN. You are not a CPA: end with one line saying to confirm with their CPA before filing. Under 500 words, short headings, bullets with "- ".',web:true,maxSearches:6,maxTokens:3500});
+    $('#taxOut').innerHTML=mdLite(r.text);$('#taxMeta').textContent=who()+' · just now';$('#taxSrc').innerHTML=(r.sources||[]).filter(s=>/^https:\/\//.test(s.url)).slice(0,8).map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="pill" style="margin:4px 6px 0 0;text-decoration:none">${esc(String(s.title||s.url).slice(0,60))}</a>`).join('');
+    if(db&&S.canWrite)write('app/taxcoach',{title,text:r.text,sources:r.sources||[],at:Date.now(),who:who()}).catch(()=>{});
+  }catch(e){$('#taxOut').textContent='Something went wrong: '+(e?.message||'unknown error');$('#taxMeta').textContent=''}
+  taxBusy=false;$$('#taxBtns button').forEach(b=>b.disabled=false);
+}
+$('#taxBtns').addEventListener('click',e=>{const b=e.target.closest('[data-tx2]');if(b)runTax(b.dataset.tx2)});
+function renderTaxCoach(){const c=S.taxcoach;if(c&&c.text&&!taxBusy){$('#taxTitle').textContent=c.title;$('#taxMeta').textContent=`${c.who||''} · ${new Date(c.at).toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`;$('#taxOut').innerHTML=mdLite(c.text);$('#taxSrc').innerHTML=(c.sources||[]).filter(s=>/^https:\/\//.test(s.url)).slice(0,8).map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="pill" style="margin:4px 6px 0 0;text-decoration:none">${esc(String(s.title||s.url).slice(0,60))}</a>`).join('')}}
+$('#taxCopy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText($('#taxOut').innerText);toast('Copied')}catch(e){toast('Select the text and copy it')}});
+
 const SYS_INV='You are an investment education coach for a Canadian (Toronto, Ontario) household. Use web search for current facts (index levels, interest rates, GIC/HISA rates, fund MERs, prices) and rely on them over memory. Be concrete: name specific funds and ETFs available to Canadians (ticker, MER, what it holds) as options with trade-offs, never as guarantees. Ground rules you always apply: credit cards (~20%) and CRA debt get paid before investing; money needed within ~3 years (the house) stays low-risk; long-term money follows their risk profile; favour low fees, broad diversification and account placement for tax efficiency; no market timing; past returns do not guarantee future returns; 13F data is delayed. Use their numbers. Under 420 words, short headings, bullets with "- ". End with one line: confirm with a fee-only licensed advisor before acting.';
 const INV={
  market:['Market review','Give this week\'s market review. Search for current: S&P 500, TSX and Nasdaq levels and year-to-date change; Bank of Canada and Fed policy rates and next meeting dates; Canadian inflation; CAD/USD; current best Canadian HISA and 1-yr/3-yr GIC rates; S&P 500 forward P/E vs its long-term average; the 2–3 biggest risks and upcoming events. Then explain what it means for each of our goals (house money, debt payoff, 2045/2050 money).'],
@@ -828,8 +950,8 @@ const X=(path,label)=>`<button type="button" class="x" data-del="${esc(path)}" a
 let undoFn=null,undoT=null;
 function offerUndo(text,fn){undoFn=fn;$('#undoTxt').textContent=text;$('#undo').classList.add('on');clearTimeout(undoT);undoT=setTimeout(()=>{$('#undo').classList.remove('on');undoFn=null},8000)}
 $('#undoBtn').addEventListener('click',async()=>{const f=undoFn;undoFn=null;$('#undo').classList.remove('on');if(f){try{await f();toast('Restored')}catch(e){}}});
-const DELCOL={tasks:'tasks',log:'log',goals:'goals',holdings:'holdings',debts:'debts',contribs:'contribs'};
-const DELNAME={tasks:'Task',log:'Update',goals:'Goal',holdings:'Holding',contribs:'Contribution'};
+const DELCOL={tasks:'tasks',log:'log',goals:'goals',holdings:'holdings',debts:'debts',contribs:'contribs',slips:'slips'};
+const DELNAME={tasks:'Task',log:'Update',goals:'Goal',holdings:'Holding',contribs:'Contribution',slips:'Slip'};
 function openDebtDel(item,data){
   const d=$('#delDlg');$('#delTitle').textContent='Delete '+item.name+'?';
   $('#delTxt').textContent=`Balance ${$m(item.balance)}. If it's paid off, the amount stays in your debt-free progress. If it was added by mistake, it's removed from your starting total too.`;
@@ -990,6 +1112,8 @@ function smartSuggestions(){
   const st=txStats(),subs=(st.recurring||[]).filter(r=>r.category==='Subscriptions');const subT=subs.reduce((a,r)=>a+r.monthly,0);if(subT>60)add('subs','low',`Review ${$m(subT)}/month of subscriptions`,`${subs.slice(0,4).map(r=>r.name).join(', ')}. Cancelling one or two you rarely use frees money for debt.`,subT*12*.3,'spending');
   const lastImport=allTx().filter(t=>!t.manual).map(t=>t.date).sort().pop();if(!lastImport||(Date.now()-Date.parse(lastImport))/864e5>35)add('stmts','low','Add this month\'s statements','The daily amount, budget suggestions and these tips get sharper with recent transactions.',0,'import');
   const lastCk=S.log.find(l=>l.type==='checkin');if(!lastCk||(Date.now()-lastCk.at)/864e5>8)add('checkin','low','Time for your weekly check-in','Update balances together. It keeps the plan honest and your streak alive.',0,'today');
+  for(const d of S.debts){if(d.convertDate&&(+d.balance||0)>0){const mo=(Date.parse(d.convertDate+'-01')-Date.now())/(30.4*864e5);if(mo>0&&mo<12)add('conv-'+d.id,'high',`${d.name}: interest-only ends ${d.convertDate}`,`Payments will rise when it switches to repayment. Ask the lender for the new payment now and build it into the budget.`,0,'plan')}}
+  {const open=[];for(const w of ['TJ','Ola','Corporation'])for(const y of ['2023','2024','2025']){const v=S.taxstatus?.[w+'-'+y]||(w==='TJ'&&y==='2023'?'Filed':'Not started');if(v==='Not started')open.push(w+' '+y)}if(open.length)add('taxfile','high',`${open.length} tax return${open.length>1?'s':''} not started`,`${open.slice(0,5).join(', ')}${open.length>5?'…':''}. Filing stops penalties growing and unlocks your RRSP and FHSA room. Upload slips in the Taxes tab to get going.`,0,'taxes')}
   const t1=S.tasks.filter(t=>!t.done&&t.phase===1).sort((a,b)=>(a.order||0)-(b.order||0))[0];if(t1)add('task-'+t1.id,'med','Next step: '+t1.title,'This unlocks everything else in phase 1 (getting current with the CRA).',0,'plan');
   const dis=S.sugg.dismissed||{},rank={high:0,med:1,low:2};
   return out.filter(x=>!(dis[x.id]>Date.now())).sort((a,b)=>(rank[a.lvl]-rank[b.lvl])||(b.impact-a.impact));
@@ -1023,6 +1147,9 @@ $('#smart').addEventListener('click',async e=>{
   db.doc('app/coach').onSnapshot(s=>{S.coach=s.exists?s.data():null;if(S.loaded)render()},()=>{});
   const col=(name,key,q)=>(q||db.collection(name)).onSnapshot(s=>{S[key]=s.docs.map(d=>({id:d.id,...d.data()}));ready(name)},err);
   db.collection('holdings').onSnapshot(s=>{S.holdings=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
+  db.collection('slips').onSnapshot(s=>{S.slips=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
+  db.doc('app/taxstatus').onSnapshot(s=>{S.taxstatus=s.exists?s.data():{};if(S.loaded)render()},()=>{});
+  db.doc('app/taxcoach').onSnapshot(s=>{S.taxcoach=s.exists?s.data():null;if(S.loaded)render()},()=>{});
   db.doc('app/sugg').onSnapshot(s=>{S.sugg=s.exists?s.data():{};if(S.loaded)render()},()=>{});
   db.collection('esop').onSnapshot(s=>{S.esop=s.docs.map(d=>{const x={id:d.id,...d.data()};if(x.split){x.pct=['RRSP','TFSA','EPSP'].reduce((a,k)=>a+(+x.split[k]||0),0);x.empAcct=['RRSP','TFSA','EPSP'].filter(k=>+x.split[k]>0).join(' + ')}return x});if(S.loaded)render()},()=>{});
   db.collection('contribs').onSnapshot(s=>{S.contribs=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
