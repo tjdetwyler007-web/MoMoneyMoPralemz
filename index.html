@@ -702,6 +702,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <details class="card acc"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-01c</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -782,8 +783,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js"></script>
-<script src="shim.js"></script>
-<script src="app.js"></script>
+<script src="config.js?v=2026-12-01c"></script>
+<script src="shim.js?v=2026-12-01c"></script>
+<script src="app.js?v=2026-12-01c"></script>
 </body>
 </html>
