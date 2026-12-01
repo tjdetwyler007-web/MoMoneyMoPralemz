@@ -1751,8 +1751,13 @@ payDepositsSeenOnStatementsMonthly: if it differs from takeHomeMonthly (TJ+Ola) 
 taxSlipsLatestYear (gross income, deductions, pension adjustment for each person): use it to estimate next-year RRSP room (18% of box 14 earned income minus box 52 pension adjustment, up to the annual limit) and to warn about tax: e.g. a large balance owing is likely if box 22 tax withheld looks low for the income, or a refund is likely from RRSP/FHSA contributions or tuition credits. Never treat slip income as monthly take-home.
 DATA: ${JSON.stringify(data)}`;
   let p=null;
-  if(sample){try{p=await sample.json(ask,{modelTier:'default'})}catch(e){if(e?.code==='rate_limited')toast('AI busy, using averages instead')}}
-  if(!p||!Array.isArray(p.fixed))p=fallbackSuggestion(st,s);
+  let aiErr=sample?'':'AI is not connected';
+  if(sample){for(let attempt=1;attempt<=2&&!p;attempt++){
+    out.innerHTML=`<p class="muted">${attempt===1?'Reading your statements, debts and goals…':'First try failed, trying again…'}</p>`;
+    try{p=await sample.json(ask,{modelTier:'default',maxTokens:3000});if(!p||!Array.isArray(p.fixed)){aiErr='the AI\'s answer was incomplete';p=null}}
+    catch(e){aiErr=e?.code==='rate_limited'?'the AI is busy right now':(e?.message||'no answer came back')}}}
+  if(!p&&aiErr)console.warn('Budget suggestion fell back to averages:',aiErr);
+  if(!p||!Array.isArray(p.fixed)){p=fallbackSuggestion(st,s);p.summary=`Built from your averages, because the AI didn't answer (${aiErr}). Tap Suggest again in a minute for the full AI version.`}
   const dropped=[];p.fixed=(p.fixed||[]).filter(f=>f&&f.name&&!(isDebtLike(f.name)&&!(st.fixed||[]).some(x=>x.name.toLowerCase()===String(f.name).toLowerCase())&&dropped.push(f.name))).map(f=>({name:String(f.name).slice(0,50),amount:r10(f.amount),reason:String(f.reason||'')}));
   p.plan=(p.plan||[]).filter(x=>['attack','emergency','house','invest'].includes(x.id)).map(x=>({...x,amount:r10(x.amount)}));
   const cats={};for(const[c,v]of Object.entries(p.categories||{}))if(FLEX.has(c)&&!NODBL.has(c))cats[c]={amount:r10(v?.amount??v),reason:String(v?.reason||'')};p.categories=cats;
