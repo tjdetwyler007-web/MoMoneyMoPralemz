@@ -1311,6 +1311,8 @@ document.addEventListener('click',async e=>{
 document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(!b)return;const t=b.dataset.edit?document.getElementById(b.dataset.edit):b.closest('.card');if(!t)return;const on=t.classList.toggle('editing');b.classList.toggle('on',on);b.textContent=on?'Done':'Edit';b.setAttribute('aria-pressed',on)});
 
 /* ---------- budget suggestions & category limits ---------- */
+/* already counted elsewhere (debt minimums / logged payments) — never part of averages, fixed bills or limits */
+const NODBL=new Set(['Debt payments','Extra debt payment']);
 const DISC=new Set(['Eating out','Shopping','Entertainment','Subscriptions','Travel','Personal care','Other']);
 const r10=v=>Math.round((+v||0)/10)*10;
 function txStats(){
@@ -1318,23 +1320,31 @@ function txStats(){
   let use=months.filter(k=>k<cur).slice(-3),partial=false;
   if(!use.length&&months.includes(cur)){use=[cur];partial=true}
   const n=use.length||1,scale=partial?30/Math.max(1,new Date().getDate()):1;
-  const byCat={},merch={};let count=0;
-  for(const k of use)for(const t of monthTx(k)){if(EXCL.has(t.cat))continue;count++;const a=+t.amt||0;byCat[t.cat]=(byCat[t.cat]||0)+a;
+  const byCat={},merch={};let count=0,incomeIn=0,debtOut=0;
+  for(const k of use)for(const t of monthTx(k)){const a0=+t.amt||0;if(t.cat==='Income'){if(a0<0)incomeIn+=-a0;continue}if(EXCL.has(t.cat))continue;if(NODBL.has(t.cat)){if(t.cat==='Debt payments'&&a0>0)debtOut+=a0;continue}count++;const a=+t.amt||0;byCat[t.cat]=(byCat[t.cat]||0)+a;
     const m=normMerchant(t.desc)||'other';const e=merch[m]=merch[m]||{name:t.desc,cat:t.cat,months:{}};e.months[k]=(e.months[k]||0)+a}
   const avg={};for(const[c,v]of Object.entries(byCat))if(v>0)avg[c]=Math.round(v/n*scale);
   const recurring=[];if(use.length>=2)for(const e of Object.values(merch)){const vals=Object.values(e.months).filter(v=>v>0);if(vals.length<2)continue;const mean=vals.reduce((a,b)=>a+b,0)/vals.length;if(vals.every(v=>Math.abs(v-mean)<=mean*.25)&&(!FLEX.has(e.cat)||e.cat==='Subscriptions'))recurring.push({name:String(e.name).slice(0,40),category:e.cat,monthly:Math.round(mean),months:vals.length})}
-  return {months:use,partial,avg,recurring:recurring.sort((a,b)=>b.monthly-a.monthly).slice(0,25),count};
+  return {months:use,partial,avg,incomeDeposits:Math.round(incomeIn/n*scale),debtPaymentsSeen:Math.round(debtOut/n*scale),recurring:recurring.sort((a,b)=>b.monthly-a.monthly).slice(0,25),count};
 }
-function sugInfo(){const s=txStats();$('#sugInfo').textContent=s.count?`Uses ${s.count} transactions from ${s.months.map(mLabel).join(', ')}${s.partial?' (partial month, scaled up)':''}, plus your debts and goals.${s.months.length<2?' Add 2–3 months of statements for a sharper result.':''}`:'No statements yet. Add 2–3 months under Add statements for the best result. It can still suggest a budget from your income, debts and goals.'}
+function sugInfo(){const s=txStats();$('#sugInfo').textContent=s.count?`Uses ${s.count} transactions from ${s.months.map(mLabel).join(', ')}${s.partial?' (partial month, scaled up)':''}, plus your debts, goals, cash accounts, investments and ${S.slips.length?'tax slips':'tax slips (none added yet)'}.${s.months.length<2?' Add 2–3 months of statements for a sharper result.':''}`:'No statements yet. Add 2–3 months under Add statements for the best result. It can still suggest a budget from your income, debts, goals, accounts and tax slips.'}
 function fallbackSuggestion(st,s){
   const inc=(+st.income?.TJ||0)+(+st.income?.Ola||0),debt=debtPayments();
   const fixed=(st.fixed||[]).map(f=>({name:f.name,amount:+f.amount||0,reason:'Kept from your current budget'}));
-  s.recurring.filter(r=>!FLEX.has(r.category)&&!fixed.some(f=>f.name.toLowerCase()===r.name.toLowerCase())).forEach(r=>fixed.push({name:r.name,amount:r10(r.monthly),reason:`Charged every month (${r.category})`}));
-  const categories={};for(const c of FLEXCATS)if(s.avg[c]){const cut=DISC.has(c)?.85:1;categories[c]={amount:r10(s.avg[c]*cut),reason:cut<1?`Average ${$m(s.avg[c])}/mo, trimmed 15%`:`Average ${$m(s.avg[c])}/mo`}}
+  s.recurring.filter(r=>!FLEX.has(r.category)&&!NODBL.has(r.category)&&!isDebtLike(r.name)&&!fixed.some(f=>f.name.toLowerCase()===r.name.toLowerCase())).forEach(r=>fixed.push({name:r.name,amount:r10(r.monthly),reason:`Charged every month (${r.category})`}));
+  const categories={};for(const c of FLEXCATS)if(s.avg[c]&&!NODBL.has(c)){const cut=DISC.has(c)?.85:1;categories[c]={amount:r10(s.avg[c]*cut),reason:cut<1?`Average ${$m(s.avg[c])}/mo, trimmed 15%`:`Average ${$m(s.avg[c])}/mo`}}
   const used=fixed.reduce((a,f)=>a+f.amount,0)+debt+Object.values(categories).reduce((a,c)=>a+c.amount,0);
   const spare=Math.max(0,inc-used-300);
   return {summary:'Built from your averages (AI not available).',fixed,plan:[{id:'attack',amount:r10(spare),reason:'Everything left after bills, minimums, limits and a $300 buffer'},{id:'emergency',amount:0,reason:''},{id:'house',amount:0,reason:''}],categories,warnings:[]};
 }
+function isDebtLike(name){const n=String(name||'').toLowerCase();if(/\b(loan|loc|line of credit|mastercard|visa|amex|american express|credit card|student|osap|nslsc|cra|car payment|auto finance|minimum payment)\b/.test(n))return true;
+  return S.debts.some(d=>{const dn=String(d.name||'').toLowerCase();return dn.length>3&&n.includes(dn)})||!!(n&&matchDebt(n)&&/pay|pmt|pymt|finance|financial/.test(n))}
+function slipsForBudget(){
+  const out={};for(const who of ['TJ','Ola']){const L=S.slips.filter(x=>x.person===who);if(!L.length)continue;const yr=L.map(x=>String(x.year)).sort().pop(),Y=L.filter(x=>String(x.year)===yr);
+    const sum=(type,box)=>Math.round(Y.filter(x=>x.type===type).reduce((a,x)=>a+(+x.boxes?.[box]||0),0));
+    out[who]={taxYear:yr,slipTypes:[...new Set(Y.map(x=>x.type))],employmentIncomeT4Box14:sum('T4','14'),incomeTaxDeductedBox22:sum('T4','22'),pensionContribBox20:sum('T4','20'),unionDuesBox44:sum('T4','44'),pensionAdjustmentBox52:sum('T4','52'),rrspContributionReceipts:sum('RRSP receipt','amount'),tuitionT2202Box26:sum('T2202','26'),investmentIncomeT5:sum('T5','13')+sum('T5','24')+sum('T5','25')}}
+  return out}
+function accountsForBudget(){const ic=idleCash();return {accounts:S.accounts.map(a=>({name:a.name,type:a.type,purpose:a.purpose||'general',balance:Math.round(+a.balance||0),ratePct:+a.rate||0,linkedToGoal:!!a.linkGoal})),cashBufferToKeep:Math.round(cashBuffer()),idleCashAboveBuffer:Math.round(ic.excess)}}
 let SUG=null;
 async function suggestBudget(){
   const st=S.settings;if(!st){toast('Budget not set up yet');return}
@@ -1345,17 +1355,24 @@ async function suggestBudget(){
     debtPaymentsTotal:debtPayments(),goals:S.goals.map(g=>({id:g.id,name:g.name,current:g.current,target:g.target,due:g.due})),
     employeeSharePlans:esopSummary(),
     investments:(()=>{const P=portfolio();return {totalValue:Math.round(P.value),contributedAllTime:Math.round(P.contributed),growth:Math.round(P.growth),byAccount:Object.fromEntries(Object.entries(P.acct).map(([k,v])=>[k,Math.round(v.value)])),depositsLast90Days:Math.round(S.contribs.filter(c=>c.kind==='deposit'&&Date.parse(c.date)>Date.now()-90*864e5).reduce((a,c)=>a+(+c.amount||0),0)),riskProfile:riskProfile()?.name||'not set'}})(),
-    monthsAnalyzed:s.months,partialMonth:s.partial,categoryMonthlyAverages:s.avg,recurringCharges:s.recurring,today:todayStr()};
+    cashAccounts:accountsForBudget(),taxSlipsLatestYear:slipsForBudget(),
+    payDepositsSeenOnStatementsMonthly:s.incomeDeposits||null,debtPaymentsSeenOnStatementsMonthly:s.debtPaymentsSeen||null,
+    monthsAnalyzed:s.months,partialMonth:s.partial,categoryMonthlyAverages:s.avg,recurringCharges:s.recurring.filter(r=>!NODBL.has(r.category)&&!isDebtLike(r.name)),today:todayStr()};
   const ask=`You are a practical household budget planner for a Toronto family (TJ and Ola). From the data, propose a monthly budget. Return ONLY JSON:
 {"summary":"2-3 plain sentences","fixed":[{"name":"","amount":0,"reason":""}],"plan":[{"id":"attack","amount":0,"reason":""},{"id":"emergency","amount":0,"reason":""},{"id":"house","amount":0,"reason":""},{"id":"invest","amount":0,"reason":""}],"categories":{"Groceries":{"amount":0,"reason":""}},"warnings":[""]}
-Rules: "fixed" = recurring essential bills: keep each current fixed bill (use the statement amount if it differs) and add recurring bills found in statements that are missing, only from non-flexible categories (rent, utilities, phone, insurance, debt payments). Never put subscriptions or other flexible spending in fixed: they belong in the category limits, otherwise they are counted twice. "categories" only uses these flexible categories: ${FLEXCATS.join(', ')}; base each limit on the real average, trim discretionary ones by 10-25% (realistic, not punishing), keep groceries realistic. "plan.attack" is the extra payment to credit cards and CRA on top of minimums: give it most of the surplus while those debts exist. Small emergency top-up only if the fund is below target. "house" stays 0 until cards and CRA are cleared, but mention in warnings if FHSA room by Dec 31 is worth funding for the tax refund. "invest" is the monthly amount into TFSA/RRSP long-term investing: keep it 0 (or a small token to keep the habit) while card or CRA balances exist because their interest beats expected returns; once they are gone, split the surplus between the home fund and investing based on the goals and current investments. Mention in warnings if existing investments could be used to pay down 20% card debt (non-registered or TFSA only; never suggest cashing RRSPs). Total of fixed + debtPaymentsTotal + plan + categories must be at most take-home pay minus a $200-500 buffer. Round to $10. Reasons under 12 words, mention the average where useful. Use warnings for missing data (e.g. no statements, unknown card rates). employeeSharePlans are payroll deductions already taken out before take-home pay: never add them to fixed or plan. If a plan's currentPct is below bestPct or unknown, add a warning saying how much free match per year is being missed and how much take-home would drop per month to get it; the full match beats paying a 20% card.
+Rules: "fixed" = recurring essential bills: keep each current fixed bill (use the statement amount if it differs) and add recurring bills found in statements that are missing, only from non-flexible categories (rent, utilities, phone, insurance). NEVER put any debt, loan, card, line of credit, student loan, car payment or CRA payment in fixed: they are already in debtPaymentsTotal and would be counted twice; the same goes for "Extra debt payment", which is never a category limit. Never put subscriptions or other flexible spending in fixed: they belong in the category limits, otherwise they are counted twice. "categories" only uses these flexible categories: ${FLEXCATS.join(', ')}; base each limit on the real average, trim discretionary ones by 10-25% (realistic, not punishing), keep groceries realistic. "plan.attack" is the extra payment to credit cards and CRA on top of minimums: give it most of the surplus while those debts exist. Small emergency top-up only if the fund is below target. "house" stays 0 until cards and CRA are cleared, but mention in warnings if FHSA room by Dec 31 is worth funding for the tax refund. "invest" is the monthly amount into TFSA/RRSP long-term investing: keep it 0 (or a small token to keep the habit) while card or CRA balances exist because their interest beats expected returns; once they are gone, split the surplus between the home fund and investing based on the goals and current investments. Mention in warnings if existing investments could be used to pay down 20% card debt (non-registered or TFSA only; never suggest cashing RRSPs). Total of fixed + debtPaymentsTotal + plan + categories must be at most take-home pay minus a $200-500 buffer. Round to $10. Reasons under 12 words, mention the average where useful. Use warnings for missing data (e.g. no statements, unknown card rates). employeeSharePlans are payroll deductions already taken out before take-home pay: never add them to fixed or plan. If a plan's currentPct is below bestPct or unknown, add a warning saying how much free match per year is being missed and how much take-home would drop per month to get it; the full match beats paying a 20% card.
+cashAccounts: if idleCashAboveBuffer > 0, add a warning to move that one-time amount to the highest-rate card now (this is a lump sum, not a monthly budget line). If the emergency fund account is below its goal, say so.
+payDepositsSeenOnStatementsMonthly: if it differs from takeHomeMonthly (TJ+Ola) by more than 10%, warn that the take-home pay in the budget looks wrong and base the plan on the lower of the two. Only judge this if the statements cover the accounts paycheques land in.
+taxSlipsLatestYear (gross income, deductions, pension adjustment for each person): use it to estimate next-year RRSP room (18% of box 14 earned income minus box 52 pension adjustment, up to the annual limit) and to warn about tax: e.g. a large balance owing is likely if box 22 tax withheld looks low for the income, or a refund is likely from RRSP/FHSA contributions or tuition credits. Never treat slip income as monthly take-home.
 DATA: ${JSON.stringify(data)}`;
   let p=null;
   if(sample){try{p=await sample.json(ask,{modelTier:'default'})}catch(e){if(e?.code==='rate_limited')toast('AI busy, using averages instead')}}
   if(!p||!Array.isArray(p.fixed))p=fallbackSuggestion(st,s);
-  p.fixed=(p.fixed||[]).filter(f=>f&&f.name).map(f=>({name:String(f.name).slice(0,50),amount:r10(f.amount),reason:String(f.reason||'')}));
+  const dropped=[];p.fixed=(p.fixed||[]).filter(f=>f&&f.name&&!(isDebtLike(f.name)&&!(st.fixed||[]).some(x=>x.name.toLowerCase()===String(f.name).toLowerCase())&&dropped.push(f.name))).map(f=>({name:String(f.name).slice(0,50),amount:r10(f.amount),reason:String(f.reason||'')}));
   p.plan=(p.plan||[]).filter(x=>['attack','emergency','house','invest'].includes(x.id)).map(x=>({...x,amount:r10(x.amount)}));
-  const cats={};for(const[c,v]of Object.entries(p.categories||{}))if(FLEX.has(c))cats[c]={amount:r10(v?.amount??v),reason:String(v?.reason||'')};p.categories=cats;
+  const cats={};for(const[c,v]of Object.entries(p.categories||{}))if(FLEX.has(c)&&!NODBL.has(c))cats[c]={amount:r10(v?.amount??v),reason:String(v?.reason||'')};p.categories=cats;
+  const dupe=(st.fixed||[]).filter(f=>isDebtLike(f.name)).map(f=>f.name);if(dupe.length)(p.warnings=p.warnings||[]).push(`Check your fixed bills: ${dupe.join(', ')} looks like a debt payment that's also counted under Debts. Remove it from fixed bills so it isn't subtracted twice.`);
+  if(dropped.length)(p.warnings=p.warnings||[]).push(`Left out of fixed bills because they're already counted under debt payments: ${dropped.join(', ')}.`);
   SUG=p;drawSuggestion();b.disabled=false;b.textContent='Suggest again';
 }
 function drawSuggestion(){
