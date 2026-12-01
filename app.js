@@ -1715,10 +1715,21 @@ function txStats(){
   return {months:use,partial,avg,incomeDeposits:Math.round(incomeIn/n*scale),debtPaymentsSeen:Math.round(debtOut/n*scale),recurring:recurring.sort((a,b)=>b.monthly-a.monthly).slice(0,25),count};
 }
 function sugInfo(){const s=txStats(),dc=docContext(),accts=dc.statementsByAccount.map(a=>a.account);$('#sugInfo').textContent=s.count?`Uses ${s.count} transactions from ${s.months.map(mLabel).join(', ')}${s.partial?' (partial month, scaled up)':''}${accts.length?` (${accts.length} account${accts.length===1?'':'s'}: ${accts.slice(0,6).join(', ')}${accts.length>6?'…':''})`:''}, plus your debts, goals, cash accounts, investments, ${S.files.length} saved document${S.files.length===1?'':'s'} and ${S.slips.length?S.slips.length+' tax slip'+(S.slips.length===1?'':'s'):'tax slips (none added yet)'}.${s.months.length<2?' Add 2–3 months of statements for a sharper result.':''}${dc.accountsWithNoStatementYet.length?` No statements yet for: ${dc.accountsWithNoStatementYet.slice(0,5).join(', ')}.`:''}`:'No statements yet. Add 2–3 months under Add statements for the best result. It can still suggest a budget from your income, debts, goals, accounts and tax slips.'}
+/* Recurring charges found on statements: fold them into the matching fixed bill (rent, phone, insurance…)
+   instead of adding a second line for the same thing. Fees are never budgeted as bills. */
+const BILLMAP=[['Rent & housing',/rent|mortgage|housing|condo|strata/i],['Phone & internet',/phone|mobile|cell|internet|wifi/i],['Bills & utilities',/utilit|hydro|power|electric|gas|water|enbridge|heat/i],['Insurance',/insur/i]];
+function mergeRecurring(fixed,recurring){
+  const byCat={};for(const r of recurring||[]){if(FLEX.has(r.category)||NODBL.has(r.category)||r.category==='Fees & interest'||r.category==='Transfers'||r.category==='Income'||isDebtLike(r.name)||!(r.monthly>=10))continue;(byCat[r.category]=byCat[r.category]||[]).push(r)}
+  for(const[cat,list]of Object.entries(byCat)){
+    const re=BILLMAP.find(b=>b[0]===cat)?.[1],bill=re?fixed.find(f=>re.test(f.name)):null,tot=r10(list.reduce((a,r)=>a+r.monthly,0)),names=list.map(r=>`${String(r.name).slice(0,24)} ${$m(r.monthly)}`).join(' + ');
+    if(bill){if(tot>(+bill.amount||0)*1.05){const big=tot>(+bill.amount||0)*1.2;bill.amount=tot;bill.confirm=big;bill.reason=`Statements show ${$m(tot)}/mo (${names})${big?'. Tick only if that is the real amount.':''}`}else if(!bill.reason||/Kept/.test(bill.reason))bill.reason=`Kept · statements show ${names}`}
+    else list.forEach(r=>{if(!fixed.some(f=>f.name.toLowerCase()===String(r.name).toLowerCase()))fixed.push({name:String(r.name).slice(0,40),amount:r10(r.monthly),reason:`Charged every month (${cat})`})})}}
+function feeWarnings(recurring){const f=(recurring||[]).filter(r=>r.category==='Fees & interest'&&r.monthly>=5);if(!f.length)return [];const tot=f.reduce((a,r)=>a+r.monthly,0);
+  return [`You're paying about ${$m(tot)}/mo in fees (${f.map(r=>String(r.name).slice(0,20)).join(', ')}). Over-limit fees stop when cards stay under their limit; ask the bank to waive account fees.`]}
 function fallbackSuggestion(st,s){
   const inc=(+st.income?.TJ||0)+(+st.income?.Ola||0),debt=debtPayments();
   const fixed=(st.fixed||[]).map(f=>({name:f.name,amount:+f.amount||0,reason:'Kept from your current budget'}));
-  s.recurring.filter(r=>!FLEX.has(r.category)&&!NODBL.has(r.category)&&!isDebtLike(r.name)&&!fixed.some(f=>f.name.toLowerCase()===r.name.toLowerCase())).forEach(r=>fixed.push({name:r.name,amount:r10(r.monthly),reason:`Charged every month (${r.category})`}));
+  mergeRecurring(fixed,s.recurring);
   const categories={};for(const c of FLEXCATS)if(s.avg[c]&&!NODBL.has(c)){const cut=DISC.has(c)?.85:1;categories[c]={amount:r10(s.avg[c]*cut),reason:cut<1?`Average ${$m(s.avg[c])}/mo, trimmed 15%`:`Average ${$m(s.avg[c])}/mo`}}
   const used=fixed.reduce((a,f)=>a+f.amount,0)+debt+Object.values(categories).reduce((a,c)=>a+c.amount,0);
   const spare=Math.max(0,inc-used-300);
@@ -1792,7 +1803,7 @@ DATA: ${JSON.stringify(brief)}`;
     out.innerHTML=`<p class="muted">${attempt===1?'Warren is reading your statements, debts and goals…':'First try failed, trying again…'}</p>`;
     try{ai=await sample.json(ask,{modelTier:'default',maxTokens:1500});if(!ai||typeof ai!=='object'||(!ai.plan&&!ai.limits)){aiErr='the answer was incomplete';ai=null}}
     catch(e){aiErr=e?.code==='rate_limited'?'Warren is busy right now':(e?.message||'no answer came back')}}}
-  p=base;p.warnings=dataWarnings(s);
+  p=base;p.warnings=[...dataWarnings(s),...feeWarnings(s.recurring)];
   if(ai){
     const was=id=>+((st.plan||[]).find(x=>x.id===id)?.amount||0);
     if(ai.plan&&typeof ai.plan==='object')p.plan=['attack','emergency','house','invest'].filter(id=>ai.plan[id]!=null||was(id)).map(id=>{const v=ai.plan[id]!=null?+ai.plan[id]||0:was(id);return {id,amount:v,reason:v===was(id)?'No change':v>was(id)?`+${$m(v-was(id))} a month`:`−${$m(was(id)-v)} a month`}});
@@ -1801,7 +1812,7 @@ DATA: ${JSON.stringify(brief)}`;
     p.tips=(Array.isArray(ai.tips)?ai.tips:[]).map(t=>String(t).slice(0,160)).filter(Boolean).slice(0,3);
     if(ai._repaired)p.warnings.unshift('Warren\'s answer was cut short; anything missing uses your averages.');
   }else{p.summary=`Based on your averages: Warren didn't answer (${aiErr}). Tap Suggest again in a minute.`;p.tips=[]}
-  const dropped=[];p.fixed=(p.fixed||[]).filter(f=>f&&f.name&&!(isDebtLike(f.name)&&!(st.fixed||[]).some(x=>x.name.toLowerCase()===String(f.name).toLowerCase())&&dropped.push(f.name))).map(f=>({name:String(f.name).slice(0,50),amount:r10(f.amount),reason:String(f.reason||'')}));
+  const dropped=[];p.fixed=(p.fixed||[]).filter(f=>f&&f.name&&!(isDebtLike(f.name)&&!(st.fixed||[]).some(x=>x.name.toLowerCase()===String(f.name).toLowerCase())&&dropped.push(f.name))).map(f=>({name:String(f.name).slice(0,50),amount:r10(f.amount),reason:String(f.reason||''),confirm:!!f.confirm})).filter(f=>f.amount>0||(st.fixed||[]).some(x=>x.name.toLowerCase()===f.name.toLowerCase()));
   p.plan=(p.plan||[]).filter(x=>['attack','emergency','house','invest'].includes(x.id)).map(x=>({...x,amount:r10(x.amount)}));
   const cats={};for(const[c,v]of Object.entries(p.categories||{}))if(FLEX.has(c)&&!NODBL.has(c))cats[c]={amount:r10(v?.amount??v),reason:String(v?.reason||'')};p.categories=cats;
   const dupe=(st.fixed||[]).filter(f=>isDebtLike(f.name)).map(f=>f.name);if(dupe.length)(p.warnings=p.warnings||[]).push(`Check your fixed bills: ${dupe.join(', ')} looks like a debt payment that's also counted under Debts. Remove it from fixed bills so it isn't subtracted twice.`);
@@ -1831,13 +1842,13 @@ function drawSuggestion(){
   const st=S.settings,p=SUG;if(!p)return;
   const fx=n=>(st.fixed||[]).find(f=>f.name.toLowerCase()===n.toLowerCase());
   const pn=id=>(st.plan||[]).find(x=>x.id===id);
-  const row=(key,name,cur,sug,why)=>`<tr><td><input type="checkbox" data-sk="${esc(key)}" checked aria-label="Accept ${esc(name)}"></td><td><b>${esc(name)}</b><div class="why">${esc(why)}</div></td><td class="n">${cur==null?'<span class="pill p-t">new</span>':esc($m(cur))}</td><td class="n num" style="color:var(--blue)">${esc($m(sug))}</td></tr>`;
+  const row=(key,name,cur,sug,why,off)=>`<tr><td><input type="checkbox" data-sk="${esc(key)}" ${off?'':'checked'} aria-label="Accept ${esc(name)}"></td><td><b>${esc(name)}</b><div class="why">${esc(why)}</div></td><td class="n">${cur==null?'<span class="pill p-t">new</span>':esc($m(cur))}</td><td class="n num" style="color:var(--blue)">${esc($m(sug))}</td></tr>`;
   const head='<thead><tr><th></th><th>Item</th><th class="n">Now</th><th class="n">Suggested</th></tr></thead>';
   const W=(p.warnings||[]).filter(Boolean),T=(p.tips||[]).filter(Boolean);
   $('#sugOut').innerHTML=`<div class="sug"><p style="margin:0 0 8px;font-size:17px">${esc(p.summary||'')}</p>
   ${T.length?`<ul style="margin:0 0 8px;padding-left:20px">${T.map(t=>`<li>💡 ${esc(t)}</li>`).join('')}</ul>`:''}
   ${W.length?`<div class="banner" style="margin:6px 0"><b>Heads up</b><ul style="margin:4px 0 0;padding-left:18px">${W.map(w=>`<li class="small">${esc(w)}</li>`).join('')}</ul></div>`:''}
-  ${(()=>{const ch=[],same=[];p.fixed.forEach((f,i)=>{const cur=fx(f.name)?+fx(f.name).amount:null;(cur===f.amount?same:ch).push(row('f'+i,f.name,cur,f.amount,f.reason))});
+  ${(()=>{const ch=[],same=[];p.fixed.forEach((f,i)=>{const cur=fx(f.name)?+fx(f.name).amount:null;(cur===f.amount?same:ch).push(row('f'+i,f.name,cur,f.amount,f.reason,f.confirm))});
     return `<h4>Fixed bills</h4>${ch.length?`<div class="scroll"><table>${head}<tbody>${ch.join('')}</tbody></table></div>`:'<p class="small muted" style="margin:0">No changes.</p>'}${same.length?`<details style="margin-top:4px"><summary class="small muted">${same.length} bill${same.length===1?'':'s'} unchanged</summary><div class="scroll"><table>${head}<tbody>${same.join('')}</tbody></table></div></details>`:''}`})()}
   <h4>Goal transfers</h4><div class="scroll"><table>${head}<tbody>${p.plan.map(x=>row('p'+x.id,pn(x.id)?.name||({invest:'Investing (TFSA / RRSP / FHSA)'}[x.id]||x.id),+(pn(x.id)?.amount||0),x.amount,x.reason)).join('')}</tbody></table></div>
   <h4>Spending limits</h4><div class="scroll"><table>${head}<tbody>${Object.entries(p.categories).map(([c,v])=>row('c'+c,c,st.catBudgets?.[c]??null,v.amount,v.reason)).join('')}</tbody></table></div>
