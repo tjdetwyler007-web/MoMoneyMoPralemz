@@ -158,6 +158,7 @@ function makeSample(sb) {
     const r = await sb.functions.invoke('coach', { body: { messages, system: opts.system, web: !!opts.web, maxSearches: opts.maxSearches, tier: opts.modelTier === 'quick' ? 'quick' : 'default', maxTokens: opts.maxTokens, images } });
     if (r.error) throw await fnErr(r.error);
     const text = r.data?.text || '';
+    if (!text.trim()) throw { code: 'unavailable', message: 'The AI returned an empty answer. Please try again' };
     if (opts.onText) opts.onText({ text, delta: text });
     return { text, truncated: false, sources: r.data?.sources || [] };
   };
