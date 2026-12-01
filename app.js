@@ -42,6 +42,7 @@ const RULES=[
 const normMerchant=d=>String(d).toLowerCase().replace(/[0-9#*]+/g,' ').replace(/[^a-z& ]/g,' ').replace(/\s+/g,' ').trim().split(' ').slice(0,3).join(' ');
 function autoCat(desc,amt){
   const d=' '+String(desc).toLowerCase()+' ';
+  if(XFER_RE.test(d)){const opt=S.settings?.xferRules?.[xferKey(desc)],o=opt&&XFER_OPTS.find(x=>x[0]===opt);if(o&&o[2])return o[2];const sg=xferSuggest(d);if(sg==='rent')return 'Rent & housing';if(sg==='own')return 'Transfers';return amt<0?'Transfers':'Other'}
   const k=normMerchant(desc), learned=S.settings?.rules?.[k];
   if(learned) return learned;
   for(const[c,words] of RULES) if(words.some(w=>d.includes(w))) return c;
@@ -420,7 +421,7 @@ $('#wiExtra').addEventListener('input',renderWhatIf);$('#hsSave').addEventListen
 $('#wiSave').addEventListener('click',async()=>{const st=S.settings;if(!st)return;const v=+$('#wiExtra').value;const plan=(st.plan||[]).map(p=>p.id==='attack'?{...p,amount:v}:p);try{const w=await saveBudgetChange({plan});if(!w)return;toast(w==='next'?'Scheduled: '+$m(v)+'/mo extra from '+monthStartLabel(nextMonthKey()):'Plan updated: '+$m(v)+'/mo extra');logEntry('set the debt attack to '+$m(v)+'/month')}catch(e){}});
 let spMonth=null;
 function monthsAvail(){const ks=new Set(Object.keys(S.months).filter(k=>(S.months[k].items||[]).length));ks.add(todayStr().slice(0,7));return [...ks].sort().reverse()}
-function renderSpending(){try{renderSubs()}catch(e){console.warn(e)}
+function renderSpending(){try{renderSubs()}catch(e){console.warn(e)}{const x=$('#xferCard');if(x){const h=xferReviewHTML();x.hidden=!h;x.innerHTML=h}}
   const ms=monthsAvail();if(!spMonth||!ms.includes(spMonth))spMonth=ms[0];
   $('#monthSel').innerHTML=ms.map(k=>`<option value="${k}" ${k===spMonth?'selected':''}>${mLabel(k)}</option>`).join('');
   const tx=monthTx(spMonth);
@@ -487,7 +488,7 @@ document.addEventListener('change',async e=>{
   const t=e.target;
   if(t.dataset.task){const id=t.dataset.task,done=t.checked,tk0=S.tasks.find(x=>x.id===id);try{await write('tasks/'+id,{done,doneBy:done?who():'',doneAt:done?Date.now():0,...(!done&&tk0?.autoDone?{autoSkip:true,autoDone:false,autoNote:''}:{})},true);if(done){const tk=S.tasks.find(x=>x.id===id);confetti();toast('Nice work!');logEntry('ticked off: '+(tk?.title||'a task'))}}catch(err){t.checked=!done}}
   if(t.dataset.debt){const id=t.dataset.debt,d=S.debts.find(x=>x.id===id),v=+t.value;if(!d||isNaN(v)||v===+d.balance)return;try{await write('debts/'+id,{balance:v},true);const diff=(+d.balance)-v;if(diff>0){logEntry(`paid down ${d.name} by ${$m(diff)}`);if(v<=0){confetti();toast(d.name+' is paid off!')}else toast('Saved')}}catch(err){}}
-  if(t.dataset.tx){const id=t.dataset.tx,k=t.dataset.m,m=S.months[k];if(!m)return;const items=m.items.map(x=>x.id===id?{...x,cat:t.value}:x);const tx=m.items.find(x=>x.id===id);try{await write('txns/'+k,{items});const mk=normMerchant(tx.desc);if(mk&&S.settings){const rules={...(S.settings.rules||{}),[mk]:t.value};await write('app/settings',{rules},true)}toast('Category saved and remembered')}catch(err){}}
+  if(t.dataset.tx){const id=t.dataset.tx,k=t.dataset.m,m=S.months[k];if(!m)return;const items=m.items.map(x=>x.id===id?{...x,cat:t.value}:x);const tx=m.items.find(x=>x.id===id);try{await write('txns/'+k,{items});const mk=normMerchant(tx.desc);if(XFER_RE.test(String(tx.desc||''))){const opt=t.value==='Transfers'?'own':t.value==='Rent & housing'?'rent':t.value==='Family'?'family':t.value==='Giving'?'giving':'spend';if(S.settings)await write('app/settings',{xferRules:{...(S.settings.xferRules||{}),[xferKey(tx.desc)]:opt}},true);const it=m.items.find(x=>x.id===id);if(it){it.reviewed=true;await write('txns/'+k,{items:m.items.map(x=>x.id===id?{...x,cat:t.value,reviewed:true}:x)})}}else if(mk&&S.settings){const rules={...(S.settings.rules||{}),[mk]:t.value};await write('app/settings',{rules},true)}toast('Category saved and remembered')}catch(err){}}
 });
 $('#addTask').addEventListener('submit',async e=>{e.preventDefault();const v=$('#newTask').value.trim();if(!v)return;const id=uid();try{await write('tasks/'+id,{title:v,done:false,phase:9,order:Date.now()});$('#newTask').value=''}catch(err){}});
 
@@ -1211,7 +1212,7 @@ function spendingBaseline(){const cb=S.settings?.catBudgets||{},st=txStats();
   return {total:parts.reduce((a,p)=>a+p.amount,0),parts,months:st.months}}
 function baseSpend(){const t=spendingBaseline().total,b=budgetNums();return t>300?t:Math.max(0,b.flexBudget)}
 /* the biggest "everyday" charges in the months used, to spot mis-categorised rent, transfers or one-offs */
-function bigEveryday(n){const st=txStats(),out=[];for(const k of st.months)for(const t of monthTx(k))if(FLEX.has(t.cat)&&!NODBL.has(t.cat)&&+t.amt>0)out.push({...t,k});return out.sort((a,b)=>b.amt-a.amt).slice(0,n||8)}
+function bigEveryday(n){const st=txStats(),out=[];for(const k of st.months)for(const t of monthTx(k))if(FLEX.has(t.cat)&&!NODBL.has(t.cat)&&+t.amt>0&&!needsReview(t)&&!t.oneOff)out.push({...t,k});return out.sort((a,b)=>b.amt-a.amt).slice(0,n||8)}
 function strategyAmounts(sx){
   // Each plan aims for a share of today's spending, but never more than a share of what's actually left
   // after bills and minimums, so every plan still sends real money to the goals.
@@ -1272,8 +1273,9 @@ function renderStrategies(){
     const box=$('#stratBase');if(box)box.innerHTML=`<div class="banner" style="margin:0 0 10px;${over>0?'border-left-color:var(--coral)':''}"><b>Money to work with:</b> ${esc($m(b.income))} take-home − ${esc($m(b.fixed))} bills − ${esc($m(b.debt))} minimums = <b>${esc($m(pool))}/mo</b>.
       Everyday spending now: <b>${esc($m(bl.total))}/mo</b>${bl.months.length?` (${esc(bl.months.map(mLabel).join(', '))})`:''}.
       ${over>0?`<br><b style="color:var(--coral)">That's ${esc($m(over))}/mo more than you have.</b> Each plan below shows the spending cut it needs. If that number looks too high, check the biggest charges: rent, transfers or one-off purchases may be in the wrong category.`:''}
-      <details style="margin-top:6px"><summary class="small">What's in everyday spending</summary><div class="small" style="margin-top:4px">${bl.parts.map(p=>`<div class="kv"><span>${esc(p.cat)} <span class="muted">(${esc(p.source)})</span></span><b>${esc($m(p.amount))}</b></div>`).join('')}
-      ${big.length?`<div style="margin-top:8px"><b>Biggest charges counted</b></div>${big.map(t=>`<div class="kv"><span>${esc(t.date)} · ${esc(String(t.desc).slice(0,28))} <span class="muted">(${esc(t.cat)})</span></span><b>${esc($c(t.amt))}</b></div>`).join('')}<a href="#spending" class="small" style="color:var(--blue)">Fix categories on the Spending page</a>`:''}</div></details></div>`}
+      <details data-acck="whatspend" ${openAcc.has('whatspend')?'open':''} style="margin-top:6px"><summary class="small">What's in everyday spending</summary><div class="small" style="margin-top:4px">${bl.parts.map(p=>`<div class="kv"><span>${esc(p.cat)} <span class="muted">(${esc(p.source)})</span></span><b>${esc($m(p.amount))}</b></div>`).join('')}
+      ${big.length?`<div style="margin-top:8px"><b>Biggest charges counted</b></div>${big.map(t=>`<div class="kv"><span>${esc(t.date)} · ${esc(String(t.desc).slice(0,28))} <span class="muted">(${esc(t.cat)})</span> <a href="#spending" data-gotx="${esc(t.k)}|${esc(t.id)}" style="color:var(--blue)">fix</a></span><b>${esc($c(t.amt))}</b></div>`).join('')}`:''}</div></details>
+      ${xferReviewHTML()}</div>`}
   $('#stratNow').innerHTML=`<b>Your current plan:</b> ${esc($m(cur.attack))}/mo extra to debt, ${esc($m(cur.emergency+cur.house+cur.invest))}/mo to savings → cards ${esc(when(cf.cards))}, CRA ${esc(when(cf.cra))}, home fund ${esc(when(cf.home))}.`;
   // forecast chart: total debt next 36 months
   const s=$('#stratChart');if(!s)return;const W=s.clientWidth||700,H=s.clientHeight||220,P={l:62,r:12,t:12,b:24};
@@ -1803,17 +1805,49 @@ function renderPending(){const el=$('#pendingCard');if(!el)return;const pd=S.set
 const NODBL=new Set(['Debt payments','Extra debt payment']);
 const DISC=new Set(['Eating out','Shopping','Entertainment','Subscriptions','Travel','Personal care','Other']);
 const r10=v=>Math.round((+v||0)/10)*10;
+/* ---------- Large e-Transfers: confirm before they count as spending ----------
+   A big e-Transfer can be rent, a move to your own savings, money passed on for someone else,
+   or real spending. Until you say which, it is left out of averages, budgets and debt plans. */
+const XFER_RE=/e-?\s?transfer|etransfer|interac|e-tfr|send money|wire (out|transfer)/i,XFER_MIN=1000;
+const xferKey=d=>'x:'+String(d||'').toLowerCase().replace(/[0-9#*]+/g,' ').replace(/[^a-z& ]/g,' ').replace(/\b(e|transfer|etransfer|interac|sent|send|to|tfr|money|fulfilled|request|autodeposit)\b/g,' ').replace(/\s+/g,' ').trim();
+const needsReview=t=>!t.reviewed&&+t.amt>=XFER_MIN&&FLEX.has(t.cat)&&!NODBL.has(t.cat)&&XFER_RE.test(String(t.desc||''));
+const XFER_OPTS=[['own','Transfer to our own account','Transfers'],['notours','Not our money (passing it on)','Transfers'],['rent','Rent','Rent & housing'],['family','Family support','Family'],['giving','Gift or donation','Giving'],['spend','Our spending (count it)',null],['oneoff','One-time (don\'t count in monthly average)',null]];
+function xferSuggest(desc){const d=String(desc||'').toLowerCase();if(/\brent\b/.test(d))return 'rent';if(/sav(in|ing)s?\b|tfsa|rrsp|fhsa|own acc|to self|my account/.test(d))return 'own';return ''}
+function xferGroups(){const g={};for(const [k,m] of Object.entries(S.months||{}))for(const t of m.items||[]){if(!needsReview(t))continue;const key=xferKey(t.desc);
+  const e=g[key]=g[key]||{key,name:String(t.desc).replace(/\s{2,}/g,' ').slice(0,40),items:[],total:0,suggest:xferSuggest(t.desc)};e.items.push({k,id:t.id,date:t.date,amt:+t.amt,acct:t.acct||''});e.total+=+t.amt}
+  return Object.values(g).sort((a,b)=>b.total-a.total)}
+function xferReviewHTML(){const G=xferGroups();if(!G.length)return'';
+  return `<div class="xfer"><p class="small" style="margin:0 0 6px"><b>⚠️ ${G.length} large e-Transfer${G.length===1?'':'s'} to confirm.</b> They're left out of your spending, budget and debt plans until you say what they are.</p>
+  ${G.map(g=>`<div class="drow" style="--k:#ffb703"><div style="min-width:0"><b>${esc(g.name)}</b> <span class="num">${esc($c(g.total))}</span><div class="small muted">${g.items.map(i=>`${esc(i.date)} ${esc($c(i.amt))}`).join(' · ')}${g.items[0].acct?' · '+esc(g.items[0].acct):''}</div>
+    <div class="chips" style="margin-top:6px"><select data-xsel="${esc(g.key)}" aria-label="What is ${esc(g.name)}" style="width:auto"><option value="">What is this?</option>${XFER_OPTS.map(([v,l])=>`<option value="${v}" ${g.suggest===v?'selected':''}>${esc(l)}${g.suggest===v?' (suggested)':''}</option>`).join('')}</select><button type="button" class="go" data-xsave="${esc(g.key)}" style="min-height:36px">Save</button></div></div></div>`).join('')}
+  ${G.some(g=>g.suggest)?`<div class="row" style="margin-top:6px"><button type="button" class="ghost" data-xall="1">Apply all suggestions</button></div>`:''}
+  <p class="small muted" style="margin:6px 0 0">Your answer applies to every e-Transfer to that person or account, now and in future statements.</p></div>`}
+async function applyXfer(key,opt){const o=XFER_OPTS.find(x=>x[0]===opt);if(!o)return 0;let n=0;
+  for(const [k,m] of Object.entries(S.months||{})){let ch=false;const items=(m.items||[]).map(t=>{if(xferKey(t.desc)!==key||!XFER_RE.test(String(t.desc||'')))return t;ch=true;n++;
+      const x={...t,reviewed:true,xfer:opt};if(o[2])x.cat=o[2];if(opt==='oneoff')x.oneOff=true;else delete x.oneOff;return x});
+    if(ch)await write('txns/'+k,{items})}
+  if(S.settings)await write('app/settings',{xferRules:{...(S.settings.xferRules||{}),[key]:opt}},true);
+  return n}
+document.addEventListener('click',async e=>{
+  const sv=e.target.closest('[data-xsave]');if(sv){const key=sv.dataset.xsave,opt=sv.parentElement.querySelector('[data-xsel]').value;if(!opt){toast('Choose what it is first');return}sv.disabled=true;
+    try{const n=await applyXfer(key,opt);toast(`Saved for ${n} transfer${n===1?'':'s'}`)}catch(err){sv.disabled=false;toast('Could not save')}return}
+  if(e.target.closest('[data-xall]')){const b=e.target.closest('[data-xall]');b.disabled=true;let n=0;try{for(const g of xferGroups())if(g.suggest)n+=await applyXfer(g.key,g.suggest);toast(`Saved ${n} transfer${n===1?'':'s'}`)}catch(err){b.disabled=false}return}
+  const gt=e.target.closest('[data-gotx]');if(gt){e.preventDefault();const [k,id]=gt.dataset.gotx.split('|');const t=monthTx(k).find(x=>x.id===id);spMonth=k;location.hash='#spending';
+    setTimeout(()=>{const d=$('#txTable')?.closest('details');if(d)d.open=true;if(t)$('#txSearch').value=String(t.desc).slice(0,20);renderSpending();setTimeout(()=>{const r=$('#txTable tbody tr');if(r){r.scrollIntoView({behavior:'smooth',block:'center'});r.style.outline='3px solid var(--sun)'}},150)},250);return}
+});
+
 function txStats(){
   const cur=todayStr().slice(0,7),months=Object.keys(S.months).filter(k=>(S.months[k].items||[]).length).sort();
   let use=months.filter(k=>k<cur).slice(-3),partial=false;
   if(!use.length&&months.includes(cur)){use=[cur];partial=true}
   const n=use.length||1,scale=partial?30/Math.max(1,new Date().getDate()):1;
   const byCat={},merch={};let count=0,incomeIn=0,debtOut=0;
-  for(const k of use)for(const t of monthTx(k)){const a0=+t.amt||0;if(t.cat==='Income'){if(a0<0)incomeIn+=-a0;continue}if(EXCL.has(t.cat))continue;if(NODBL.has(t.cat)){if(t.cat==='Debt payments'&&a0>0)debtOut+=a0;continue}count++;const a=+t.amt||0;byCat[t.cat]=(byCat[t.cat]||0)+a;
+  let pendingX=0;
+  for(const k of use)for(const t of monthTx(k)){const a0=+t.amt||0;if(t.cat==='Income'){if(a0<0)incomeIn+=-a0;continue}if(EXCL.has(t.cat))continue;if(needsReview(t)){pendingX+=a0;continue}if(t.oneOff)continue;if(NODBL.has(t.cat)){if(t.cat==='Debt payments'&&a0>0)debtOut+=a0;continue}count++;const a=+t.amt||0;byCat[t.cat]=(byCat[t.cat]||0)+a;
     const m=normMerchant(t.desc)||'other';const e=merch[m]=merch[m]||{name:t.desc,cat:t.cat,months:{}};e.months[k]=(e.months[k]||0)+a}
   const avg={};for(const[c,v]of Object.entries(byCat))if(v>0)avg[c]=Math.round(v/n*scale);
   const recurring=[];if(use.length>=2)for(const e of Object.values(merch)){const vals=Object.values(e.months).filter(v=>v>0);if(vals.length<2)continue;const mean=vals.reduce((a,b)=>a+b,0)/vals.length;if(vals.every(v=>Math.abs(v-mean)<=mean*.25)&&(!FLEX.has(e.cat)||e.cat==='Subscriptions'))recurring.push({name:String(e.name).slice(0,40),category:e.cat,monthly:Math.round(mean),months:vals.length})}
-  return {months:use,partial,avg,incomeDeposits:Math.round(incomeIn/n*scale),debtPaymentsSeen:Math.round(debtOut/n*scale),recurring:recurring.sort((a,b)=>b.monthly-a.monthly).slice(0,25),count};
+  return {months:use,partial,avg,pendingTransfers:Math.round(pendingX/n),incomeDeposits:Math.round(incomeIn/n*scale),debtPaymentsSeen:Math.round(debtOut/n*scale),recurring:recurring.sort((a,b)=>b.monthly-a.monthly).slice(0,25),count};
 }
 function sugInfo(){const s=txStats(),dc=docContext(),accts=dc.statementsByAccount.map(a=>a.account);$('#sugInfo').textContent=s.count?`Uses ${s.count} transactions from ${s.months.map(mLabel).join(', ')}${s.partial?' (partial month, scaled up)':''}${accts.length?` (${accts.length} account${accts.length===1?'':'s'}: ${accts.slice(0,6).join(', ')}${accts.length>6?'…':''})`:''}, plus your debts, goals, cash accounts, investments, ${S.files.length} saved document${S.files.length===1?'':'s'} and ${S.slips.length?S.slips.length+' tax slip'+(S.slips.length===1?'':'s'):'tax slips (none added yet)'}.${s.months.length<2?' Add 2–3 months of statements for a sharper result.':''}${dc.accountsWithNoStatementYet.length?` No statements yet for: ${dc.accountsWithNoStatementYet.slice(0,5).join(', ')}.`:''}`:'No statements yet. Add 2–3 months under Add statements for the best result. It can still suggest a budget from your income, debts, goals, accounts and tax slips.'}
 /* Recurring charges found on statements: fold them into the matching fixed bill (rent, phone, insurance…)
@@ -1872,6 +1906,7 @@ function dataWarnings(s){const dc=docContext(),w=[],st=S.settings||{},inc=(+st.i
   if(dc.accountsWithNoStatementYet.length)w.push(`Upload statements for ${dc.accountsWithNoStatementYet.join(', ')}. Until then their spending is missing.`);
   if(dc.accountsWithOldStatements.length)w.push(`Add a newer statement for ${dc.accountsWithOldStatements.join(', ')}.`);
   for(const f of st.fixed||[]){const cat=billOverlap(f.name);if(cat&&+f.amount>0&&s?.avg?.[cat]>0)w.push(`"${f.name}" (${$m(f.amount)}) is a fixed bill, but your statements already count that spending under ${cat} (about ${$m(s.avg[cat])}/mo). Keep it in one place, or it's counted twice.`)}
+  {const G=xferGroups();if(G.length)w.push(`${G.length} large e-Transfer${G.length===1?'':'s'} (${$m(G.reduce((a,g)=>a+g.total,0))}) aren't counted until you confirm what they are: Spending page, top card.`)}
   const ic=idleCash();if(ic.excess>100)w.push(`${$m(ic.excess)} is sitting idle in chequing. Putting it on the highest-rate card saves interest now.`);
   const dep=s?.incomeDeposits;if(dep&&inc&&Math.abs(dep-inc)/inc>.1&&dc.statementsByAccount.some(a=>a.payDeposits>0))w.push(`Paycheques on your statements (${$m(dep)}/mo) don't match take-home pay in the budget (${$m(inc)}/mo). Check Monthly take-home pay.`);
   return w}
