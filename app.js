@@ -1205,15 +1205,22 @@ const STRATS=[
 ];
 const METHODS={avalanche:['Highest interest first','Saves the most money on interest.'],snowball:['Smallest balance first','Quick wins: each card disappears sooner, which keeps you motivated.']};
 const curMethod=()=>stratMethod||S.settings?.strategy?.method||'avalanche';
-function baseSpend(){const cb=S.settings?.catBudgets||{},st=txStats();
-  // per category: your own spending limit if you set one, otherwise your average from statements
-  const tot=FLEXCATS.filter(c=>!NODBL.has(c)).reduce((a,c)=>a+(cb[c]!=null&&cb[c]!==''?+cb[c]||0:(st.avg[c]||0)),0);const b=budgetNums();return tot>300?tot:Math.max(0,b.flexBudget)}
+/* Everyday spending baseline, per category: your own limit if you set one, otherwise your statement average. */
+function spendingBaseline(){const cb=S.settings?.catBudgets||{},st=txStats();
+  const parts=FLEXCATS.filter(c=>!NODBL.has(c)).map(c=>{const lim=cb[c]!=null&&cb[c]!=='';return {cat:c,amount:Math.round(lim?+cb[c]||0:(st.avg[c]||0)),source:lim?'your limit':'average'}}).filter(p=>p.amount>0).sort((a,b)=>b.amount-a.amount);
+  return {total:parts.reduce((a,p)=>a+p.amount,0),parts,months:st.months}}
+function baseSpend(){const t=spendingBaseline().total,b=budgetNums();return t>300?t:Math.max(0,b.flexBudget)}
+/* the biggest "everyday" charges in the months used, to spot mis-categorised rent, transfers or one-offs */
+function bigEveryday(n){const st=txStats(),out=[];for(const k of st.months)for(const t of monthTx(k))if(FLEX.has(t.cat)&&!NODBL.has(t.cat)&&+t.amt>0)out.push({...t,k});return out.sort((a,b)=>b.amt-a.amt).slice(0,n||8)}
 function strategyAmounts(sx){
-  const b=budgetNums(),pool=b.income-b.fixed-b.debt,spend=r10(baseSpend()*sx.spend),R=Math.max(0,pool-spend);
+  // Each plan aims for a share of today's spending, but never more than a share of what's actually left
+  // after bills and minimums, so every plan still sends real money to the goals.
+  const b=budgetNums(),pool=b.income-b.fixed-b.debt,base=baseSpend(),cap=Math.max(0,pool*({aggressive:.7,balanced:.8,steady:.9}[sx.key]||.9));
+  const want=base*sx.spend,spend=r10(Math.min(want,cap)),capped=want>cap+5,R=Math.max(0,pool-spend);
   const em=S.goals.find(g=>g.id==='emergency'),emFull=em&&(+em.current||0)>=(+em.target||0);
   const sp={...sx.split};if(emFull){sp.attack+=sp.emergency;sp.emergency=0}
   if(!attackDebts().length){sp.house+=sp.attack;sp.attack=0}
-  return {spend,pool,attack:r10(R*sp.attack),emergency:r10(R*sp.emergency),house:r10(R*sp.house),invest:r10(R*sp.invest)};
+  return {spend,pool,base,capped,attack:r10(R*sp.attack),emergency:r10(R*sp.emergency),house:r10(R*sp.house),invest:r10(R*sp.invest)};
 }
 function currentAmounts(){const g=id=>+((S.settings?.plan||[]).find(p=>p.id===id)?.amount||0),b=budgetNums();return {spend:Math.max(0,b.flexBudget),pool:b.income-b.fixed-b.debt,attack:g('attack'),emergency:g('emergency'),house:g('house'),invest:g('invest')}}
 function orderFn(method){return method==='snowball'?((a,b)=>(a.b-b.b)):((a,b)=>byAvalanche(a.d,b.d))}
@@ -1257,9 +1264,16 @@ function renderStrategies(){
     <div class="row"><div><b style="font-size:18px">${esc(sx.name)}</b> <span class="pill" style="color:${sx.col}">${esc(sx.tag)}</span></div>${chosen===sx.key?'<span class="pill p-g">Your plan</span>':''}</div>
     <p class="small muted" style="margin:6px 0 10px">${esc(sx.desc)}</p>
     <div class="alloc">${[['Everyday spending',a.spend,`≈ ${$m(a.spend/days)}/day`],['Extra to cards & CRA',a.attack,''],['Emergency fund',a.emergency,''],['Home fund',a.house,''],['Investing',a.invest,'']].map(r=>`<div class="row small"><span>${esc(r[0])}${r[2]?` <span class="muted">${esc(r[2])}</span>`:''}</span><b class="num">${esc($m(r[1]))}/mo</b></div>`).join('')}</div>
+    ${a.capped?`<div class="small" style="margin:6px 0;color:var(--coral)">Needs everyday spending cut to <b>${esc($m(a.spend))}/mo</b> (about ${esc($m(a.base))} now).</div>`:''}
     <div class="miles">${goals.map(([n,m])=>`<div class="row small"><span>${esc(n)}</span><b>${esc(when(m))}</b></div>`).join('')}<div class="row small"><span>Interest paid on cards & CRA</span><b>${esc($m(f.interest))}</b></div></div>
     <div class="small" style="margin:8px 0 10px">${by27.length?`<b>Within a year:</b> ${esc(by27.join(', '))}.`:'<span class="muted">Big milestones take more than a year on this plan.</span>'}</div>
     <button type="button" class="${chosen===sx.key?'ghost':'pri'}" data-sapply="${sx.key}" style="width:100%">${chosen===sx.key?'Re-apply this plan':'Choose this plan'}</button></div>`}).join('');
+  {const bl=spendingBaseline(),b=budgetNums(),pool=b.income-b.fixed-b.debt,over=bl.total-pool,big=bigEveryday(6);
+    const box=$('#stratBase');if(box)box.innerHTML=`<div class="banner" style="margin:0 0 10px;${over>0?'border-left-color:var(--coral)':''}"><b>Money to work with:</b> ${esc($m(b.income))} take-home − ${esc($m(b.fixed))} bills − ${esc($m(b.debt))} minimums = <b>${esc($m(pool))}/mo</b>.
+      Everyday spending now: <b>${esc($m(bl.total))}/mo</b>${bl.months.length?` (${esc(bl.months.map(mLabel).join(', '))})`:''}.
+      ${over>0?`<br><b style="color:var(--coral)">That's ${esc($m(over))}/mo more than you have.</b> Each plan below shows the spending cut it needs. If that number looks too high, check the biggest charges: rent, transfers or one-off purchases may be in the wrong category.`:''}
+      <details style="margin-top:6px"><summary class="small">What's in everyday spending</summary><div class="small" style="margin-top:4px">${bl.parts.map(p=>`<div class="kv"><span>${esc(p.cat)} <span class="muted">(${esc(p.source)})</span></span><b>${esc($m(p.amount))}</b></div>`).join('')}
+      ${big.length?`<div style="margin-top:8px"><b>Biggest charges counted</b></div>${big.map(t=>`<div class="kv"><span>${esc(t.date)} · ${esc(String(t.desc).slice(0,28))} <span class="muted">(${esc(t.cat)})</span></span><b>${esc($c(t.amt))}</b></div>`).join('')}<a href="#spending" class="small" style="color:var(--blue)">Fix categories on the Spending page</a>`:''}</div></details></div>`}
   $('#stratNow').innerHTML=`<b>Your current plan:</b> ${esc($m(cur.attack))}/mo extra to debt, ${esc($m(cur.emergency+cur.house+cur.invest))}/mo to savings → cards ${esc(when(cf.cards))}, CRA ${esc(when(cf.cra))}, home fund ${esc(when(cf.home))}.`;
   // forecast chart: total debt next 36 months
   const s=$('#stratChart');if(!s)return;const W=s.clientWidth||700,H=s.clientHeight||220,P={l:62,r:12,t:12,b:24};
