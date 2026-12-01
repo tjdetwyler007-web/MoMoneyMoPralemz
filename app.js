@@ -1750,6 +1750,12 @@ function docContext(){
   const stale=statementsByAccount.filter(e=>e.daysSinceLast!=null&&e.daysSinceLast>45).map(e=>e.account);
   const p90=new Date(now-90*864e5).toISOString().slice(0,10),pays={};for(const p of S.payments||[]){if((p.date||'')<p90)continue;const d=S.debts.find(x=>x.id===p.debtId);const k=d?.name||'Debt';pays[k]=(pays[k]||0)+(+p.amount||0)}
   return {statementsByAccount,statementSummaries,documentsOnFile,accountsWithNoStatementYet:missingStatements,accountsWithOldStatements:stale,debtPaymentsLoggedLast90Days:Object.fromEntries(Object.entries(pays).map(([k,v])=>[k,Math.round(v)]))}}
+function dataWarnings(s){const dc=docContext(),w=[],st=S.settings||{},inc=(+st.income?.TJ||0)+(+st.income?.Ola||0);
+  if(dc.accountsWithNoStatementYet.length)w.push(`Upload statements for ${dc.accountsWithNoStatementYet.join(', ')}. Until then their spending is missing.`);
+  if(dc.accountsWithOldStatements.length)w.push(`Add a newer statement for ${dc.accountsWithOldStatements.join(', ')}.`);
+  const ic=idleCash();if(ic.excess>100)w.push(`${$m(ic.excess)} is sitting idle in chequing. Putting it on the highest-rate card saves interest now.`);
+  const dep=s?.incomeDeposits;if(dep&&inc&&Math.abs(dep-inc)/inc>.1&&dc.statementsByAccount.some(a=>a.payDeposits>0))w.push(`Paycheques on your statements (${$m(dep)}/mo) don't match take-home pay in the budget (${$m(inc)}/mo). Check Monthly take-home pay.`);
+  return w}
 let SUG=null;
 async function suggestBudget(){
   const st=S.settings;if(!st){toast('Budget not set up yet');return}
@@ -1763,22 +1769,38 @@ async function suggestBudget(){
     cashAccounts:accountsForBudget(),taxSlipsLatestYear:slipsForBudget(),uploads:docContext(),
     payDepositsSeenOnStatementsMonthly:s.incomeDeposits||null,debtPaymentsSeenOnStatementsMonthly:s.debtPaymentsSeen||null,
     monthsAnalyzed:s.months,partialMonth:s.partial,categoryMonthlyAverages:s.avg,recurringCharges:s.recurring.filter(r=>!NODBL.has(r.category)&&!isDebtLike(r.name)),today:todayStr()};
-  const ask=`You are a practical household budget planner for a Toronto family (TJ and Ola). From the data, propose a monthly budget. Return ONLY JSON:
-{"summary":"2-3 plain sentences","fixed":[{"name":"","amount":0,"reason":""}],"plan":[{"id":"attack","amount":0,"reason":""},{"id":"emergency","amount":0,"reason":""},{"id":"house","amount":0,"reason":""},{"id":"invest","amount":0,"reason":""}],"categories":{"Groceries":{"amount":0,"reason":""}},"warnings":[""]}
-Rules: "fixed" = recurring essential bills: keep each current fixed bill (use the statement amount if it differs) and add recurring bills found in statements that are missing, only from non-flexible categories (rent, utilities, phone, insurance). NEVER put any debt, loan, card, line of credit, student loan, car payment or CRA payment in fixed: they are already in debtPaymentsTotal and would be counted twice; the same goes for "Extra debt payment", which is never a category limit. Never put subscriptions or other flexible spending in fixed: they belong in the category limits, otherwise they are counted twice. "categories" only uses these flexible categories: ${FLEXCATS.join(', ')}; base each limit on the real average, trim discretionary ones by 10-25% (realistic, not punishing), keep groceries realistic. "plan.attack" is the extra payment to credit cards and CRA on top of minimums: give it most of the surplus while those debts exist. Small emergency top-up only if the fund is below target. "house" stays 0 until cards and CRA are cleared, but mention in warnings if FHSA room by Dec 31 is worth funding for the tax refund. "invest" is the monthly amount into TFSA/RRSP long-term investing: keep it 0 (or a small token to keep the habit) while card or CRA balances exist because their interest beats expected returns; once they are gone, split the surplus between the home fund and investing based on the goals and current investments. Mention in warnings if existing investments could be used to pay down 20% card debt (non-registered or TFSA only; never suggest cashing RRSPs). Total of fixed + debtPaymentsTotal + plan + categories must be at most take-home pay minus a $200-500 buffer. Round to $10. Reasons under 12 words, mention the average where useful. Use warnings for missing data (e.g. no statements, unknown card rates). employeeSharePlans are payroll deductions already taken out before take-home pay: never add them to fixed or plan. If a plan's currentPct is below bestPct or unknown, add a warning saying how much free match per year is being missed and how much take-home would drop per month to get it; the full match beats paying a 20% card.
-cashAccounts: if idleCashAboveBuffer > 0, add a warning to move that one-time amount to the highest-rate card now (this is a lump sum, not a monthly budget line). If the emergency fund account is below its goal, say so.
-payDepositsSeenOnStatementsMonthly: if it differs from takeHomeMonthly (TJ+Ola) by more than 10%, warn that the take-home pay in the budget looks wrong and base the plan on the lower of the two. Only judge this if the statements cover the accounts paycheques land in.
-uploads: what the household has uploaded. statementsByAccount shows which accounts' statements the averages come from (and pay deposits seen in each); statementSummaries are the balances, minimum payments and rates printed on the latest statements (prefer them over older debt figures and say so if they differ); debtPaymentsLoggedLast90Days are payments already made. Add a warning naming any account in accountsWithNoStatementYet (its spending is missing, so averages are too low) or accountsWithOldStatements (older than 45 days), and suggest uploading them before relying on the limits.
-taxSlipsLatestYear (gross income, deductions, pension adjustment for each person): use it to estimate next-year RRSP room (18% of box 14 earned income minus box 52 pension adjustment, up to the annual limit) and to warn about tax: e.g. a large balance owing is likely if box 22 tax withheld looks low for the income, or a refund is likely from RRSP/FHSA contributions or tuition credits. Never treat slip income as monthly take-home.
-DATA: ${JSON.stringify(data)}`;
-  let p=null;
+  // The app does the arithmetic (bills, averages, buffer); Warren only decides the transfers and limits
+  // and writes a short, plain summary. A small answer is fast and never gets cut off.
+  const base=fallbackSuggestion(st,s),inc=(+st.income?.TJ||0)+(+st.income?.Ola||0);
+  const brief={takeHomeTotal:inc,fixedBillsTotal:base.fixed.reduce((a,f)=>a+f.amount,0),debtMinimumsTotal:debtPayments(),currentPlan:Object.fromEntries((st.plan||[]).map(x=>[x.id,+x.amount||0])),
+    categoryMonthlyAverages:s.avg,monthsAnalyzed:s.months,debts:data.debts,goals:data.goals,employeeSharePlans:data.employeeSharePlans,investments:data.investments,
+    cash:data.cashAccounts,taxSlips:data.taxSlipsLatestYear,missingStatements:data.uploads.accountsWithNoStatementYet,oldStatements:data.uploads.accountsWithOldStatements,
+    latestStatementBalances:data.uploads.statementSummaries,payDepositsSeenMonthly:data.payDepositsSeenOnStatementsMonthly,today:data.today};
+  const ask=`You are Warren, a friendly budget coach for TJ and Ola in Toronto. The app has already worked out their bills and average spending. Decide their monthly goal transfers and spending limits, and give at most 3 tips.
+Return ONLY this JSON (whole dollars, rounded to 10):
+{"summary":"","plan":{"attack":0,"emergency":0,"house":0,"invest":0},"limits":{"Groceries":0},"tips":[""]}
+Rules:
+- summary: 2 short sentences in plain words anyone understands. No jargon, no acronyms without a word of explanation.
+- plan.attack = extra money on top of minimums for credit cards and CRA. Give it most of the spare money while those debts exist. emergency = small top-up only if the emergency fund is below its target. house = 0 until cards and CRA are paid off. invest = 0 (or a token 50) while card or CRA debt exists.
+- limits: only these categories: ${FLEXCATS.filter(c=>!NODBL.has(c)).join(', ')}. Base each on its average; trim fun spending 10-25%, keep groceries realistic.
+- fixedBillsTotal + debtMinimumsTotal + all plan + all limits must be at most takeHomeTotal minus 300.
+- tips: at most 3, each under 18 words, the most useful actions for this month (e.g. upload a missing statement, put idle cash on the highest-rate card, ESOP match, FHSA or RRSP before Dec 31, take-home pay looks wrong). Don't repeat the numbers above.
+DATA: ${JSON.stringify(brief)}`;
+  let p=null,ai=null;
   let aiErr=sample?'':'AI is not connected';
-  if(sample){for(let attempt=1;attempt<=2&&!p;attempt++){
-    out.innerHTML=`<p class="muted">${attempt===1?'Reading your statements, debts and goals…':'First try failed, trying again…'}</p>`;
-    try{p=await sample.json(ask,{modelTier:'default',maxTokens:3000});if(!p||!Array.isArray(p.fixed)){aiErr='the AI\'s answer was incomplete';p=null}}
-    catch(e){aiErr=e?.code==='rate_limited'?'the AI is busy right now':(e?.message||'no answer came back')}}}
-  if(!p&&aiErr)console.warn('Budget suggestion fell back to averages:',aiErr);
-  if(!p||!Array.isArray(p.fixed)){p=fallbackSuggestion(st,s);p.summary=`Built from your averages, because the AI didn't answer (${aiErr}). Tap Suggest again in a minute for the full AI version.`}
+  if(sample){for(let attempt=1;attempt<=2&&!ai;attempt++){
+    out.innerHTML=`<p class="muted">${attempt===1?'Warren is reading your statements, debts and goals…':'First try failed, trying again…'}</p>`;
+    try{ai=await sample.json(ask,{modelTier:'default',maxTokens:1500});if(!ai||typeof ai!=='object'||(!ai.plan&&!ai.limits)){aiErr='the answer was incomplete';ai=null}}
+    catch(e){aiErr=e?.code==='rate_limited'?'Warren is busy right now':(e?.message||'no answer came back')}}}
+  p=base;p.warnings=dataWarnings(s);
+  if(ai){
+    const was=id=>+((st.plan||[]).find(x=>x.id===id)?.amount||0);
+    if(ai.plan&&typeof ai.plan==='object')p.plan=['attack','emergency','house','invest'].filter(id=>ai.plan[id]!=null||was(id)).map(id=>{const v=ai.plan[id]!=null?+ai.plan[id]||0:was(id);return {id,amount:v,reason:v===was(id)?'No change':v>was(id)?`+${$m(v-was(id))} a month`:`−${$m(was(id)-v)} a month`}});
+    if(ai.limits&&typeof ai.limits==='object'){const cats={};for(const[c,v]of Object.entries(ai.limits)){if(!FLEX.has(c)||NODBL.has(c))continue;const avg=s.avg[c];cats[c]={amount:+v||0,reason:avg?`You average ${$m(avg)}`:'New limit'}};if(Object.keys(cats).length)p.categories=cats}
+    p.summary=String(ai.summary||'').slice(0,400)||'Here is a budget that fits your pay.';
+    p.tips=(Array.isArray(ai.tips)?ai.tips:[]).map(t=>String(t).slice(0,160)).filter(Boolean).slice(0,3);
+    if(ai._repaired)p.warnings.unshift('Warren\'s answer was cut short; anything missing uses your averages.');
+  }else{p.summary=`Based on your averages: Warren didn't answer (${aiErr}). Tap Suggest again in a minute.`;p.tips=[]}
   const dropped=[];p.fixed=(p.fixed||[]).filter(f=>f&&f.name&&!(isDebtLike(f.name)&&!(st.fixed||[]).some(x=>x.name.toLowerCase()===String(f.name).toLowerCase())&&dropped.push(f.name))).map(f=>({name:String(f.name).slice(0,50),amount:r10(f.amount),reason:String(f.reason||'')}));
   p.plan=(p.plan||[]).filter(x=>['attack','emergency','house','invest'].includes(x.id)).map(x=>({...x,amount:r10(x.amount)}));
   const cats={};for(const[c,v]of Object.entries(p.categories||{}))if(FLEX.has(c)&&!NODBL.has(c))cats[c]={amount:r10(v?.amount??v),reason:String(v?.reason||'')};p.categories=cats;
@@ -1803,16 +1825,20 @@ function keepBuffer(p){
   for(const[c,v]of Object.entries(cut))if(v>0)cats[c].reason=(cats[c].reason?cats[c].reason+' · ':'')+`trimmed ${$m(v)} to keep a buffer`;
   const total=Object.values(cut).reduce((x,v)=>x+v,0);
   (p.warnings=p.warnings||[]).unshift(need>0
-    ?`Even with lower limits, this budget is ${$m(need)} short of a ${$m(MINBUF)} buffer. Untick or lower a goal transfer (like the extra debt payment) before applying.`
-    :`Spending limits were trimmed by ${$m(total)} in total so at least ${$m(MINBUF)} a month stays free for surprises (the buffer).`)}
+    ?`Even with lower limits you're ${$m(need)} short of ${$m(MINBUF)} for surprises. Lower a goal transfer before applying.`
+    :`Limits lowered by ${$m(total)} so ${$m(MINBUF)} a month stays free for surprises.`)}
 function drawSuggestion(){
   const st=S.settings,p=SUG;if(!p)return;
   const fx=n=>(st.fixed||[]).find(f=>f.name.toLowerCase()===n.toLowerCase());
   const pn=id=>(st.plan||[]).find(x=>x.id===id);
   const row=(key,name,cur,sug,why)=>`<tr><td><input type="checkbox" data-sk="${esc(key)}" checked aria-label="Accept ${esc(name)}"></td><td><b>${esc(name)}</b><div class="why">${esc(why)}</div></td><td class="n">${cur==null?'<span class="pill p-t">new</span>':esc($m(cur))}</td><td class="n num" style="color:var(--blue)">${esc($m(sug))}</td></tr>`;
   const head='<thead><tr><th></th><th>Item</th><th class="n">Now</th><th class="n">Suggested</th></tr></thead>';
-  $('#sugOut').innerHTML=`<div class="sug"><p style="margin:0 0 6px">${esc(p.summary||'')}</p>${(p.warnings||[]).filter(Boolean).map(w=>`<div class="banner" style="margin:6px 0">${esc(w)}</div>`).join('')}
-  <h4>Fixed bills</h4><div class="scroll"><table>${head}<tbody>${p.fixed.map((f,i)=>row('f'+i,f.name,fx(f.name)?+fx(f.name).amount:null,f.amount,f.reason)).join('')}</tbody></table></div>
+  const W=(p.warnings||[]).filter(Boolean),T=(p.tips||[]).filter(Boolean);
+  $('#sugOut').innerHTML=`<div class="sug"><p style="margin:0 0 8px;font-size:17px">${esc(p.summary||'')}</p>
+  ${T.length?`<ul style="margin:0 0 8px;padding-left:20px">${T.map(t=>`<li>💡 ${esc(t)}</li>`).join('')}</ul>`:''}
+  ${W.length?`<div class="banner" style="margin:6px 0"><b>Heads up</b><ul style="margin:4px 0 0;padding-left:18px">${W.map(w=>`<li class="small">${esc(w)}</li>`).join('')}</ul></div>`:''}
+  ${(()=>{const ch=[],same=[];p.fixed.forEach((f,i)=>{const cur=fx(f.name)?+fx(f.name).amount:null;(cur===f.amount?same:ch).push(row('f'+i,f.name,cur,f.amount,f.reason))});
+    return `<h4>Fixed bills</h4>${ch.length?`<div class="scroll"><table>${head}<tbody>${ch.join('')}</tbody></table></div>`:'<p class="small muted" style="margin:0">No changes.</p>'}${same.length?`<details style="margin-top:4px"><summary class="small muted">${same.length} bill${same.length===1?'':'s'} unchanged</summary><div class="scroll"><table>${head}<tbody>${same.join('')}</tbody></table></div></details>`:''}`})()}
   <h4>Goal transfers</h4><div class="scroll"><table>${head}<tbody>${p.plan.map(x=>row('p'+x.id,pn(x.id)?.name||({invest:'Investing (TFSA / RRSP / FHSA)'}[x.id]||x.id),+(pn(x.id)?.amount||0),x.amount,x.reason)).join('')}</tbody></table></div>
   <h4>Spending limits</h4><div class="scroll"><table>${head}<tbody>${Object.entries(p.categories).map(([c,v])=>row('c'+c,c,st.catBudgets?.[c]??null,v.amount,v.reason)).join('')}</tbody></table></div>
   <div class="wi" style="margin-top:14px" id="sugTotal"></div>
