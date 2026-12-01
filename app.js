@@ -446,8 +446,9 @@ function renderBudget(){
   const st=S.settings||{};
   if(S.settings&&!(S.settings.plan||[]).some(p=>p.id==='invest'))S.settings.plan=[...(S.settings.plan||[]),{id:'invest',name:'Investing (TFSA / RRSP / FHSA)',amount:0}];
   sugInfo();renderPending();
-  if(document.activeElement?.closest?.('#v-budget')) {renderMath();return}
-  renderCats();
+  if(document.activeElement?.closest?.('#v-budget')&&!arguments[0]) {renderMath();return}
+  if(budgetDirty&&!arguments[0]){renderMath();return}
+  if(!budgetDirty||!$$('#catList [data-cb]').length)renderCats();
   $('#incTJ').value=st.income?.TJ??'';$('#incOla').value=st.income?.Ola??'';
   $('#fixedList').innerHTML=(st.fixed||[]).map(f=>`<div class="form" style="grid-template-columns:minmax(0,1fr) 130px 44px" data-fx="${esc(f.id)}"><input value="${esc(f.name)}" data-k="name" aria-label="Bill name"><input type="number" inputmode="decimal" value="${esc(f.amount||'')}" placeholder="0" data-k="amount" aria-label="Amount"><button type="button" class="ghost" data-rm="${esc(f.id)}" aria-label="Remove">×</button></div>`).join('');
   $('#planList').innerHTML=(st.plan||[]).map(p=>`<label>${esc(p.name)}<input type="number" inputmode="decimal" data-plan="${esc(p.id)}" value="${esc(p.amount||0)}"></label>`).join('');
@@ -498,14 +499,26 @@ $('#quickAdd').addEventListener('submit',async e=>{e.preventDefault();const amt=
   const items=[...monthTx(k),t];try{await write('txns/'+k,{items});$('#qaAmt').value='';$('#qaDesc').value='';toast('Added. '+$m(budgetNums().todayLeft)+' left today')}catch(err){}});
 
 /* budget save */
+/* Unsaved budget edits: tracked, kept safe from incoming updates, and saved in one go. */
+let budgetDirty=false,budgetSaving=false;
+function markDirty(on){budgetDirty=on;const b=$('#dirtyBar');if(b)b.hidden=!on}
+function catDraft(){const out={};let any=false;$$('#catList [data-cb]').forEach(i=>{any=true;if(i.value!=='')out[i.dataset.cb]=+i.value||0});return any?out:(S.settings?.catBudgets||{})}
+async function saveAllBudget(){const st=S.settings;if(!st)return;budgetSaving=true;
+  try{const w=await saveBudgetChange({income:st.income,fixed:(st.fixed||[]).filter(f=>String(f.name||'').trim()),plan:st.plan,catBudgets:catDraft()},{incomeEstimated:false});
+    if(!w)return;markDirty(false);if(w==='now'){toast('Budget saved');logEntry('updated the budget')}if(location.hash==='#budget')renderBudget()}catch(err){toast('Could not save. Check your connection and try again.')}finally{budgetSaving=false}}
+function discardBudget(){markDirty(false);if(S.savedSettings)S.settings=clone(S.savedSettings);renderBudget();toast('Changes discarded')}
+addEventListener('beforeunload',e=>{if(budgetDirty){e.preventDefault();e.returnValue=''}});
+addEventListener('hashchange',()=>{if(budgetDirty&&location.hash!=='#budget')toast('Your budget changes aren\'t saved yet: tap Save on the bar at the bottom')});
 $('#v-budget').addEventListener('input',e=>{const st=S.settings;if(!st)return;
+  if(e.target.closest('#incTJ,#incOla,[data-fx],[data-plan],[data-cb]'))markDirty(true);
   if(e.target.id==='incTJ'||e.target.id==='incOla'){st.income={...st.income,[e.target.id==='incTJ'?'TJ':'Ola']:+e.target.value||0}}
   const fx=e.target.closest('[data-fx]');if(fx){const f=st.fixed.find(x=>x.id===fx.dataset.fx);if(f)f[e.target.dataset.k]=e.target.dataset.k==='amount'?(+e.target.value||0):e.target.value}
   if(e.target.dataset.plan){const p=st.plan.find(x=>x.id===e.target.dataset.plan);if(p)p.amount=+e.target.value||0}
   renderMath()});
-$('#v-budget').addEventListener('click',e=>{const rm=e.target.dataset?.rm;if(rm&&S.settings){S.settings.fixed=S.settings.fixed.filter(f=>f.id!==rm);renderBudget()}});
-$('#addFixed').addEventListener('click',()=>{if(!S.settings)return;S.settings.fixed=[...(S.settings.fixed||[]),{id:uid(),name:'New bill',amount:0}];renderBudget()});
-$('#saveBudget').addEventListener('click',async e=>{e.currentTarget.blur();const st=S.settings;if(!st)return;try{const w=await saveBudgetChange({income:st.income,fixed:st.fixed,plan:st.plan},{incomeEstimated:false});if(!w)return;if(w==='now')toast('Budget saved');logEntry('updated the budget')}catch(err){}});
+$('#v-budget').addEventListener('click',e=>{const rm=e.target.closest?.('[data-rm]')?.dataset.rm;if(rm&&S.settings){S.settings.fixed=S.settings.fixed.filter(f=>f.id!==rm);markDirty(true);renderBudget(true)}});
+$('#addFixed').addEventListener('click',()=>{if(!S.settings)return;S.settings.fixed=[...(S.settings.fixed||[]),{id:uid(),name:'New bill',amount:0}];markDirty(true);renderBudget(true)});
+$('#saveBudget').addEventListener('click',e=>{e.currentTarget.blur();saveAllBudget()});
+document.addEventListener('click',e=>{if(e.target.closest('#dirtySave')){saveAllBudget();return}if(e.target.closest('#dirtyDiscard')){discardBudget();return}if(e.target.closest('#dirtyGo')){location.hash='#budget'}});
 
 /* ---------- check-in ---------- */
 $('#openCheckin').addEventListener('click',()=>{
@@ -695,7 +708,9 @@ function snapshot(){
   const spend=ms.map(m=>{const c={};monthTx(m).forEach(t=>{if(!EXCL.has(t.cat))c[t.cat]=Math.round((c[t.cat]||0)+(+t.amt||0))});return {month:m,byCategory:c}});
   const merch={};monthTx(ms[1]||k).concat(monthTx(k)).forEach(t=>{if(!FLEX.has(t.cat))return;const n=normMerchant(t.desc);merch[n]=(merch[n]||0)+(+t.amt||0)});
   return {today:todayStr(),household:'TJ (36, IT business analyst at a bank, owns an incorporated consulting company with no cash) and Ola (31, OB/GYN surgical resident, PGY3 of 5, likely staff ~mid-2029). Toronto, Ontario. Goals: clear cards and CRA debt, first home ~$1M in Toronto (timing flexible to Ola\'s staff job city), each retire at 55 (TJ 2045, Ola 2050), cut taxes, possible future business income.',
-   monthlyIncomeAfterTax:S.settings?.income,fixedBills:S.settings?.fixed,goalTransfers:S.settings?.plan,
+   monthlyIncomeAfterTax:S.settings?.income,fixedBills:S.settings?.fixed,goalTransfers:S.settings?.plan,spendingLimits:S.settings?.catBudgets||{},
+   scheduledBudgetChange:S.settings?.pending?{startsOn:S.settings.pending.from,...pickBudget(S.settings.pending)}:null,chosenDebtStrategy:S.settings?.strategy||null,
+   subscriptions:(()=>{try{return subscriptionList().filter(x=>!x.ended).map(x=>({name:x.name,monthly:x.monthly,paidFrom:x.from||''}))}catch(e){return []}})(),
    dailyAllowance:{today:Math.round(b.todayLeft),monthBudget:Math.round(b.flexBudget),spentThisMonth:Math.round(b.spent),daysLeft:b.daysLeft},
    debts:S.debts.map(d=>({name:d.name,owner:d.owner,balance:d.balance,ratePct:d.rate,monthlyPayment:d.payment,note:d.note})),
    goals:S.goals.map(g=>({name:g.name,current:g.current,target:g.target,due:g.due})),
@@ -1190,7 +1205,9 @@ const STRATS=[
 ];
 const METHODS={avalanche:['Highest interest first','Saves the most money on interest.'],snowball:['Smallest balance first','Quick wins: each card disappears sooner, which keeps you motivated.']};
 const curMethod=()=>stratMethod||S.settings?.strategy?.method||'avalanche';
-function baseSpend(){const st=txStats(),avg=FLEXCATS.reduce((a,c)=>a+(st.avg[c]||0),0);const b=budgetNums();return avg>300?avg:Math.max(0,b.flexBudget)}
+function baseSpend(){const cb=S.settings?.catBudgets||{},st=txStats();
+  // per category: your own spending limit if you set one, otherwise your average from statements
+  const tot=FLEXCATS.filter(c=>!NODBL.has(c)).reduce((a,c)=>a+(cb[c]!=null&&cb[c]!==''?+cb[c]||0:(st.avg[c]||0)),0);const b=budgetNums();return tot>300?tot:Math.max(0,b.flexBudget)}
 function strategyAmounts(sx){
   const b=budgetNums(),pool=b.income-b.fixed-b.debt,spend=r10(baseSpend()*sx.spend),R=Math.max(0,pool-spend);
   const em=S.goals.find(g=>g.id==='emergency'),emFull=em&&(+em.current||0)>=(+em.target||0);
@@ -1788,6 +1805,12 @@ function sugInfo(){const s=txStats(),dc=docContext(),accts=dc.statementsByAccoun
 /* Recurring charges found on statements: fold them into the matching fixed bill (rent, phone, insurance…)
    instead of adding a second line for the same thing. Fees are never budgeted as bills. */
 const BILLMAP=[['Rent & housing',/rent|mortgage|housing|condo|strata/i],['Phone & internet',/phone|mobile|cell|internet|wifi/i],['Bills & utilities',/utilit|hydro|power|electric|gas|water|enbridge|heat/i],['Insurance',/insur/i]];
+/* A fixed bill that is really everyday spending (gas, parking, groceries…) is counted twice:
+   once as the bill and again in that spending category from your statements. */
+const BILL_FLEX=[[/\b(gas|fuel|petro|esso|shell|parking|car wash|green p|impark)\b/i,'Gas & car'],[/\b(transit|presto|ttc|go train|uber|lyft|taxi)\b/i,'Transport'],[/\b(grocer|groceries|food basics|loblaw|no frills|costco)\b/i,'Groceries'],[/\b(restaurant|dining|eating out|takeout)\b/i,'Eating out']];
+function billOverlap(name){if(/insur|utilit|hydro|enbridge|heat|natural gas/i.test(name))return null;const hit=BILL_FLEX.find(([re])=>re.test(name));return hit?hit[1]:null}
+function markOverlaps(fixed,avg){for(const f of fixed){const cat=billOverlap(f.name);if(!cat||!(avg?.[cat]>0)||!(+f.amount>0))continue;
+  f.remove=true;f.was=+f.amount;f.amount=0;f.reason=`Remove: this is already in your ${cat} spending limit (you average ${$m(avg[cat])}/mo on statements), so keeping it counts it twice`}}
 function mergeRecurring(fixed,recurring){
   const byCat={};for(const r of recurring||[]){if(FLEX.has(r.category)||NODBL.has(r.category)||r.category==='Fees & interest'||r.category==='Transfers'||r.category==='Income'||isDebtLike(r.name)||!(r.monthly>=10))continue;(byCat[r.category]=byCat[r.category]||[]).push(r)}
   for(const[cat,list]of Object.entries(byCat)){
@@ -1799,7 +1822,7 @@ function feeWarnings(recurring){const f=(recurring||[]).filter(r=>r.category==='
 function fallbackSuggestion(st,s){
   const inc=(+st.income?.TJ||0)+(+st.income?.Ola||0),debt=debtPayments();
   const fixed=(st.fixed||[]).map(f=>({name:f.name,amount:+f.amount||0,reason:'Kept from your current budget'}));
-  mergeRecurring(fixed,s.recurring);
+  mergeRecurring(fixed,s.recurring);markOverlaps(fixed,s.avg);
   const categories={};for(const c of FLEXCATS)if(s.avg[c]&&!NODBL.has(c)){const cut=DISC.has(c)?.85:1;categories[c]={amount:r10(s.avg[c]*cut),reason:cut<1?`Average ${$m(s.avg[c])}/mo, trimmed 15%`:`Average ${$m(s.avg[c])}/mo`}}
   const used=fixed.reduce((a,f)=>a+f.amount,0)+debt+Object.values(categories).reduce((a,c)=>a+c.amount,0);
   const spare=Math.max(0,inc-used-300);
@@ -1834,6 +1857,7 @@ function docContext(){
 function dataWarnings(s){const dc=docContext(),w=[],st=S.settings||{},inc=(+st.income?.TJ||0)+(+st.income?.Ola||0);
   if(dc.accountsWithNoStatementYet.length)w.push(`Upload statements for ${dc.accountsWithNoStatementYet.join(', ')}. Until then their spending is missing.`);
   if(dc.accountsWithOldStatements.length)w.push(`Add a newer statement for ${dc.accountsWithOldStatements.join(', ')}.`);
+  for(const f of st.fixed||[]){const cat=billOverlap(f.name);if(cat&&+f.amount>0&&s?.avg?.[cat]>0)w.push(`"${f.name}" (${$m(f.amount)}) is a fixed bill, but your statements already count that spending under ${cat} (about ${$m(s.avg[cat])}/mo). Keep it in one place, or it's counted twice.`)}
   const ic=idleCash();if(ic.excess>100)w.push(`${$m(ic.excess)} is sitting idle in chequing. Putting it on the highest-rate card saves interest now.`);
   const dep=s?.incomeDeposits;if(dep&&inc&&Math.abs(dep-inc)/inc>.1&&dc.statementsByAccount.some(a=>a.payDeposits>0))w.push(`Paycheques on your statements (${$m(dep)}/mo) don't match take-home pay in the budget (${$m(inc)}/mo). Check Monthly take-home pay.`);
   return w}
@@ -1853,7 +1877,8 @@ async function suggestBudget(){
   // The app does the arithmetic (bills, averages, buffer); Warren only decides the transfers and limits
   // and writes a short, plain summary. A small answer is fast and never gets cut off.
   const base=fallbackSuggestion(st,s),inc=(+st.income?.TJ||0)+(+st.income?.Ola||0);
-  const brief={takeHomeTotal:inc,fixedBillsTotal:base.fixed.reduce((a,f)=>a+f.amount,0),debtMinimumsTotal:debtPayments(),currentPlan:Object.fromEntries((st.plan||[]).map(x=>[x.id,+x.amount||0])),
+  const brief={takeHomeTotal:inc,takeHomeEach:st.income,fixedBills:base.fixed.map(f=>({name:f.name,amount:f.amount})),fixedBillsTotal:base.fixed.reduce((a,f)=>a+f.amount,0),debtMinimumsTotal:debtPayments(),currentPlan:Object.fromEntries((st.plan||[]).map(x=>[x.id,+x.amount||0])),
+    currentSpendingLimits:st.catBudgets||{},cashBufferToKeep:cashBuffer(),chosenDebtStrategy:st.strategy?.key||null,scheduledChange:st.pending?{startsOn:st.pending.from,...pickBudget(st.pending)}:null,
     categoryMonthlyAverages:s.avg,monthsAnalyzed:s.months,debts:data.debts,goals:data.goals,employeeSharePlans:data.employeeSharePlans,investments:data.investments,
     cash:data.cashAccounts,taxSlips:data.taxSlipsLatestYear,missingStatements:data.uploads.accountsWithNoStatementYet,oldStatements:data.uploads.accountsWithOldStatements,
     latestStatementBalances:data.uploads.statementSummaries,payDepositsSeenMonthly:data.payDepositsSeenOnStatementsMonthly,today:data.today};
@@ -1863,7 +1888,7 @@ Return ONLY this JSON (whole dollars, rounded to 10):
 Rules:
 - summary: 2 short sentences in plain words anyone understands. No jargon, no acronyms without a word of explanation.
 - plan.attack = extra money on top of minimums for credit cards and CRA. Give it most of the spare money while those debts exist. emergency = small top-up only if the emergency fund is below its target. house = 0 until cards and CRA are paid off. invest = 0 (or a token 50) while card or CRA debt exists.
-- limits: only these categories: ${FLEXCATS.filter(c=>!NODBL.has(c)).join(', ')}. Base each on its average; trim fun spending 10-25%, keep groceries realistic.
+- limits: only these categories: ${FLEXCATS.filter(c=>!NODBL.has(c)).join(', ')}. Base each on its average; trim fun spending 10-25%, keep groceries realistic. Respect currentSpendingLimits the household set: keep them unless the average shows they're unrealistic, and say so in a tip if you change one a lot. If chosenDebtStrategy is set, keep plan.attack close to what that strategy needs. If scheduledChange exists, mention it in the summary.
 - fixedBillsTotal + debtMinimumsTotal + all plan + all limits must be at most takeHomeTotal minus 300.
 - tips: at most 3, each under 18 words, the most useful actions for this month (e.g. upload a missing statement, put idle cash on the highest-rate card, ESOP match, FHSA or RRSP before Dec 31, take-home pay looks wrong). Don't repeat the numbers above.
 DATA: ${JSON.stringify(brief)}`;
@@ -1882,7 +1907,7 @@ DATA: ${JSON.stringify(brief)}`;
     p.tips=(Array.isArray(ai.tips)?ai.tips:[]).map(t=>String(t).slice(0,160)).filter(Boolean).slice(0,3);
     if(ai._repaired)p.warnings.unshift('Warren\'s answer was cut short; anything missing uses your averages.');
   }else{p.summary=`Based on your averages: Warren didn't answer (${aiErr}). Tap Suggest again in a minute.`;p.tips=[]}
-  const dropped=[];p.fixed=(p.fixed||[]).filter(f=>f&&f.name&&!(isDebtLike(f.name)&&!(st.fixed||[]).some(x=>x.name.toLowerCase()===String(f.name).toLowerCase())&&dropped.push(f.name))).map(f=>({name:String(f.name).slice(0,50),amount:r10(f.amount),reason:String(f.reason||''),confirm:!!f.confirm})).filter(f=>f.amount>0||(st.fixed||[]).some(x=>x.name.toLowerCase()===f.name.toLowerCase()));
+  const dropped=[];p.fixed=(p.fixed||[]).filter(f=>f&&f.name&&!(isDebtLike(f.name)&&!(st.fixed||[]).some(x=>x.name.toLowerCase()===String(f.name).toLowerCase())&&dropped.push(f.name))).map(f=>({name:String(f.name).slice(0,50),amount:r10(f.amount),reason:String(f.reason||''),confirm:!!f.confirm,remove:!!f.remove})).filter(f=>f.amount>0||(st.fixed||[]).some(x=>x.name.toLowerCase()===f.name.toLowerCase()));
   p.plan=(p.plan||[]).filter(x=>['attack','emergency','house','invest'].includes(x.id)).map(x=>({...x,amount:r10(x.amount)}));
   const cats={};for(const[c,v]of Object.entries(p.categories||{}))if(FLEX.has(c)&&!NODBL.has(c))cats[c]={amount:r10(v?.amount??v),reason:String(v?.reason||'')};p.categories=cats;
   const dupe=(st.fixed||[]).filter(f=>isDebtLike(f.name)).map(f=>f.name);if(dupe.length)(p.warnings=p.warnings||[]).push(`Check your fixed bills: ${dupe.join(', ')} looks like a debt payment that's also counted under Debts. Remove it from fixed bills so it isn't subtracted twice.`);
@@ -2041,13 +2066,13 @@ function drawSuggestion(){
   const st=S.settings,p=SUG;if(!p)return;
   const fx=n=>(st.fixed||[]).find(f=>f.name.toLowerCase()===n.toLowerCase());
   const pn=id=>(st.plan||[]).find(x=>x.id===id);
-  const row=(key,name,cur,sug,why,off)=>`<tr><td><input type="checkbox" data-sk="${esc(key)}" ${off?'':'checked'} aria-label="Accept ${esc(name)}"></td><td><b>${esc(name)}</b><div class="why">${esc(why)}</div></td><td class="n">${cur==null?'<span class="pill p-t">new</span>':esc($m(cur))}</td><td class="n num" style="color:var(--blue)">${esc($m(sug))}</td></tr>`;
+  const row=(key,name,cur,sug,why,off)=>`<tr><td><input type="checkbox" data-sk="${esc(key)}" ${off?'':'checked'} aria-label="Accept ${esc(name)}"></td><td><b>${esc(name)}</b><div class="why">${esc(why)}</div></td><td class="n">${cur==null?'<span class="pill p-t">new</span>':esc($m(cur))}</td><td class="n num" style="color:var(--blue)">${sug==='remove'?'<span class="pill p-r">remove</span>':esc($m(sug))}</td></tr>`;
   const head='<thead><tr><th></th><th>Item</th><th class="n">Now</th><th class="n">Suggested</th></tr></thead>';
   const W=(p.warnings||[]).filter(Boolean),T=(p.tips||[]).filter(Boolean);
   $('#sugOut').innerHTML=`<div class="sug"><p style="margin:0 0 8px;font-size:17px">${esc(p.summary||'')}</p>
   ${T.length?`<ul style="margin:0 0 8px;padding-left:20px">${T.map(t=>`<li>💡 ${esc(t)}</li>`).join('')}</ul>`:''}
   ${W.length?`<div class="banner" style="margin:6px 0"><b>Heads up</b><ul style="margin:4px 0 0;padding-left:18px">${W.map(w=>`<li class="small">${esc(w)}</li>`).join('')}</ul></div>`:''}
-  ${(()=>{const ch=[],same=[];p.fixed.forEach((f,i)=>{const cur=fx(f.name)?+fx(f.name).amount:null;(cur===f.amount?same:ch).push(row('f'+i,f.name,cur,f.amount,f.reason,f.confirm))});
+  ${(()=>{const ch=[],same=[];p.fixed.forEach((f,i)=>{const cur=fx(f.name)?+fx(f.name).amount:null;(cur===f.amount&&!f.remove?same:ch).push(row('f'+i,f.name,cur,f.remove?'remove':f.amount,f.reason,f.confirm))});
     return `<h4>Fixed bills</h4>${ch.length?`<div class="scroll"><table>${head}<tbody>${ch.join('')}</tbody></table></div>`:'<p class="small muted" style="margin:0">No changes.</p>'}${same.length?`<details style="margin-top:4px"><summary class="small muted">${same.length} bill${same.length===1?'':'s'} unchanged</summary><div class="scroll"><table>${head}<tbody>${same.join('')}</tbody></table></div></details>`:''}`})()}
   <h4>Goal transfers</h4><div class="scroll"><table>${head}<tbody>${p.plan.map(x=>row('p'+x.id,pn(x.id)?.name||({invest:'Investing (TFSA / RRSP / FHSA)'}[x.id]||x.id),+(pn(x.id)?.amount||0),x.amount,x.reason)).join('')}</tbody></table></div>
   <h4>Spending limits</h4><div class="scroll"><table>${head}<tbody>${Object.entries(p.categories).map(([c,v])=>row('c'+c,c,st.catBudgets?.[c]??null,v.amount,v.reason)+(c==='Subscriptions'?subsRows():'')).join('')}</tbody></table></div>
@@ -2058,7 +2083,7 @@ function drawSuggestion(){
 function sugAccepted(p0,all){
   const st=S.settings,p=p0||SUG,ok=all?()=>true:k=>$(`[data-sk="${CSS.escape(k)}"]`)?.checked;
   const fixed=(st.fixed||[]).map(f=>({...f}));
-  p.fixed.forEach((f,i)=>{if(!ok('f'+i))return;const e=fixed.find(x=>x.name.toLowerCase()===f.name.toLowerCase());if(e)e.amount=f.amount;else fixed.push({id:uid(),name:f.name,amount:f.amount})});
+  p.fixed.forEach((f,i)=>{if(!ok('f'+i))return;const j=fixed.findIndex(x=>x.name.toLowerCase()===f.name.toLowerCase());if(f.remove){if(j>=0)fixed.splice(j,1);return}if(j>=0)fixed[j].amount=f.amount;else fixed.push({id:uid(),name:f.name,amount:f.amount})});
   const plan=(st.plan||[]).map(x=>{const s=p.plan.find(y=>y.id===x.id);return s&&ok('p'+x.id)?{...x,amount:s.amount}:x});
   p.plan.forEach(x=>{if(!plan.some(y=>y.id===x.id)&&ok('p'+x.id))plan.push({id:x.id,name:x.id==='invest'?'Investing (TFSA / RRSP / FHSA)':x.id,amount:x.amount})});
   const catBudgets={...(st.catBudgets||{})};Object.entries(p.categories).forEach(([c,v])=>{if(ok('c'+c))catBudgets[c]=v.amount});
@@ -2096,7 +2121,7 @@ function renderCats(){
 }
 function catLeftPill(){const b=budgetNums(),tot=$$('[data-cb]').reduce((a,i)=>a+(+i.value||0),0);$('#catLeft').textContent=`${$m(tot)} of ${$m(b.flexBudget)} assigned`;$('#catLeft').className='pill '+(tot>b.flexBudget?'p-r':'p-g')}
 $('#catList').addEventListener('input',catLeftPill);
-$('#saveCats').addEventListener('click',async()=>{const cb={};$$('[data-cb]').forEach(i=>{if(i.value!=='')cb[i.dataset.cb]=+i.value||0});try{const w=await saveBudgetChange({catBudgets:cb});if(!w)return;if(w==='now')toast('Limits saved');logEntry('updated spending limits')}catch(e){}});
+$('#saveCats').addEventListener('click',async e=>{e.currentTarget.blur();return saveAllBudget();const cb={};$$('[data-cb]').forEach(i=>{if(i.value!=='')cb[i.dataset.cb]=+i.value||0});try{const w=await saveBudgetChange({catBudgets:cb});if(!w)return;if(w==='now')toast('Limits saved');logEntry('updated spending limits')}catch(e){}});
 function limitBar(c,v,k){const L=(k?budgetFor(k):S.settings)?.catBudgets?.[c];if(!L)return'';const p=v/L;return `<div class="lim"><div class="meter"><i style="width:${Math.min(100,p*100).toFixed(1)}%;background:${p>1?'#ff5d73':p>.8?'#ffb703':'#3fbf5f'}"></i></div><div class="small muted">${esc($m(v))} of ${esc($m(L))}${p>1?' · over by '+esc($m(v-L)):' · '+esc($m(L-v))+' left'}</div></div>`}
 function renderWatch(){
   const cb=S.settings?.catBudgets||{},k=todayStr().slice(0,7),spent={};monthTx(k).forEach(t=>{if(FLEX.has(t.cat))spent[t.cat]=(spent[t.cat]||0)+(+t.amt||0)});
@@ -2193,7 +2218,7 @@ $('#smart').addEventListener('click',async e=>{
   const got=new Set(),need=['settings','debts','goals','tasks','txns','log'];
   const ready=k=>{got.add(k);if(need.every(n=>got.has(n))&&!S.loaded){S.loaded=true;clearTimeout(timer);if(S.canWrite)status('');if(!S.settings)status('Your plan hasn\'t been set up yet.');route()}else if(S.loaded)render()};
   const err=e=>{if(e?.code==='revoked')status('Access to this page changed.');else status('Lost connection to your data. Reload to try again.')};
-  db.doc('app/settings').onSnapshot(s=>{S.settings=s.exists?JSON.parse(JSON.stringify(s.data())):null;S.savedSettings=s.exists?JSON.parse(JSON.stringify(s.data())):null;if(!document.activeElement?.closest?.('#v-budget')||!S.loaded)ready('settings');else renderMath()},err);
+  db.doc('app/settings').onSnapshot(s=>{const keep=budgetDirty&&!budgetSaving&&S.settings?{income:S.settings.income,fixed:S.settings.fixed,plan:S.settings.plan}:null;S.settings=s.exists?JSON.parse(JSON.stringify(s.data())):null;if(keep&&S.settings)Object.assign(S.settings,keep);S.savedSettings=s.exists?JSON.parse(JSON.stringify(s.data())):null;if(!document.activeElement?.closest?.('#v-budget')||!S.loaded)ready('settings');else renderMath()},err);
   db.doc('app/coach').onSnapshot(s=>{S.coach=s.exists?s.data():null;if(S.loaded)render()},()=>{});
   const col=(name,key,q)=>(q||db.collection(name)).onSnapshot(s=>{S[key]=s.docs.map(d=>({id:d.id,...d.data()}));ready(name)},err);
   db.collection('holdings').onSnapshot(s=>{S.holdings=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});

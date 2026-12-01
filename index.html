@@ -704,7 +704,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <details class="card acc"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b></p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-01o</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-01q</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -783,12 +783,16 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="list"><button class="go" id="whenNow" type="button" style="text-align:left;display:block;width:100%"><b>Now, this month</b><div class="small" id="whenNowSub" style="font-weight:400;opacity:.9;margin-top:4px"></div></button>
 <button id="whenNext" type="button" style="text-align:left;display:block;width:100%"><b id="whenNextTitle">Start next month</b><div class="small muted" id="whenNextSub" style="font-weight:400;margin-top:4px"></div></button>
 <button class="ghost" id="whenCancel" type="button">Cancel</button></div></div></dialog>
+<div id="dirtyBar" hidden style="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:60;width:min(560px,calc(100% - 24px));background:var(--card);border:2px solid var(--sun);border-radius:18px;box-shadow:var(--sh);padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+  <span style="flex:1;min-width:160px">✏️ <b>Unsaved budget changes</b><br><span class="small muted">They don't count anywhere until you save.</span></span>
+  <button type="button" class="ghost" id="dirtyGo" style="min-height:36px">Review</button><button type="button" class="ghost" id="dirtyDiscard" style="min-height:36px">Discard</button><button type="button" class="go" id="dirtySave" style="min-height:36px">Save</button>
+</div>
 <canvas id="confetti"></canvas>
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-01o"></script>
-<script src="shim.js?v=2026-12-01o"></script>
-<script src="app.js?v=2026-12-01o"></script>
+<script src="config.js?v=2026-12-01q"></script>
+<script src="shim.js?v=2026-12-01q"></script>
+<script src="app.js?v=2026-12-01q"></script>
 </body>
 </html>
