@@ -215,6 +215,34 @@ details.grp>summary:hover{background:var(--soft)}
 table.chg{font-size:13px}table.chg th,table.chg td{padding:6px}
 .note{border-left:4px solid var(--k);background:var(--soft);border-radius:14px;padding:12px 14px}
 .note.unread{box-shadow:0 0 0 2px var(--k)}
+/* mobile: no zoom on focus, compact header */
+input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),select,textarea{font-size:16px!important}
+table.compact{font-size:13px}table.compact th,table.compact td{padding:7px 6px;white-space:nowrap}
+@media(max-width:600px){
+ .bar{gap:8px;padding:10px 12px 4px;flex-wrap:nowrap}
+ .bar h1{font-size:17px;white-space:nowrap}
+ .logo{width:30px;height:30px}
+ .lvl{position:absolute;left:0;right:0;bottom:-1px;max-width:none;min-width:0;margin:0}
+ .lvl .t{display:none}.lvl .xp{height:4px;border-radius:0;margin:0}
+ .top{padding-bottom:4px}
+ .themeBtn{padding:6px 10px;min-height:40px}.themeBtn span{display:none}
+ .who button{padding:8px 11px}
+ .bar .who{margin-left:0}
+ nav{padding:4px 12px 10px}
+ main{padding:16px 12px 70px}
+ .ring{width:140px;height:140px}
+ .big{font-size:clamp(52px,16vw,80px)}
+ details.acc>summary{font-size:17px;padding:14px 14px}
+ .acc-s{max-width:48%}
+ .acc-b{padding:4px 12px 14px}
+ .card{padding:14px}
+ .hero{padding:18px}
+ .coachBtns{grid-template-columns:1fr 1fr}
+ dialog{width:calc(100% - 16px)}
+ .dlg{padding:16px}
+}
+.bell b[hidden]{display:none}
+@media(max-width:600px){nav{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}}
 #confetti{position:fixed;inset:0;pointer-events:none;z-index:60}
 .scroll{overflow-x:auto}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}.step{grid-template-columns:46px 24px minmax(0,1fr)}.lvl{order:3;max-width:none;flex-basis:100%}}
@@ -225,7 +253,7 @@ table.chg{font-size:13px}table.chg th,table.chg td{padding:6px}
 <body>
 <div id="gate" class="gate"><div class="gatecard" id="gateBody"><h2>Our Money Plan</h2><p class="muted">Loading…</p></div></div>
 <header class="top">
-  <div class="bar">
+  <div class="bar" style="position:relative">
     <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M3 20 L10 8 L14 14 L17 10 L21 20 Z" fill="#3157ff"/><path d="M17 10 L17 4 L21 5.5 L17 7" fill="#ffb703"/></svg></div>
     <h1>Our Money Plan</h1>
     <div class="lvl"><div class="t"><span id="lvlName">Level 1</span><b id="lvlXp">0 XP</b></div><div class="xp"><i id="xpBar" style="width:0"></i></div></div>
