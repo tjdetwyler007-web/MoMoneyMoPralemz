@@ -1840,7 +1840,7 @@ function dataWarnings(s){const dc=docContext(),w=[],st=S.settings||{},inc=(+st.i
 let SUG=null;
 async function suggestBudget(){
   const st=S.settings;if(!st){toast('Budget not set up yet');return}
-  const b=$('#sugGo');b.disabled=true;b.textContent='Analyzing…';const out=$('#sugOut');out.hidden=false;out.innerHTML='<p class="muted">Reading your statements, debts and goals…</p>';
+  SUBCUT=new Set();const b=$('#sugGo');b.disabled=true;b.textContent='Analyzing…';const out=$('#sugOut');out.hidden=false;out.innerHTML='<p class="muted">Reading your statements, debts and goals…</p>';
   const s=txStats();
   const data={takeHomeMonthly:st.income,currentFixedBills:st.fixed,currentGoalTransfers:st.plan,currentCategoryLimits:st.catBudgets||{},
     debts:S.debts.filter(d=>(+d.balance||0)>0).map(d=>({name:d.name,kind:d.kind,balance:d.balance,ratePct:d.rate,minimumOrRequiredPayment:d.payment})),
@@ -1908,6 +1908,22 @@ function keepBuffer(p){
   (p.warnings=p.warnings||[]).unshift(need>0
     ?`Even with lower limits you're ${$m(need)} short of ${$m(MINBUF)} for surprises. Lower a goal transfer before applying.`
     :`Limits lowered by ${$m(total)} so ${$m(MINBUF)} a month stays free for surprises.`)}
+/* Subscriptions, one line each: average a month over the statement months, plus a "cancel" tick
+   that lowers the suggested Subscriptions limit straight away. */
+function subscriptionList(){
+  const s=txStats(),months=s.months.length?s.months:Object.keys(S.months||{}).sort().slice(-3),n=months.length||1,by={};
+  for(const k of months)for(const t of monthTx(k)){if(t.cat!=='Subscriptions'||!(+t.amt>0))continue;const key=normMerchant(t.desc)||'other';const e=by[key]=by[key]||{name:prettyMerchant(t.desc),total:0,months:new Set(),perMonth:{},last:'',lastAmt:0,charges:0};
+    e.total+=+t.amt;e.months.add(k);e.perMonth[k]=(e.perMonth[k]||0)+(+t.amt);e.charges++;if(t.date>=e.last){e.last=t.date;e.lastAmt=+t.amt}}
+  const latest=months[months.length-1];
+  // price per month = what it cost in the latest month it was charged (a new one isn't averaged down)
+  return Object.entries(by).map(([key,e])=>{const lm=[...e.months].sort().pop();return {key,name:e.name,monthly:Math.round(e.perMonth[lm]*100)/100,seen:e.months.size,of:n,last:e.last,lastAmt:e.lastAmt,charges:e.charges,isNew:e.months.size===1&&lm===latest&&n>1,ended:lm!==latest}}).sort((a,b)=>b.monthly-a.monthly)}
+function prettyMerchant(d){const t=String(d||'').replace(/\.(com|ca|net)\b/gi,' ').replace(/[\/_*#]+/g,' ').split(/\s+/).filter(w=>w&&!/\d/.test(w)&&w.length>1).slice(0,3).join(' ');
+  return (t||String(d||'').slice(0,30)).toLowerCase().replace(/\b[a-z]/g,c=>c.toUpperCase()).slice(0,36)}
+let SUBCUT=new Set();
+function subsRows(){const L=subscriptionList();if(!L.length)return'';const tot=L.filter(x=>!x.ended).reduce((a,x)=>a+x.monthly,0);
+  return `<tr><td></td><td colspan="3" style="padding-top:0"><details class="subs" ${L.length<=8?'open':''}><summary class="small muted">${L.length} subscription${L.length===1?'':'s'} · about ${esc($c(tot))}/mo${SUBCUT.size?` · cancelling ${SUBCUT.size} saves ${esc($c(L.filter(x=>SUBCUT.has(x.key)).reduce((a,x)=>a+x.monthly,0)))}/mo`:''}${(()=>{const lim=+SUG?.categories?.Subscriptions?.amount||0,keep=L.filter(x=>!x.ended&&!SUBCUT.has(x.key)).reduce((a,x)=>a+x.monthly,0);return lim&&keep>lim+1?` · <b style="color:var(--coral)">${esc($m(keep-lim))} more than the limit: tick ones to cancel, or raise it</b>`:''})()}</summary>
+   <table class="chg" style="margin-top:4px"><thead><tr><th>Subscription</th><th class="n">A month</th><th class="n">Cancel?</th></tr></thead><tbody>${L.map(x=>`<tr${SUBCUT.has(x.key)?' style="opacity:.55;text-decoration:line-through"':''}><td>${esc(x.name)}<div class="small muted">${x.isNew?'new this month':x.ended?`not charged in ${esc(mLabel(txStats().months.slice(-1)[0]||''))}: may have ended`:x.seen<x.of?`seen ${x.seen} of ${x.of} months`:'every month'}${x.charges>x.seen?` · ${x.charges} charges`:''} · last ${esc($c(x.lastAmt))} on ${esc(x.last.slice(5))}</div></td><td class="n">${esc($c(x.monthly))}</td><td class="n"><input type="checkbox" data-subcut="${esc(x.key)}" ${SUBCUT.has(x.key)?'checked':''} aria-label="Plan to cancel ${esc(x.name)}" style="width:20px;min-height:0"></td></tr>`).join('')}</tbody></table>
+   <p class="small muted" style="margin:4px 0 0">Tick any you'll cancel: the Subscriptions limit drops by that amount. Cancelling is up to you, with each company.</p></details></td></tr>`}
 function drawSuggestion(){
   const st=S.settings,p=SUG;if(!p)return;
   const fx=n=>(st.fixed||[]).find(f=>f.name.toLowerCase()===n.toLowerCase());
@@ -1921,7 +1937,7 @@ function drawSuggestion(){
   ${(()=>{const ch=[],same=[];p.fixed.forEach((f,i)=>{const cur=fx(f.name)?+fx(f.name).amount:null;(cur===f.amount?same:ch).push(row('f'+i,f.name,cur,f.amount,f.reason,f.confirm))});
     return `<h4>Fixed bills</h4>${ch.length?`<div class="scroll"><table>${head}<tbody>${ch.join('')}</tbody></table></div>`:'<p class="small muted" style="margin:0">No changes.</p>'}${same.length?`<details style="margin-top:4px"><summary class="small muted">${same.length} bill${same.length===1?'':'s'} unchanged</summary><div class="scroll"><table>${head}<tbody>${same.join('')}</tbody></table></div></details>`:''}`})()}
   <h4>Goal transfers</h4><div class="scroll"><table>${head}<tbody>${p.plan.map(x=>row('p'+x.id,pn(x.id)?.name||({invest:'Investing (TFSA / RRSP / FHSA)'}[x.id]||x.id),+(pn(x.id)?.amount||0),x.amount,x.reason)).join('')}</tbody></table></div>
-  <h4>Spending limits</h4><div class="scroll"><table>${head}<tbody>${Object.entries(p.categories).map(([c,v])=>row('c'+c,c,st.catBudgets?.[c]??null,v.amount,v.reason)).join('')}</tbody></table></div>
+  <h4>Spending limits</h4><div class="scroll"><table>${head}<tbody>${Object.entries(p.categories).map(([c,v])=>row('c'+c,c,st.catBudgets?.[c]??null,v.amount,v.reason)+(c==='Subscriptions'?subsRows():'')).join('')}</tbody></table></div>
   <div class="wi" style="margin-top:14px" id="sugTotal"></div>
   <div class="row" style="margin-top:12px"><button class="ghost" id="sugCancel" type="button">Discard</button><button class="go" id="sugApply" type="button">Apply selected</button></div></div>`;
   sugTotals();
@@ -1945,10 +1961,16 @@ function sugTotals(){
   $('#sugTotal').innerHTML=impact+`<div class="small muted">With the selected changes</div><div class="res">${esc($m(flex))}/month to spend</div><div class="small">About <b>${esc($m(flex/days))}</b> a day · category limits use ${esc($m(lim))}, leaving <b>${esc($m(flex-lim))}</b> unassigned for surprises (your buffer)${flex-lim<0?' <span class="pill p-r">limits are more than you have</span>':flex-lim<MINBUF?' <span class="pill p-r">aim for at least '+esc($m(MINBUF))+'</span>':''}</div>`;
 }
 $('#sugGo').addEventListener('click',suggestBudget);
-$('#sugOut').addEventListener('change',e=>{if(e.target.dataset.sk)sugTotals()});
+$('#sugOut').addEventListener('change',e=>{if(e.target.dataset.sk){sugTotals();return}
+  if(e.target.dataset.subcut&&SUG){const k=e.target.dataset.subcut;e.target.checked?SUBCUT.add(k):SUBCUT.delete(k);
+    const c=SUG.categories.Subscriptions;if(c){if(c._base==null)c._base=c.amount;const L=subscriptionList(),cut=L.filter(x=>SUBCUT.has(x.key)).reduce((a,x)=>a+x.monthly,0);
+      c.amount=Math.max(0,r10(c._base-cut));c.reason=(c._reason??=c.reason)+(cut?` · minus ${$m(cut)} you plan to cancel`:'')}
+    const state=Object.fromEntries($$('#sugOut [data-sk]').map(i=>[i.dataset.sk,i.checked])),openD=$('#sugOut details.subs')?.open;drawSuggestion();
+    Object.entries(state).forEach(([k,v])=>{const i=$(`#sugOut [data-sk="${CSS.escape(k)}"]`);if(i)i.checked=v});const d=$('#sugOut details.subs');if(d&&openD)d.open=true;sugTotals()}});
 $('#sugOut').addEventListener('click',async e=>{
   if(e.target.id==='sugCancel'){SUG=null;$('#sugOut').hidden=true;return}
   if(e.target.id!=='sugApply')return;
+  if(SUBCUT.size){const L=subscriptionList().filter(x=>SUBCUT.has(x.key));for(const x of L){const title=`Cancel ${x.name} (${$c(x.monthly)}/mo)`;if(!S.tasks.some(t=>t.title===title))write('tasks/'+uid(),{title,done:false,phase:9,order:Date.now()}).catch(()=>{})}if(L.length)toast(`Added ${L.length} "cancel" task${L.length===1?'':'s'} to your checklist`)}
   const prev={fixed:S.settings.fixed,plan:S.settings.plan,catBudgets:S.settings.catBudgets||{}},a=sugAccepted();
   try{const w=await saveBudgetChange(a,{incomeEstimated:false});if(!w)return;const nx=w==='next';{const ch=[];a.fixed.forEach(f=>{const o=(prev.fixed||[]).find(x=>x.name===f.name);ch.push({label:'Bill: '+f.name,from:o?+o.amount:null,to:+f.amount})});a.plan.forEach(p=>{const o=(prev.plan||[]).find(x=>x.id===p.id);ch.push({label:p.name+' / month',from:o?+o.amount:0,to:+p.amount})});Object.entries(a.catBudgets).forEach(([c,v])=>ch.push({label:'Spending limit: '+c,from:prev.catBudgets?.[c]??null,to:v}));notify(nx?'Suggested budget scheduled for '+monthStartLabel(nextMonthKey()):'Budget updated from the suggestion',nx?'This month stays as it is. These changes start next month.':'Applied the suggested budget. Bills, goal transfers and spending limits below.',ch,'budget')}SUG=null;$('#sugOut').hidden=true;confetti();if(nx){renderBudget();return}toast('New budget applied');logEntry('applied a suggested budget');
     if(typeof offerUndo==='function')offerUndo('Budget updated',()=>write('app/settings',prev,true));renderBudget()}catch(err){}
