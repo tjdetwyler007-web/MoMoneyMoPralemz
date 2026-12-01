@@ -177,7 +177,7 @@ const medal=(c)=>`<svg viewBox="0 0 48 48"><path d="M16 4h6l2 10-6 2zM32 4h-6l-2
 /* ---------- render ---------- */
 function render(){
   if(!S.loaded) return;
-  applyPendingIfDue();syncBudgetSnap();quarterReminder();autoTickTasks();if((location.hash||'')==='#import')renderDocs();if((location.hash||'')==='#invest')renderChecks();
+  applyPendingIfDue();syncBudgetSnap();quarterReminder();autoTickTasks();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
   renderLevel();
   const v=(location.hash.slice(1))||'today';
   if(v==='today'||!VIEWS.includes(v)) renderToday();
@@ -257,8 +257,10 @@ function renderToday(){
    Parts the app can't verify (e.g. business invoices) leave it open with a progress note. */
 const YRS=t=>{const out=new Set();for(const m of String(t).matchAll(/(20\d\d)\s*[–-]\s*(20\d\d)/g))for(let y=+m[1];y<=+m[2];y++)out.add(String(y));for(const m of String(t).matchAll(/\b(20\d\d)\b/g))out.add(m[1]);return [...out].sort()};
 function acctLatest(name){const w=String(name||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(x=>x.length>2&&!['card','credit','account','the','statement','statements'].includes(x));let best='';
-  for(const m of Object.values(S.months||{}))for(const t of m.items||[]){if(t.manual)continue;const a=String(t.acct||'').toLowerCase();if(w.length&&w.every(x=>a.includes(x))&&t.date>best)best=t.date}
-  for(const l of S.stmtlog||[]){const a=String(l.account||'').toLowerCase();if(w.length&&w.every(x=>a.includes(x))&&(l.to||'')>best)best=l.to}return best}
+  const nm=String(name||'').toLowerCase(),longer=[...S.debts.map(d=>d.name),...S.accounts.map(a=>a.name)].map(x=>String(x||'').toLowerCase()).filter(x=>x!==nm&&x.includes(nm));
+  const mine=a=>!longer.some(l=>{const lw=l.replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(x=>x.length>1&&!w.includes(x)&&!['card','credit','account','the'].includes(x));return lw.length&&lw.some(x=>a.includes(x))});
+  for(const m of Object.values(S.months||{}))for(const t of m.items||[]){if(t.manual)continue;const a=String(t.acct||'').toLowerCase();if(w.length&&w.every(x=>a.includes(x))&&mine(a)&&t.date>best)best=t.date}
+  for(const l of S.stmtlog||[]){const a=String(l.account||'').toLowerCase();if(w.length&&w.every(x=>a.includes(x))&&mine(a)&&(l.to||'')>best)best=l.to}return best}
 function taskCheck(t){
   const title=String(t.title||''),lc=title.toLowerCase();
   if(!/statement|slip|t4|t2202|t5\b|receipt|invoice|upload|export|gather|interest rate/i.test(title))return null;
@@ -274,15 +276,15 @@ function taskCheck(t){
   const types=[...new Set([...title.matchAll(/\bT(4A?|5|3|2202|4RSP|4RIF|5008)(?:s|'s)?\b/gi)].map(m=>'T'+m[1].toUpperCase()))];
   if(/rrsp receipt|rrsp contribution receipt/i.test(title))types.push('RRSP receipt');
   if(types.length||/\bslips?\b/i.test(title)){
-    const years=YRS(title),who=/\bola\b/i.test(title)&&!/\btj\b/i.test(title)?'Ola':/\btj\b/i.test(title)&&!/\bola\b/i.test(title)?'TJ':null;
-    const want=(types.length?types:['T4']).flatMap(ty=>(years.length?years:[String(new Date().getFullYear()-1)]).map(y=>({ty,y})));
+    const years=YRS(title),pm=title.match(/^\s*(TJ|Ola)\s*:/i),who=pm?(pm[1].toLowerCase()==='tj'?'TJ':'Ola'):null;
     // "Ola's T2202" style ownership inside a list
-    const owner=ty=>{const m=title.match(new RegExp(`\\b(TJ|Ola)['’]s\\s+${ty}\\b`,'i'));return m?m[1].replace(/^tj$/i,'TJ').replace(/^ola$/i,'Ola'):who};
-    const missing=want.filter(({ty,y})=>!S.slips.some(s=>s.type===ty&&String(s.year)===y&&(!owner(ty)||s.person===owner(ty))));
+    const owner=ty=>{const m=title.match(new RegExp(`\\b(TJ|Ola)['’]s\\s+${ty}\\b`,'i'));return m?(m[1].toLowerCase()==='tj'?'TJ':'Ola'):who};
+    const want=(types.length?types:['T4']).flatMap(ty=>(years.length?years:[String(new Date().getFullYear()-1)]).flatMap(y=>(owner(ty)?[owner(ty)]:ty==='T4'?['TJ','Ola']:[null]).map(p=>({ty,y,p}))));
+    const missing=want.filter(({ty,y,p})=>!S.slips.some(s=>s.type===ty&&String(s.year)===y&&(!p||s.person===p)));
     const unverifiable=/invoice|expense|receipt(?!s? \(rrsp)/i.test(title)&&!/rrsp receipt/i.test(title);
     const found=want.length-missing.length;
     if(!missing.length&&!unverifiable)return {done:true,note:`All ${want.length} slips are uploaded`};
-    return {done:false,note:`${found} of ${want.length} slips found${missing.length?`; still need ${missing.slice(0,6).map(m=>`${m.ty} ${m.y}${owner(m.ty)?' ('+owner(m.ty)+')':''}`).join(', ')}${missing.length>6?'…':''}`:''}${unverifiable?'. Invoices and expenses can\'t be checked automatically: tick it yourself when done':''}`}}
+    return {done:false,note:`${found} of ${want.length} slips found${missing.length?`; still need ${missing.slice(0,6).map(m=>`${m.ty} ${m.y}${m.p?' ('+m.p+')':''}`).join(', ')}${missing.length>6?` and ${missing.length-6} more`:''}`:''}${unverifiable?'. Invoices and expenses can\'t be checked automatically: tick it yourself when done':''}`}}
   // investment / ESOP statements
   if(/statement/i.test(title)&&/equateplus|esop|computershare|investment|brokerage|wealthsimple|questrade|tfsa|rrsp|fhsa/i.test(title)){
     const f=(S.files||[]).filter(x=>x.kind==='Investment statements').sort((a,b)=>(b.at||0)-(a.at||0))[0];
@@ -292,6 +294,28 @@ function taskCheck(t){
     if(names.length){const old=names.filter(n=>{const d=acctLatest(n);return !d||Date.now()-Date.parse(d)>45*864e5});
       return old.length?{done:false,note:`No recent statement yet for ${old.join(', ')}`}:{done:true,note:'Recent statement uploaded'}}}
   return null}
+function renderDocChecklist(){const el=$('#docChk');if(!el)return;
+  const ok=(b,t)=>`<div style="display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span>${b?'✅':'⬜'}</span><div style="flex:1"><div>${t[0]}</div><div class="small muted">${t[1]}</div></div></div>`;
+  const fd=d=>d?new Date(d).toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'}):'';
+  // statements
+  const accts=[...S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0).map(d=>d.name),...S.accounts.filter(a=>(a.type||'')==='chequing').map(a=>a.name)];
+  const stRows=accts.map(n=>{const d=acctLatest(n),fresh=d&&Date.now()-Date.parse(d)<=45*864e5;return [fresh,[esc(n),d?`latest ${esc(fd(d))}${fresh?'':' · upload a newer one'}`:'not uploaded yet']]});
+  // tax slips: years and types the checklist tasks ask for (default: last 3 years of T4s)
+  let years=new Set(),types=new Set(['T4']);for(const t of S.tasks||[])if(/slip|t4|t2202/i.test(t.title||'')){YRS(t.title).forEach(y=>years.add(y));for(const m of String(t.title).matchAll(/\bT(4A?|5|2202)(?:s|'s)?\b/gi))types.add('T'+m[1].toUpperCase())}
+  if(!years.size)for(let y=new Date().getFullYear()-3;y<new Date().getFullYear();y++)years.add(String(y));
+  const slipRows=[];for(const y of [...years].sort())for(const ty of types)for(const who of ty==='T2202'?['Ola']:['TJ','Ola']){const s0=S.slips.find(x=>x.type===ty&&String(x.year)===y&&x.person===who);slipRows.push([!!s0,[`${who} · ${ty} ${y}`,s0?esc(s0.issuer||'uploaded'):'missing']])}
+  const other=S.slips.filter(x=>!types.has(x.type)).map(x=>`${x.person} ${x.type} ${x.year}`);
+  // investments
+  const inv=(S.files||[]).filter(x=>x.kind==='Investment statements').sort((a,b)=>(b.at||0)-(a.at||0))[0],invFresh=inv&&Date.now()-(inv.at||0)<120*864e5;
+  const esopRows=(S.esop||[]).map(e=>[!!(+e.sharesTotal),[`${esc(e.person)}'s ${esc(e.employer||'ESOP')} plan`,+e.sharesTotal?`${(+e.sharesTotal).toFixed(4)} shares on file`:'no statement imported']]);
+  const docTasks=(S.tasks||[]).map(t=>({t,c:t.done?null:taskCheck(t)})).filter(x=>x.t.done?x.t.autoDone||/statement|slip|t4|t2202|upload|receipt/i.test(x.t.title):x.c);
+  const all=[...stRows,...slipRows,...esopRows,[invFresh,0]],done=all.filter(r=>r[0]).length;
+  $('#sumDocChk').textContent=`${done} of ${all.length} done`;
+  el.innerHTML=`<h4 style="margin:0 0 4px">Statements (last 45 days)</h4>${stRows.map(r=>ok(...r)).join('')||'<p class="small muted">No cards or chequing accounts set up.</p>'}
+   <h4 style="margin:14px 0 4px">Tax slips</h4>${slipRows.map(r=>ok(...r)).join('')}${other.length?`<p class="small muted" style="margin:4px 0 0">Also on file: ${esc(other.join(', '))}</p>`:''}
+   <h4 style="margin:14px 0 4px">Investments</h4>${ok(invFresh,['Investment / ESOP statement (last 4 months)',inv?`uploaded ${esc(fd(inv.at))}`:'not uploaded yet'])}${esopRows.map(r=>ok(...r)).join('')}
+   ${docTasks.length?`<h4 style="margin:14px 0 4px">Checklist tasks about documents</h4>${docTasks.map(({t,c})=>ok(t.done,[esc(t.title),t.done?esc(t.autoNote?'ticked by the app: '+t.autoNote:'ticked by '+(t.doneBy||'you')):esc(c?.note||'')])).join('')}`:''}
+   <p class="small muted" style="margin:10px 0 0">Ticks come from what's uploaded. Missing something? Upload it above, or under Taxes (slips) and Invest (investment statements).</p>`}
 let autoT=null;
 function autoTickTasks(){clearTimeout(autoT);autoT=setTimeout(async()=>{if(!S.loaded||!S.canWrite||!db)return;const ticked=[];
   for(const t of S.tasks||[]){if(t.done||t.autoSkip)continue;const c=taskCheck(t);if(!c?.done)continue;
