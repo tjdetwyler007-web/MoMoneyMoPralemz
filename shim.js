@@ -34,6 +34,7 @@ async function boot() {
   api.sample = makeSample(sb);
   window.OMP.prices = async (items) => { const r = await sb.functions.invoke('prices', { body: { items } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.investors = async (refresh) => { const r = await sb.functions.invoke('investors', { body: { refresh: !!refresh } }); if (r.error) throw await fnErr(r.error); return r.data; };
+  window.OMP.news = async (opts) => { const r = await sb.functions.invoke('prices', { body: { news: opts || {} } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.history = async (ticker, market) => { const r = await sb.functions.invoke('prices', { body: { history: { ticker, market } } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.fundamentals = async (ticker) => { const r = await sb.functions.invoke('investors', { body: { fundamentals: { ticker } } }); if (r.error) throw await fnErr(r.error); return r.data; };
   // Original documents, kept in a private Supabase Storage bucket under the household's folder.

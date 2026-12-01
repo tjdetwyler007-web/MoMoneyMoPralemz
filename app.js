@@ -74,7 +74,7 @@ $$('.who button').forEach(b=>b.addEventListener('click',()=>setWho(b.dataset.who
 if(S.me) setWho(S.me);
 
 /* ---------- routing ---------- */
-const VIEWS=['today','plan','accounts','spending','invest','taxes','import','coach','budget'];
+const VIEWS=['today','plan','accounts','spending','invest','taxes','import','news','coach','budget'];
 function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));$$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));render()}
 addEventListener('hashchange',route);
 
@@ -185,6 +185,7 @@ function render(){
   else if(v==='plan') renderPlan();
   else if(v==='spending') renderSpending();
   else if(v==='coach') renderCoach();
+  else if(v==='news') renderNewsView();
   else if(v==='invest') renderInvest();
   else if(v==='taxes') renderTaxes();
   else if(v==='accounts') renderAccounts();
@@ -352,7 +353,9 @@ const PTNAME={minimum:'Minimum payment',amortizing:'Required payment','interest-
 const openGroups=new Set();
 /* Accordions start closed; ones that get redrawn remember being opened (data-acck) until the page reloads. */
 const openAcc=new Set();
-document.addEventListener('toggle',e=>{const d=e.target;if(d?.dataset?.acck){d.open?openAcc.add(d.dataset.acck):openAcc.delete(d.dataset.acck)}},true);const openHist=new Set();let SUGPAY={};
+document.addEventListener('toggle',e=>{const d=e.target;if(d?.dataset?.acck){d.open?openAcc.add(d.dataset.acck):openAcc.delete(d.dataset.acck)}},true);
+/* record the user's tap straight away, so a redraw in the same moment can't fold it back */
+document.addEventListener('click',e=>{const sm=e.target.closest?.('summary');const d=sm?.parentElement;if(d?.tagName==='DETAILS'&&d.dataset.acck){d.open?openAcc.delete(d.dataset.acck):openAcc.add(d.dataset.acck)}},true);const openHist=new Set();let SUGPAY={};
 const CHEV='<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>';
 function debtRow(d,tgt){
   const M=dMath(d),st=+d.startBalance||M.bal,pct=st?Math.max(0,(st-M.bal)/st*100):0,pt=dPtype(d),co=dCoPay(d),col=(DCATS.find(c=>c[0]===dcat(d))||DCATS[5])[2];
@@ -724,7 +727,11 @@ function snapshot(){
    topMerchants:Object.entries(merch).sort((a,b)=>b[1]-a[1]).slice(0,15).map(([n,v])=>({merchant:n,amount:Math.round(v)})),
    recentActivity:S.log.slice(0,8).map(l=>l.who+' '+l.text),debtStrategies,cashAccounts:S.accounts.map(a=>({name:a.name,owner:a.owner,balance:a.balance,ratePct:a.rate,purpose:a.purpose})),cashBuffer:cashBuffer(),idleCash:Math.round(idleCash().excess),netWorth:(()=>{const n=netWorth();return {cash:Math.round(n.cash),investments:Math.round(n.inv),debts:Math.round(n.debt),netWorth:Math.round(n.nw)}})(),paymentsLast90Days:S.payments.filter(p=>Date.parse(p.date)>Date.now()-90*864e5).map(p=>({debt:p.debtName,amount:p.amount,date:p.date}))};
 }
-const SYS='You are Warren, a warm, direct family finance coach for a Canadian (Ontario) household. Use their live data below. Be specific with dollar amounts and dates. Plain text, short headings, bullets with "- ". Under 260 words. Never invent numbers not in the data; say what data is missing. You are not a licensed advisor: flag tax/legal moves to confirm with their CPA in one short line at the end.';
+/* Warren's voice everywhere: short and simple first; "Tell me more" gives the detailed version. */
+const KID_STYLE='\n\nHOW TO WRITE (most important): Write so a smart 11-year-old understands. At most about 120 words, or 5 short bullets with "- ". Short sentences, one idea per bullet, everyday words. The first time you use a money word, explain it in brackets, e.g. "interest rate (the price of borrowing money)". Use a simple everyday comparison for tricky ideas like markets, interest or taxes. Round numbers. No tables. Always end with two lines: "**What this means for you:** ..." (one line about their own money) and "**What to do:** ..." (1-3 actions, or "Nothing to do right now.").';
+const DETAIL_STYLE='\n\nHOW TO WRITE: They tapped "Tell me more", so give the detailed version: up to 400 words, short headings and bullets, still in plain words a teenager understands, explaining any money word in brackets. End with "**What this means for you:**" and "**What to do:**" lines.';
+const styleFor=d=>d?DETAIL_STYLE:KID_STYLE;
+const SYS='You are Warren, a warm, direct family finance coach for a Canadian (Ontario) household. Use their live data below. Be specific with dollar amounts and dates. Never invent numbers not in the data; say what data is missing. You are not a licensed advisor: flag tax/legal moves to confirm with their CPA in one short line at the end.';
 const PROMPTS={
   strategy:['Which debt plan fits us','Compare the debt payoff plans in DATA.debtStrategies (aggressive, balanced, gentle, plus our current plan). For each: what our month would look like, when each goal is reached, total interest, and the risks (too tight to stick to? emergency fund too thin?). Recommend one for us with reasons, and say what would make us switch. Then describe what our finances look like in 1 year and in 3 years on the plan you recommend.'],
   review:['Weekly review','Give this week\'s review: 1) Wins (be encouraging), 2) Where money leaked this month, 3) Exactly 3 actions for the next 7 days with dollar amounts, 4) One sentence on whether today\'s daily allowance is on track.'],
@@ -733,7 +740,7 @@ const PROMPTS={
   debt:['Fastest debt plan','Build the fastest realistic plan to clear the credit cards and CRA balances: order, monthly amounts, month-by-month milestones and the month each is gone. Note missing interest rates. Then what happens to the freed cash.'],
   house:['Home-buying readiness','Assess readiness to buy a ~$1M first home in Toronto: down payment and closing cost targets, how the line of credit and student loans affect mortgage qualification, timing around Ola finishing residency, and a savings schedule. Give a readiness score out of 10 with what moves it up.']
 };
-async function runCoach(key){
+async function runCoach(key,detail){
   if(!sample){$('#coachOut').textContent='Warren is not available in this view.';return}
   if(coachBusy)return;
   const needTx=['leaks','review'].includes(key)&&!allTx().length;
@@ -741,18 +748,20 @@ async function runCoach(key){
   coachBusy=true;const [title,ask]=PROMPTS[key];
   $('#coachTitle').textContent=title;const _st=Date.now(),_ti=setInterval(()=>{$('#coachMeta').textContent='thinking… '+Math.round((Date.now()-_st)/1000)+'s'},1000);$('#coachMeta').textContent='thinking…';$('#coachOut').textContent='Thinking…';
   $$('#coachBtns button').forEach(b=>b.disabled=true);
-  try{const r=await sample(SYS+'\n\nTASK: '+ask+'\n\nDATA:\n'+JSON.stringify(snapshot()),{modelTier:'complex',cache:false,onText:({text})=>{$('#coachOut').innerHTML=mdLite(text)}});
+  try{const r=await sample(SYS+styleFor(detail)+'\n\nTASK: '+ask+'\n\nDATA:\n'+JSON.stringify(snapshot()),{modelTier:'complex',cache:false,maxTokens:detail?3000:1000,onText:({text})=>{$('#coachOut').innerHTML=mdLite(text)}});
     const text=r.text||'';$('#coachOut').innerHTML=mdLite(text);$('#coachMeta').textContent=who()+' · just now';
-    if(db&&S.canWrite)write('app/coach',{title,text,at:Date.now(),who:who()}).catch(()=>{});
+    if(db&&S.canWrite)write('app/coach',{title,text,key,detail:!!detail,at:Date.now(),who:who()}).catch(()=>{});
   }catch(e){$('#coachOut').textContent=e?.code==='not_granted'?'AI access was not allowed. Tap again to allow it.':e?.code==='rate_limited'?'The AI is busy. Try again in a minute.':'Something went wrong: '+(e?.message||'unknown error')+'. Try again, or see the function logs in Supabase.';$('#coachMeta').textContent=''}
   clearInterval(_ti);coachBusy=false;$$('#coachBtns button').forEach(b=>b.disabled=false);
 }
 $('#coachBtns').addEventListener('click',e=>{const k=e.target.closest('[data-p]')?.dataset.p;if(k)runCoach(k)});
+document.addEventListener('click',e=>{const m=e.target.closest('[data-more]');if(!m)return;const w=m.dataset.more,note=w==='coach'?S.coach:w==='inv'?S.invcoach:S.taxcoach;
+  if(!note?.key){toast('Tap one of Warren\'s buttons first');return}m.blur();if(w==='coach')runCoach(note.key,true);else if(w==='inv')runInv(note.key,null,true);else runTax(note.key,true)});
 function drawChat(){$('#chat').innerHTML=chatMsgs.map(m=>`<div class="msg ${m.role==='user'?'me':''}">${m.role==='user'?esc(m.content):mdLite(m.content)}</div>`).join('')}
 $('#chatForm').addEventListener('submit',async e=>{e.preventDefault();const q=$('#chatIn').value.trim();if(!q||!sample)return;$('#chatIn').value='';
   chatMsgs.push({role:'user',content:q});chatMsgs.push({role:'assistant',content:'Thinking…'});drawChat();
   const msgs=chatMsgs.slice(0,-1).map((m,i)=>i===0?{role:'user',content:SYS+'\n\nDATA:\n'+JSON.stringify(snapshot())+'\n\nQUESTION: '+m.content}:m);
-  try{const r=await sample(msgs,{cache:false,modelTier:'default',onText:({text})=>{chatMsgs[chatMsgs.length-1].content=text;drawChat()}});chatMsgs[chatMsgs.length-1].content=r.text||''}
+  try{const r=await sample(msgs,{cache:false,modelTier:'default',system:SYS+KID_STYLE+' If they ask for more detail, give it (up to 400 words).',maxTokens:1500,onText:({text})=>{chatMsgs[chatMsgs.length-1].content=text;drawChat()}});chatMsgs[chatMsgs.length-1].content=r.text||''}
   catch(err){chatMsgs[chatMsgs.length-1].content=err?.code==='rate_limited'?'Busy, try again in a minute.':'Could not answer right now: '+(err?.message||'unknown error')}
   drawChat()});
 $('#monthSel').addEventListener('change',e=>{spMonth=e.target.value;renderSpending()});
@@ -1055,14 +1064,14 @@ const TAXP={
  cpa:['Package for our CPA','Write a concise, well-organised summary to hand to our CPA: each person and year, filing status, slips we have with key amounts, slips still missing, our questions (ESOP RRSP/DPSP vs EPSP treatment, shareholder loan, VDP, tuition credits, FHSA), and relevant facts about our situation. Plain text, ready to email.']
 };
 let taxBusy=false;
-async function runTax(key){
+async function runTax(key,detail){
   if(!sample||taxBusy)return;taxBusy=true;const [title,ask]=TAXP[key];
   $('#taxTitle').textContent=title;const _st=Date.now(),_ti=setInterval(()=>{$('#taxMeta').textContent='working… '+Math.round((Date.now()-_st)/1000)+'s'},1000);$('#taxMeta').textContent='working…';$('#taxOut').textContent='Reading your slips and researching current rules. This can take up to a minute…';$('#taxSrc').innerHTML='';
   $$('#taxBtns button').forEach(b=>b.disabled=true);
   const data={today:todayStr(),filingStatus:S.taxstatus,slips:S.slips.map(s=>({person:s.person,year:s.year,type:s.type,issuer:s.issuer,boxes:s.boxes})),household:snapshot().household,incomes:S.settings?.income,employeeSharePlans:typeof esopSummary==='function'?esopSummary():[],debts:S.debts.filter(d=>d.kind==='tax').map(d=>({name:d.name,balance:d.balance,note:d.note})),goals:S.goals.map(g=>({name:g.name,current:g.current,target:g.target}))};
-  try{const r=await sample(ask+'\n\nOUR DATA:\n'+JSON.stringify(data),{system:'You are a careful Canadian personal and small-business tax educator for an Ontario household. Use web search to confirm current-year rules and numbers, and cite sources. Be specific and practical, use their numbers, show estimates as estimates. Never ask for or repeat a SIN. You are not a CPA: end with one line saying to confirm with their CPA before filing. Under 500 words, short headings, bullets with "- ".',web:true,maxSearches:6,maxTokens:3500});
+  try{const r=await sample(ask+'\n\nOUR DATA:\n'+JSON.stringify(data),{system:'You are a careful Canadian personal and small-business tax educator for an Ontario household. Use web search to confirm current-year rules and numbers, and cite sources. Be specific and practical, use their numbers, show estimates as estimates. Never ask for or repeat a SIN. You are not a CPA: add one short line saying to confirm with their CPA before filing.'+styleFor(detail),web:true,maxSearches:6,maxTokens:3500});
     $('#taxOut').innerHTML=mdLite(r.text);$('#taxMeta').textContent=who()+' · just now';$('#taxSrc').innerHTML=(r.sources||[]).filter(s=>/^https:\/\//.test(s.url)).slice(0,8).map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="pill" style="margin:4px 6px 0 0;text-decoration:none">${esc(String(s.title||s.url).slice(0,60))}</a>`).join('');
-    if(db&&S.canWrite)write('app/taxcoach',{title,text:r.text,sources:r.sources||[],at:Date.now(),who:who()}).catch(()=>{});
+    if(db&&S.canWrite)write('app/taxcoach',{title,text:r.text,sources:r.sources||[],key,detail:!!detail,at:Date.now(),who:who()}).catch(()=>{});
   }catch(e){$('#taxOut').textContent='Something went wrong: '+(e?.message||'unknown error');$('#taxMeta').textContent=''}
   clearInterval(_ti);taxBusy=false;$$('#taxBtns button').forEach(b=>b.disabled=false);
 }
@@ -1273,7 +1282,8 @@ function renderStrategies(){
     <div class="miles">${goals.map(([n,m])=>`<div class="row small"><span>${esc(n)}</span><b>${esc(when(m))}</b></div>`).join('')}<div class="row small"><span>Interest paid on cards & CRA</span><b>${esc($m(f.interest))}</b></div></div>
     <div class="small" style="margin:8px 0 10px">${by27.length?`<b>Within a year:</b> ${esc(by27.join(', '))}.`:'<span class="muted">Big milestones take more than a year on this plan.</span>'}</div>
     <button type="button" class="${chosen===sx.key?'ghost':'pri'}" data-sapply="${sx.key}" style="width:100%">${chosen===sx.key?'Re-apply this plan':'Choose this plan'}</button></div>`}).join('');
-  {const bl=spendingBaseline(),b=budgetNums(),pool=b.income-b.fixed-b.debt,over=bl.total-pool,big=bigEveryday(6);
+  {const wo=$('#stratBase details[data-acck="whatspend"]');if(wo)wo.open?openAcc.add('whatspend'):openAcc.delete('whatspend');
+    const bl=spendingBaseline(),b=budgetNums(),pool=b.income-b.fixed-b.debt,over=bl.total-pool,big=bigEveryday(6);
     const box=$('#stratBase');if(box)box.innerHTML=`<div class="banner" style="margin:0 0 10px;${over>0?'border-left-color:var(--coral)':''}"><b>Money to work with:</b> ${esc($m(b.income))} take-home − ${esc($m(b.fixed))} bills − ${esc($m(b.debt))} minimums = <b>${esc($m(pool))}/mo</b>.
       Everyday spending now: <b>${esc($m(bl.total))}/mo</b>${bl.months.length?` (${esc(bl.months.map(mLabel).join(', '))})`:''}.
       ${over>0?`<br><b style="color:var(--coral)">That's ${esc($m(over))}/mo more than you have.</b> Each plan below shows the spending cut it needs. If that number looks too high, check the biggest charges: rent, transfers or one-off purchases may be in the wrong category.`:''}
@@ -1410,7 +1420,7 @@ async function seedAccounts(){if(acctSeeded||!db||!S.canWrite||!S.settings||S.se
   if(!S.accounts.length){const em=S.goals.find(g=>g.id==='emergency');if(em&&/EQ/i.test(em.name||''))try{await write('accounts/eq-emergency',{name:'EQ Bank savings (10-day notice)',owner:'Joint',type:'savings',institution:'EQ Bank',balance:+em.current||0,rate:2.5,purpose:'emergency',linkGoal:'emergency',note:'10 days\' notice to withdraw',updated:todayStr()})}catch(e){}}
   try{await write('app/settings',{accountsSeeded:true},true)}catch(e){}}
 
-const SYS_INV='You are Warren, an investment education coach for a Canadian (Toronto, Ontario) household. Use web search for current facts (index levels, interest rates, GIC/HISA rates, fund MERs, prices) and rely on them over memory. Be concrete: name specific funds and ETFs available to Canadians (ticker, MER, what it holds) as options with trade-offs, never as guarantees. Ground rules you always apply: credit cards (~20%) and CRA debt get paid before investing; money needed within ~3 years (the house) stays low-risk; long-term money follows their risk profile; favour low fees, broad diversification and account placement for tax efficiency; no market timing; past returns do not guarantee future returns; 13F data is delayed. Use their numbers. Under 420 words, short headings, bullets with "- ". End with one line: confirm with a fee-only licensed advisor before acting.\nPRODUCT RULES (the app scores every product you name with these, so only suggest products likely to pass): ETFs/funds with MER at or below 0.25% for core holdings (never above 0.75%), over $500M in assets, broad diversification (100+ holdings, not a sector/theme bet), never leveraged or inverse; for single stocks: growing revenue and earnings over 5 years, return on equity above 10%, positive free cash flow, moderate debt, dividend payout under 70%, no red flags in filings. Household limits: one stock at most 5% of their investments, all single stocks at most 10%, BMO shares including the ESOP at most 10%, and avoid adding bank exposure (TJ works at BMO). Prefer broad index ETFs over single stocks. Never suggest crypto, options, penny stocks or leveraged products.\nAfter your closing line, add one final line exactly like "TICKERS: XEQT.TO, VFV.TO, AAPL" listing every specific ticker you named (add .TO for TSX listings, nothing for US), or "TICKERS: none".';
+const SYS_INV='You are Warren, an investment education coach for a Canadian (Toronto, Ontario) household. Use web search for current facts (index levels, interest rates, GIC/HISA rates, fund MERs, prices) and rely on them over memory. Be concrete: name specific funds and ETFs available to Canadians (ticker, MER, what it holds) as options with trade-offs, never as guarantees. Ground rules you always apply: credit cards (~20%) and CRA debt get paid before investing; money needed within ~3 years (the house) stays low-risk; long-term money follows their risk profile; favour low fees, broad diversification and account placement for tax efficiency; no market timing; past returns do not guarantee future returns; 13F data is delayed. Use their numbers. Add one short line at the very end: check with a fee-only licensed advisor before acting.\nPRODUCT RULES (the app scores every product you name with these, so only suggest products likely to pass): ETFs/funds with MER at or below 0.25% for core holdings (never above 0.75%), over $500M in assets, broad diversification (100+ holdings, not a sector/theme bet), never leveraged or inverse; for single stocks: growing revenue and earnings over 5 years, return on equity above 10%, positive free cash flow, moderate debt, dividend payout under 70%, no red flags in filings. Household limits: one stock at most 5% of their investments, all single stocks at most 10%, BMO shares including the ESOP at most 10%, and avoid adding bank exposure (TJ works at BMO). Prefer broad index ETFs over single stocks. Never suggest crypto, options, penny stocks or leveraged products.\nAfter your closing line, add one final line exactly like "TICKERS: XEQT.TO, VFV.TO, AAPL" listing every specific ticker you named (add .TO for TSX listings, nothing for US), or "TICKERS: none".';
 const INV={
  market:['Market review','Give this week\'s market review. Search for current: S&P 500, TSX and Nasdaq levels and year-to-date change; Bank of Canada and Fed policy rates and next meeting dates; Canadian inflation; CAD/USD; current best Canadian HISA and 1-yr/3-yr GIC rates; S&P 500 forward P/E vs its long-term average; the 2–3 biggest risks and upcoming events. Then explain what it means for each of our goals (house money, debt payoff, 2045/2050 money).'],
  plan:['Our investment plan','Build our investment plan account by account (TJ FHSA, Ola FHSA, TFSAs, RRSPs, non-registered, and Ola\'s professional corporation from ~2029) for each goal. For long-term money compare 2–3 low-cost approaches (all-in-one asset allocation ETFs vs a DIY 3-fund portfolio) with current MERs, and give an example allocation matching our risk profile. For the house fund compare HISA ETFs, GICs and money-market funds with current yields. Give monthly contribution amounts that fit our cash flow and the debt-payoff timeline, and a projection to 2045 and 2050 at 4%, 6% and 8% (state assumptions).'],
@@ -1428,14 +1438,14 @@ const noTk=t=>String(t||'').replace(/<!--tickers:[^>]*-->/g,'').trimEnd();
 function tickerChips(t){const m=String(t||'').match(/<!--tickers:([^>]*)-->/);if(!m)return'';const L=m[1].split(',').filter(Boolean);
   return `<div style="margin-top:12px"><div class="small muted" style="margin-bottom:4px">Run each through the scorecard before buying:</div><div class="chips">${L.map(x=>{const tsx=/\.TO$/.test(x),tk=x.replace(/\.(TO|NE|V)$/,'');return `<button type="button" data-chkt="${esc(tk)}" data-chkm="${tsx?'TSX':'US'}">🔎 Check ${esc(tk)}</button>`}).join('')}</div></div>`}
 function showSources(src){$('#invSrc').innerHTML=(src||[]).filter(s=>/^https:\/\//.test(s.url)).slice(0,10).map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="pill" style="margin:4px 6px 0 0;text-decoration:none">${esc(String(s.title||s.url).slice(0,60))}</a>`).join('')}
-async function runInv(key,extra){
+async function runInv(key,extra,detail){
   if(!sample||invBusy)return;invBusy=true;const [title,ask]=INV[key]||extra;
   $('#invTitle').textContent=title;const _st=Date.now(),_ti=setInterval(()=>{$('#invMeta').textContent='researching… '+Math.round((Date.now()-_st)/1000)+'s'},1000);$('#invMeta').textContent='researching…';$('#invOut').textContent='Searching the web and reading your numbers. This can take 30–60 seconds…';$('#invSrc').innerHTML='';
   $$('#invBtns button').forEach(b=>b.disabled=true);
-  try{const r=await sample(ask+'\n\nOUR DATA:\n'+JSON.stringify(invData()),{system:SYS_INV,web:true,maxSearches:5,maxTokens:3000});
+  try{const r=await sample(ask+'\n\nOUR DATA:\n'+JSON.stringify(invData()),{system:SYS_INV+styleFor(detail),web:true,maxSearches:5,maxTokens:detail?3000:1200});
     r.text=withTickerChips(r.text);
     $('#invOut').innerHTML=r.text.trim()?mdLite(noTk(r.text))+tickerChips(r.text):'<span class="muted">No answer came back. Please try again.</span>';showSources(r.sources);$('#invMeta').textContent=who()+' · just now';
-    if(db&&S.canWrite)write('app/invcoach',{title,text:r.text,sources:r.sources||[],at:Date.now(),who:who()}).catch(()=>{});
+    if(db&&S.canWrite)write('app/invcoach',{title,text:r.text,sources:r.sources||[],key:INV[key]?key:null,detail:!!detail,at:Date.now(),who:who()}).catch(()=>{});
   }catch(e){$('#invOut').textContent=e?.code==='rate_limited'?'The AI is busy. Try again in a minute.':(e?.message||'Something went wrong.');$('#invMeta').textContent=''}
   clearInterval(_ti);invBusy=false;$$('#invBtns button').forEach(b=>b.disabled=false);
 }
@@ -1713,7 +1723,7 @@ document.addEventListener('click',async e=>{
   const t=e.target.closest('[data-chkt]');if(t){const card=$('#chkCard');if(card)card.open=true;$('#chkTicker').value=t.dataset.chkt;$('#chkMkt').value=t.dataset.chkm||'';card?.scrollIntoView({behavior:'smooth',block:'start'});runCheck({ticker:t.dataset.chkt,market:t.dataset.chkm||'',goal:$('#chkGoal').value,amount:$('#chkAmt').value,who:$('#chkWho').value});return}
   if(e.target.id==='chkGo'){e.target.blur();runCheck({ticker:$('#chkTicker').value,market:$('#chkMkt').value,goal:$('#chkGoal').value,amount:$('#chkAmt').value,who:$('#chkWho').value});return}
   if(e.target.id==='chkWarren'&&CHK&&sample){const b=e.target;b.disabled=true;b.textContent='Warren is thinking…';
-    try{const r=await sample(`Explain this investment scorecard to a Toronto couple in plain, friendly words (they are not finance experts). 4-6 short bullet points: what the product is, the 2-3 most important results and why they matter, and what they could do instead if it doesn't fit. Don't add new numbers; use only the scorecard. End with one line reminding them it's education, not advice.\n\nSCORECARD:\n${JSON.stringify({ticker:CHK.ticker,name:CHK.name,kind:CHK.kind,verdict:CHK.verdict,product:CHK.product,score:CHK.score,goal:CHK.goal,perf:CHK.perf,bench:CHK.bench,rules:CHK.rules.map(r=>({group:r.group,name:r.name,status:r.status,detail:r.detail}))})}`,{maxTokens:900});
+    try{const r=await sample(`Explain this investment scorecard to a Toronto couple: what the product is, the 2-3 most important results and why they matter, and what they could do instead if it doesn't fit. Don't add new numbers; use only the scorecard. Add that it's education, not advice.${KID_STYLE}\n\nSCORECARD:\n${JSON.stringify({ticker:CHK.ticker,name:CHK.name,kind:CHK.kind,verdict:CHK.verdict,product:CHK.product,score:CHK.score,goal:CHK.goal,perf:CHK.perf,bench:CHK.bench,rules:CHK.rules.map(r=>({group:r.group,name:r.name,status:r.status,detail:r.detail}))})}`,{maxTokens:900});
       CHK.warrenNote=r.text;drawCheck(CHK);if(CHK.id&&db&&S.canWrite)write('checks/'+CHK.id,{warrenNote:r.text},true).catch(()=>{})}
     catch(err){b.disabled=false;b.textContent='Ask Warren to explain';toast(err?.message||'Warren could not answer')}}
 });
@@ -1879,6 +1889,88 @@ document.addEventListener('click',async e=>{
   const gt=e.target.closest('[data-gotx]');if(gt){e.preventDefault();const [k,id]=gt.dataset.gotx.split('|');const t=monthTx(k).find(x=>x.id===id);spMonth=k;location.hash='#spending';
     setTimeout(()=>{const d=$('#txTable')?.closest('details');if(d)d.open=true;if(t)$('#txSearch').value=String(t.desc).slice(0,20);renderSpending();setTimeout(()=>{const r=$('#txTable tbody tr');if(r){r.scrollIntoView({behavior:'smooth',block:'center'});r.style.outline='3px solid var(--sun)'}},150)},250);return}
 });
+
+/* ---------- News for your money (free feeds, sorted and explained by rules, not AI) ---------- */
+const NEWS_TOPICS={rates:['🏦','Rates & debt'],invest:['📈','Your investments'],taxes:['🧾','Taxes'],housing:['🏠','Housing & real estate'],pay:['💼','Pay & benefits'],economy:['🌎','Economy'],interests:['⭐','Your interests']};
+const NEWS_KW={rates:/bank of canada|policy rate|overnight rate|interest rate|rate (cut|hike|hold)|prime rate|line of credit|credit card|debt|borrow/i,
+  taxes:/\bcra\b|tax|rrsp|tfsa|fhsa|deduction|credit\b|filing|return|revenue agency|budget 20/i,housing:/hous|home|real estate|mortgage|condo|rent|realtor|treb|trreb|cmhc|first-time buyer/i,
+  pay:/\bcpp\b|\bei\b|payroll|wage|salary|physician|doctor|\boma\b|ohip|incorporat|benefit/i,economy:/econom|inflation|gdp|jobs|unemployment|recession|tariff|loonie|dollar/i};
+let NEWS=null,newsTopic='all',newsBusy=false;
+const newsId=i=>String(i.title).toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,60);
+function newsFollow(){const own=new Map();
+  S.holdings.forEach(h=>{const t=String(h.ticker||'').toUpperCase();if(t&&t!=='CASH'&&!/GIC/.test(t))own.set(t,{ticker:t,market:h.market==='US'?'US':'TSX',name:h.name||''})});
+  (S.esop||[]).forEach(e=>{const t=String(e.ticker||'').toUpperCase();if(t)own.set(t,{ticker:t,market:e.market==='US'?'US':'TSX',name:e.employer||''})});
+  (S.checks||[]).forEach(c=>{if(!own.has(c.ticker))own.set(c.ticker,{ticker:c.ticker,market:c.currency==='USD'?'US':'TSX',name:c.name||''})});
+  const ni=S.settings?.newsInterests||{};(ni.tickers||[]).forEach(t=>{t=String(t).toUpperCase().trim();if(t&&!own.has(t))own.set(t,{ticker:t,market:'',name:''})});
+  return {tickers:[...own.values()].slice(0,10),words:(ni.words||[]).slice(0,5)}}
+/* why it matters to *you*, from your own numbers */
+function newsMeaning(i){const t=(i.title+' '+i.summary).toLowerCase(),loc=S.debts.find(d=>d.kind==='loc'&&(+d.balance||0)>0),house=S.goals.find(g=>g.id==='house'),cards=S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0);
+  if(i.topic==='invest'||i.ticker){const tk=i.ticker||'',v=tk?holdingValue(tk):0,emp=(S.esop||[]).some(e=>(e.ticker||'').toUpperCase()===tk);
+    return `${emp?`This is ${tk}, your employer and your ESOP shares`:v>0?`You own ${tk} (about ${$m(v)})`:`You follow ${tk||'this'}`}. One day's news rarely matters for long-term money: no need to act unless your plan changes.`}
+  if(i.topic==='rates'){if(/rate|bank of canada|prime/.test(t)&&loc){const per=loc.balance*0.0025/12;return `Your line of credit (${$m(loc.balance)} at ${loc.rate??'?'}%) usually moves with the prime rate. Each 0.25% change is about ${$m(per)} a month in interest.${cards.length?' Your card rates don\'t change.':''}`}
+    return cards.length?'Your cards cost about 20% a year in interest, so paying them down is still your best "investment".':'Rates affect what borrowing costs you.'}
+  if(i.topic==='taxes'){if(/rrsp|tfsa|fhsa/.test(t))return 'This is about tax-saving accounts. Your FHSA helps the home goal; check your room before adding money.';
+    return 'You\'re catching up on 2023–2025 returns. Ask your CPA if this changes anything for you.'}
+  if(i.topic==='housing')return house?`Your home fund has ${$m(house.current||0)} of ${$m(house.target||0)}. Prices and mortgage rules decide how much you'll need.`:'This affects your plan to buy a home.'
+  if(i.topic==='pay')return /physician|doctor|oma|ohip|incorporat/.test(t)?'This may matter for Ola\'s pay as a doctor, now or when she becomes staff.':'This could change take-home pay for both of you. Update Budget setup if your pay changes.'
+  if(i.topic==='interests')return 'You asked to follow this topic.'
+  return 'Big-picture news. It doesn\'t change your plan by itself.'}
+function newsScore(i,F){const t=(i.title+' '+i.summary).toLowerCase(),age=(Date.now()-Date.parse(i.date||0))/864e5;let s=10-Math.min(9,age/3);
+  if(i.ticker)s+=4;if(F.tickers.some(x=>t.includes(x.ticker.toLowerCase()+' ')||(x.name&&t.includes(x.name.toLowerCase().split(' ')[0]))))s+=3;
+  if(/policy rate|overnight rate|rate announcement|maintains|lowers|raises/.test(t)&&/bank of canada/.test(t))s+=6;
+  if(/deadline|limit|new rule|changes? to|starting|effective/.test(t))s+=2;if(/toronto|ontario/.test(t))s+=1;if(/rrsp|tfsa|fhsa/.test(t))s+=2;
+  return s}
+/* official feeds post plenty that isn't about anyone's money (staff news, contests, speeches): keep only what is */
+function newsRelevant(i){const t=(i.title+' '+(i.summary||'')).toLowerCase();
+  if(i.source==='Bank of Canada')return /policy rate|overnight rate|interest rate|rate announcement|monetary policy report|inflation|financial system review/.test(t);
+  if(i.source==='Canada Revenue Agency'||i.source==='Finance Canada')return !/collective bargaining|psac|union|staff|employee|appoint|minister .* (welcomes|meets|attends)|statement by the minister on/.test(t);
+  return true}
+function newsImportant(i){const t=(i.title+' '+i.summary).toLowerCase();return (i.source==='Bank of Canada'&&/policy rate|overnight rate|rate announcement/.test(t))||((i.source==='Canada Revenue Agency'||i.source==='Finance Canada')&&/deadline|rrsp|tfsa|fhsa|benefit|limit/.test(t))}
+let newsTried=0;
+async function loadNews(force){if(newsBusy||!window.OMP?.news)return;const msg=$('#newsMsg');
+  try{const c=JSON.parse(localStorage.getItem('omp-news')||'null');if(!force&&c&&Date.now()-c.at<3*3600e3){NEWS=c.data;renderNews();return}}catch(e){}
+  if(!force&&Date.now()-newsTried<60e3)return;newsTried=Date.now();
+  newsBusy=true;msg.textContent='Getting the latest news…';
+  try{const d=await OMP.news(newsFollow());NEWS=d;try{localStorage.setItem('omp-news',JSON.stringify({at:Date.now(),data:d}))}catch(e){}renderNews();
+    const seen=S.settings?.newsNotified||{},imp=(d.items||[]).filter(i=>newsImportant(i)&&!seen[newsId(i)]&&Date.now()-Date.parse(i.date||0)<10*864e5);
+    if(imp.length&&S.canWrite){const map={...seen};imp.forEach(i=>map[newsId(i)]=1);await write('app/settings',{newsNotified:map},true);
+      imp.slice(0,3).forEach(i=>notify('📰 '+i.title.slice(0,90),newsMeaning({...i,topic:classify(i)}),[],'news'))}}
+  catch(e){msg.textContent='Could not get news right now: '+(e?.message||'try again later')+(/history|news/i.test(e?.message||'')?'':'. If this keeps happening, redeploy the "prices" function in Supabase.')}
+  finally{newsBusy=false}}
+const classify=i=>i.ticker?'invest':i.topic==='interests'?'interests':Object.keys(NEWS_KW).find(k=>k===i.topic&&NEWS_KW[k].test(i.title+' '+i.summary))||Object.keys(NEWS_KW).find(k=>NEWS_KW[k].test(i.title))||i.topic;
+let newsWarren={};
+function renderNews(){const el=$('#newsList');if(!el)return;const hide=S.settings?.newsHide||{},saved=S.settings?.newsSaved||[],F=newsFollow();
+  const ni=S.settings?.newsInterests||{};if(document.activeElement?.id!=='newsTick')$('#newsTick').value=(ni.tickers||[]).join(', ');if(document.activeElement?.id!=='newsWords')$('#newsWords').value=(ni.words||[]).join(', ');
+  $('#sumNewsInt').textContent=`following ${F.tickers.map(t=>t.ticker).join(', ')||'no stocks yet'}${F.words.length?' + '+F.words.length+' topic'+(F.words.length===1?'':'s'):''}`;
+  if(!NEWS){el.innerHTML='<p class="muted">Tap Refresh to get today\'s news.</p>';return}
+  let items=(NEWS.items||[]).map(i=>({...i,topic:classify(i)})).filter(i=>!hide[newsId(i)]&&newsRelevant(i)).map(i=>({...i,score:newsScore(i,F)}));
+  const counts={};items.forEach(i=>counts[i.topic]=(counts[i.topic]||0)+1);
+  $('#newsTopics').innerHTML=[['all','All'],...Object.entries(NEWS_TOPICS).filter(([k])=>counts[k]).map(([k,[ic,l]])=>[k,`${ic} ${l}`]),['saved','⭐ Saved']].map(([k,l])=>`<button type="button" class="${k===newsTopic?'on pri':''}" data-ntopic="${k}">${esc(l)}${k!=='all'&&k!=='saved'?' · '+counts[k]:k==='saved'&&saved.length?' · '+saved.length:''}</button>`).join('');
+  if(newsTopic==='saved')items=saved.map(x=>({...x,saved:true}));else if(newsTopic!=='all')items=items.filter(i=>i.topic===newsTopic);
+  items=items.sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,40);
+  $('#newsMsg').textContent=NEWS.fetchedAt?`Updated ${new Date(NEWS.fetchedAt).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · ${(NEWS.items||[]).length} stories checked, ${items.length} shown`:'';
+  const fd=d=>d?new Date(d).toLocaleDateString('en-CA',{month:'short',day:'numeric'}):'';
+  el.innerHTML=items.length?items.map(i=>{const id=newsId(i),[ic,lab]=NEWS_TOPICS[i.topic]||['📰','News'],isSaved=saved.some(x=>newsId(x)===id);
+    return `<div class="card" style="margin:0 0 10px;padding:14px"><div class="small muted">${ic} ${esc(lab)}${i.ticker?' · '+esc(i.ticker):''} · ${esc(i.source||'')} · ${esc(fd(i.date))}${newsImportant(i)?' · <b style="color:var(--coral)">important</b>':''}</div>
+      <a href="${esc(i.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><b style="font-size:17px;line-height:1.3">${esc(i.title)}</b></a>
+      ${i.summary?`<p class="small" style="margin:6px 0 0"><b>What happened:</b> ${esc(i.summary.slice(0,220))}${i.summary.length>220?'…':''}</p>`:''}
+      <p class="small" style="margin:6px 0 0"><b>What it means for you:</b> ${esc(newsMeaning(i))}</p>
+      ${newsWarren[id]?`<div class="ai" style="margin-top:8px">${mdLite(newsWarren[id])}</div>`:''}
+      <div class="chips" style="margin-top:8px"><a class="pill" href="${esc(i.link)}" target="_blank" rel="noopener" style="text-decoration:none">Read article ↗</a><button type="button" class="ghost" data-nsave="${esc(id)}" style="min-height:32px">${isSaved?'★ Saved':'☆ Save'}</button>${i.saved?'':`<button type="button" class="ghost" data-nhide="${esc(id)}" style="min-height:32px">Not relevant</button>`}${sample&&!newsWarren[id]?`<button type="button" class="ghost" data-nwarren="${esc(id)}" style="min-height:32px" title="Uses a little AI credit">🤖 Explain simply</button>`:''}</div></div>`}).join(''):`<p class="muted">${newsTopic==='saved'?'Nothing saved yet. Tap ☆ Save on a story to keep it.':'No stories for this topic right now.'}</p>`}
+document.addEventListener('click',async e=>{
+  const tp=e.target.closest('[data-ntopic]');if(tp){newsTopic=tp.dataset.ntopic;renderNews();return}
+  if(e.target.closest('#newsGo')){loadNews(true);return}
+  const hd=e.target.closest('[data-nhide]');if(hd){const id=hd.dataset.nhide,prev=S.settings?.newsHide||{};try{await write('app/settings',{newsHide:{...prev,[id]:1}},true);offerUndo('Story hidden',()=>write('app/settings',{newsHide:prev},true))}catch(err){}return}
+  const sv=e.target.closest('[data-nsave]');if(sv){const id=sv.dataset.nsave,saved=S.settings?.newsSaved||[];const it=(NEWS?.items||[]).map(i=>({...i,topic:classify(i)})).find(i=>newsId(i)===id)||saved.find(x=>newsId(x)===id);if(!it)return;
+    const next=saved.some(x=>newsId(x)===id)?saved.filter(x=>newsId(x)!==id):[{title:it.title,link:it.link,date:it.date,source:it.source,summary:it.summary,topic:it.topic,ticker:it.ticker||''},...saved].slice(0,50);
+    try{await write('app/settings',{newsSaved:next},true)}catch(err){}return}
+  const wr=e.target.closest('[data-nwarren]');if(wr&&sample){const id=wr.dataset.nwarren,it=(NEWS?.items||[]).map(i=>({...i,topic:classify(i)})).find(i=>newsId(i)===id)||(S.settings?.newsSaved||[]).find(x=>newsId(x)===id);if(!it)return;wr.disabled=true;wr.textContent='Warren is reading…';
+    try{const r=await sample(`Explain this news story simply: what happened and why it matters for this household. Use only the headline and summary; if they're not enough, say what you can't tell.\nHEADLINE: ${it.title}\nSUMMARY: ${it.summary||'(none)'}\nSOURCE: ${it.source}, ${it.date}\nWHY IT MAY MATTER TO THEM: ${newsMeaning(it)}`,{system:SYS+KID_STYLE,modelTier:'quick',maxTokens:700});newsWarren[id]=r.text;renderNews()}
+    catch(err){wr.disabled=false;wr.textContent='🤖 Explain simply';toast(err?.message||'Warren could not answer')}return}
+});
+document.addEventListener('submit',async e=>{if(e.target.id!=='newsIntForm')return;e.preventDefault();const sp=v=>v.split(',').map(x=>x.trim()).filter(Boolean);
+  try{await write('app/settings',{newsInterests:{tickers:sp($('#newsTick').value).map(x=>x.toUpperCase()).slice(0,10),words:sp($('#newsWords').value).slice(0,5)}},true);toast('Interests saved');loadNews(true)}catch(err){}});
+function renderNewsView(){renderNews();if(!NEWS||!newsBusy)loadNews(false)}
 
 /* ---------- Looking closely at charges: merchants, duplicates, editing ---------- */
 // One key per real merchant: "Interac purchase La Maison Simons", "LaMaisonSimons" and "LA MAISON SIMONS #12" match;
