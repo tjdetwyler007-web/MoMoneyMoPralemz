@@ -278,7 +278,10 @@ const dVariable=d=>d.variable!=null?!!d.variable:d.kind==='loc';
 function dMath(d){const bal=+d.balance||0,known=d.rate!=null&&d.rate!=='',r=estRate(d)/1200,int=bal*r,total=(+d.payment||0)+dCoPay(d),prin=Math.max(0,total-int);return {bal,known,int,total,prin}}
 function monthsToClear(bal,rate,pay){const r=rate/1200;if(pay<=bal*r+0.01)return null;let m=0;while(bal>0.5&&m<600){bal=bal*(1+r)-pay;m++}return m<600?m:null}
 const PTNAME={minimum:'Minimum payment',amortizing:'Required payment','interest-only':'Interest-only payment',none:'No set payment'};
-const openGroups=new Set(['card']);const openHist=new Set();let SUGPAY={};
+const openGroups=new Set();
+/* Accordions start closed; ones that get redrawn remember being opened (data-acck) until the page reloads. */
+const openAcc=new Set();
+document.addEventListener('toggle',e=>{const d=e.target;if(d?.dataset?.acck){d.open?openAcc.add(d.dataset.acck):openAcc.delete(d.dataset.acck)}},true);const openHist=new Set();let SUGPAY={};
 const CHEV='<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>';
 function debtRow(d,tgt){
   const M=dMath(d),st=+d.startBalance||M.bal,pct=st?Math.max(0,(st-M.bal)/st*100):0,pt=dPtype(d),co=dCoPay(d),col=(DCATS.find(c=>c[0]===dcat(d))||DCATS[5])[2];
@@ -1269,7 +1272,7 @@ function renderAccounts(){
   $('#idleBox').style.borderLeftColor=ic.excess>100?'#ffb703':'#3fbf5f';
   if(!(document.activeElement?.tagName==='INPUT'&&$('#acctList').contains(document.activeElement)))
   $('#acctList').innerHTML=ATYPES.map(([k,name,col])=>{const L=S.accounts.filter(a=>(a.type||'other')===k);if(!L.length)return'';const bal=L.reduce((s,a)=>s+(+a.balance||0),0);
-    return `<details class="grp" open><summary><span class="gdot" style="background:${col}"></span><span><b>${esc(name)}</b> <span class="muted small">${L.length}</span></span><span class="right"><b class="num">${esc($m(bal))}</b></span>${CHEV}</summary><div class="grp-b">${L.map(acctRow).join('')}</div></details>`}).join('')||'<p class="muted">No accounts yet. Tap <b>Add an account</b> for each chequing and savings account.</p>';
+    return `<details class="grp" data-acck="acct-${k}" ${openAcc.has('acct-'+k)?'open':''}><summary><span class="gdot" style="background:${col}"></span><span><b>${esc(name)}</b> <span class="muted small">${L.length}</span></span><span class="right"><b class="num">${esc($m(bal))}</b></span>${CHEV}</summary><div class="grp-b">${L.map(acctRow).join('')}</div></details>`}).join('')||'<p class="muted">No accounts yet. Tap <b>Add an account</b> for each chequing and savings account.</p>';
   if(document.activeElement!==$('#bufIn'))$('#bufIn').value=S.settings?.cashBuffer??'';$('#bufIn').placeholder=String(Math.round(budgetNums().fixed+debtPayments()));
   $('#sumBuf').textContent=$m(buf);$('#sumAcctList').textContent=`${S.accounts.length} account${S.accounts.length===1?'':'s'} · ${$m(n.cash)}`;
   setTimeout(snapNW,300);
@@ -1565,7 +1568,7 @@ mer is the management expense ratio in % (0.20 means 0.20%). index5yAnnualizedPc
       spark:(h.monthly||[]).map(x=>x.a),benchSpark:h.benchmark?h.benchmark.monthly.filter(x=>x.d>=h.monthly[0].d).map(x=>x.a):[],
       rules,...g,sources:sources.filter(s=>/^https:\/\//.test(s.url||'')).slice(0,10),at:Date.now(),by:who(),rulesVersion:RULES_VERSION,warrenNote:''};
     drawCheck(CHK);msg.textContent='';
-    if(db&&S.canWrite){const id=uid();write('checks/'+id,{...CHK}).then(()=>{CHK.id=id}).catch(()=>{})}
+    if(db&&S.canWrite){const id=uid();write('checks/'+id,{...CHK}).then(()=>{CHK.id=id;renderChecks()}).catch(()=>{})}
   }catch(e){msg.textContent=(e?.message||'Could not check that ticker')+(/No price history/.test(e?.message||'')?'':'. Try again, or pick the market (TSX or US).')}
   finally{clearInterval(tick);chkBusy=false;$('#chkGo').disabled=false}}
 
@@ -1580,7 +1583,7 @@ function drawCheck(c){const el=$('#chkOut');if(!c){el.innerHTML='';return}
   const yrs=Object.keys(c.yearly||{}).sort().slice(-5);
   el.innerHTML=`<div class="card" style="margin-top:12px">
    <div class="row"><div><h3 style="margin:0">${esc(c.ticker)} <span class="muted small">${esc(c.name||'')}</span></h3><div class="small muted">${esc({stock:'Stock',etf:'ETF',fund:'Mutual fund',crypto:'Crypto',other:'Other'}[c.kind]||c.kind)} · ${esc(c.exchange||'')} · ${c.price!=null?esc((c.currency==='USD'?'US':'')+$c(c.price)):''} on ${esc(c.asOf||'')}</div></div>
-   <div style="text-align:right"><span class="pill ${VCOL[c.verdict]||''}" style="font-size:15px">${esc(c.verdict)}</span><div class="small muted" style="margin-top:4px">Product: <b>${esc(c.product)}</b> (${c.score}/100)</div></div></div>
+   <div style="text-align:right"><button type="button" class="ghost" id="chkClose" aria-label="Close this scorecard" style="min-height:32px;padding:2px 12px;font-size:13px;margin-bottom:6px">Close ✕</button><br><span class="pill ${VCOL[c.verdict]||''}" style="font-size:15px">${esc(c.verdict)}</span><div class="small muted" style="margin-top:4px">Product: <b>${esc(c.product)}</b> (${c.score}/100)</div></div></div>
    ${hiDebt?`<div class="banner" style="margin:10px 0">⚠️ You still have ${esc(hiDebt.detail)}. This scorecard is for research: paying that debt first is a guaranteed return that beats any investment here.</div>`:''}
    ${c.perf?`<div class="grid g2" style="margin-top:10px;align-items:center"><div>${sparkSVG(c.spark,c.benchSpark)}<div class="small muted">Growth of $10,000 since ${esc(c.perf.start)} <span style="color:#3157ff">●</span> ${esc(c.ticker)} <span style="opacity:.5">●</span> ${esc(c.bench?.name||'market')}</div></div>
      <div class="small"><div class="kv"><span>5-yr return / yr</span><b>${esc(pctf(c.perf.cagr))}${c.bench?` <span class="muted">vs ${esc(pctf(c.bench.cagr))}</span>`:''}</b></div><div class="kv"><span>Last 12 months</span><b>${esc(pctf(c.perf.r1))}</b></div><div class="kv"><span>Worst drop</span><b>${esc(pctf(c.perf.maxDD,0))}</b></div><div class="kv"><span>Ups and downs (volatility)</span><b>${esc(pctf(c.perf.vol,0))}/yr</b></div>${c.perf.yieldPct?`<div class="kv"><span>Dividend / distribution yield</span><b>${esc(pctf(c.perf.yieldPct,2))}</b></div>`:''}</div></div>
@@ -1593,9 +1596,11 @@ function drawCheck(c){const el=$('#chkOut');if(!c){el.innerHTML='';return}
    <p class="small muted" style="margin:8px 0 0">Rules version ${esc(c.rulesVersion||'')}. Data from Yahoo Finance (delayed), SEC EDGAR and web research on ${esc(new Date(c.at).toLocaleDateString('en-CA'))}. Education, not financial advice. Past performance does not predict future returns.</p></div>`}
 function renderChecks(){const el=$('#chkList');if(!el)return;const L=[...S.checks].sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,30);
   $('#sumChk').textContent=L.length?`${L.length} saved check${L.length===1?'':'s'}`:'Scorecard for any stock, ETF or fund';
-  el.innerHTML=L.length?L.map(c=>`<div class="drow" style="--k:${c.verdict==='Fits'?'#3fbf5f':c.verdict==='Fits with caution'?'#ffb703':'#ff5d73'}"><div class="drow-h"><div><b>${esc(c.ticker)}</b> <span class="pill ${VCOL[c.verdict]||''}">${esc(c.verdict)}</span><div class="small muted">${esc(c.name||'')} · ${esc(new Date(c.at||0).toLocaleDateString('en-CA',{month:'short',day:'numeric'}))}${c.by?' · '+esc(c.by):''}</div></div><div class="chips"><button type="button" data-chkopen="${esc(c.id)}">Open</button>${X('checks/'+c.id,'check')}</div></div></div>`).join(''):'<p class="muted small">No checks yet.</p>'}
+  el.innerHTML=L.length?L.map(c=>`<div class="drow" style="--k:${c.verdict==='Fits'?'#3fbf5f':c.verdict==='Fits with caution'?'#ffb703':'#ff5d73'}"><div class="drow-h"><div><b>${esc(c.ticker)}</b> <span class="pill ${VCOL[c.verdict]||''}">${esc(c.verdict)}</span><div class="small muted">${esc(c.name||'')} · ${esc(new Date(c.at||0).toLocaleDateString('en-CA',{month:'short',day:'numeric'}))}${c.by?' · '+esc(c.by):''}</div></div><div class="chips"><button type="button" data-chkopen="${esc(c.id)}" aria-expanded="${CHK?.id===c.id}">${CHK?.id===c.id?'Close':'Open'}</button>${X('checks/'+c.id,'check')}</div></div></div>`).join(''):'<p class="muted small">No checks yet.</p>'}
 document.addEventListener('click',async e=>{
-  const o=e.target.closest('[data-chkopen]');if(o){const c=S.checks.find(x=>x.id===o.dataset.chkopen);if(c){CHK=c;drawCheck(c);$('#chkOut').scrollIntoView({behavior:'smooth',block:'start'})}return}
+  const o=e.target.closest('[data-chkopen]');if(o){o.blur();if(CHK?.id===o.dataset.chkopen){CHK=null;drawCheck(null);renderChecks();return}
+    const c=S.checks.find(x=>x.id===o.dataset.chkopen);if(c){CHK=c;drawCheck(c);renderChecks();$('#chkOut').scrollIntoView({behavior:'smooth',block:'start'})}return}
+  if(e.target.closest('#chkClose')){CHK=null;drawCheck(null);renderChecks();$('#chkList')?.scrollIntoView({behavior:'smooth',block:'nearest'});return}
   const t=e.target.closest('[data-chkt]');if(t){const card=$('#chkCard');if(card)card.open=true;$('#chkTicker').value=t.dataset.chkt;$('#chkMkt').value=t.dataset.chkm||'';card?.scrollIntoView({behavior:'smooth',block:'start'});runCheck({ticker:t.dataset.chkt,market:t.dataset.chkm||'',goal:$('#chkGoal').value,amount:$('#chkAmt').value,who:$('#chkWho').value});return}
   if(e.target.id==='chkGo'){e.target.blur();runCheck({ticker:$('#chkTicker').value,market:$('#chkMkt').value,goal:$('#chkGoal').value,amount:$('#chkAmt').value,who:$('#chkWho').value});return}
   if(e.target.id==='chkWarren'&&CHK&&sample){const b=e.target;b.disabled=true;b.textContent='Warren is thinking…';
@@ -1681,7 +1686,7 @@ function renderPending(){const el=$('#pendingCard');if(!el)return;const pd=S.set
   const dd=(x,y)=>x==null||y==null||x===y?'':y<x?` <span class="pill p-g">${x-y} mo sooner</span>`:` <span class="pill p-r">${y-x} mo later</span>`;
   const rows=ch.map(c=>`<tr><td>${esc(c.label)}</td><td class="n">${c.from==null?'—':esc($m(c.from))}</td><td class="n"><b>${c.to==null?'removed':esc($m(c.to))}</b></td></tr>`).join('');
   const goals=[['Cards paid off',f0.cards,f1.cards],['CRA cleared',f0.cra,f1.cra],['Emergency fund full',f0.emergency,f1.emergency],['Home fund ready',f0.home,f1.home]].map(r=>`<tr><td>${r[0]}</td><td class="n">${esc(when(r[1]))}</td><td class="n"><b>${esc(when(r[2]))}</b>${dd(r[1],r[2])}</td></tr>`).join('');
-  el.hidden=false;el.innerHTML=`<details class="acc" open><summary><b>📅 Scheduled for ${esc(monthStartLabel(pd.from))}</b> <span class="muted small">${pd.by?'set by '+esc(pd.by):''}</span></summary>
+  el.hidden=false;el.innerHTML=`<details class="acc" data-acck="pending" ${openAcc.has('pending')?'open':''}><summary><b>📅 Scheduled for ${esc(monthStartLabel(pd.from))}</b> <span class="muted small">${pd.by?'set by '+esc(pd.by):''}</span></summary>
   <p class="small muted" style="margin:6px 0">Your current budget runs until then. Goal dates elsewhere in the app show the current budget until this starts.</p>
   <div class="scroll"><table class="chg"><thead><tr><th>Change</th><th class="n">Now</th><th class="n">From ${esc(monthStartLabel(pd.from))}</th></tr></thead><tbody>${rows||'<tr><td colspan="3" class="muted">No differences</td></tr>'}<tr><td>Monthly spending money</td><td class="n">${esc($m(fl0))}</td><td class="n"><b>${esc($m(fl1))}</b></td></tr></tbody></table></div>
   <h4 style="margin:12px 0 6px">Effect on goals</h4><div class="scroll"><table class="chg"><thead><tr><th>Goal</th><th class="n">Current budget</th><th class="n">With this change</th></tr></thead><tbody>${goals}</tbody></table></div>

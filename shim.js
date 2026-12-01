@@ -59,6 +59,16 @@ async function boot() {
   // Household card in Budget setup
   const code = document.getElementById('hhCode'); if (code) code.textContent = hh?.join_code || '';
   const em = document.getElementById('hhEmail'); if (em) em.textContent = user.email || '';
+  // Password sign-in: the home-screen app can't receive email links, and changing Supabase's
+  // email templates needs custom SMTP, so a password is the simplest way into the app.
+  const pwU = document.getElementById('pwUser'); if (pwU) pwU.value = user.email || '';
+  document.getElementById('pwForm')?.addEventListener('submit', async e => {
+    e.preventDefault(); const pw = document.getElementById('pwNew').value, out = document.getElementById('pwMsg');
+    if (pw.length < 8) { out.textContent = 'Use at least 8 characters.'; return; }
+    const { error } = await sb.auth.updateUser({ password: pw });
+    out.textContent = error ? error.message : 'Password saved. Use it to sign in on the home-screen app.';
+    if (!error) document.getElementById('pwNew').value = '';
+  });
   document.getElementById('signOut')?.addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
 
   gate.hidden = true;
@@ -66,12 +76,54 @@ async function boot() {
 }
 
 function showSignIn(sb) {
-  gBody.innerHTML = `<h2>Sign in</h2><p class="muted">We'll email you a one-time sign-in link. No password needed.</p>
-  <form id="gForm" class="form" style="grid-template-columns:minmax(0,1fr)"><label>Email<input id="gEmail" type="email" required autocomplete="email"></label><button class="pri" type="submit">Email me a sign-in link</button></form><p id="gMsg" class="small muted"></p>`;
-  document.getElementById('gForm').addEventListener('submit', async e => {
-    e.preventDefault(); const email = document.getElementById('gEmail').value.trim();
+  // Two ways in: email + password (works everywhere, including the iPhone home-screen app),
+  // or an email that carries a link (opens Safari) and, if the template includes it, a code.
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  gBody.innerHTML = `<h2>Sign in</h2>
+  <form id="gPwForm" class="form" style="grid-template-columns:minmax(0,1fr)">
+    <label>Email<input id="gEmail" type="email" required autocomplete="username" inputmode="email"></label>
+    <label>Password<input id="gPw" type="password" autocomplete="current-password"></label>
+    <button class="pri" type="submit">Sign in</button>
+  </form>
+  <p class="small muted" style="margin:10px 0 4px">No password yet? ${standalone ? 'Open the site in Safari, sign in with the email link, then set one in Budget setup → Household.' : 'Use the email link below, then set one in Budget setup → Household.'}</p>
+  <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="ghost" id="gSendLink">Email me a sign-in link${standalone ? ' (opens Safari)' : ''}</button><button type="button" class="ghost" id="gForgot">Forgot password</button></div>
+  <form id="gCodeForm" class="form" style="grid-template-columns:minmax(0,1fr);margin-top:12px" hidden><label>Code from the email (if it has one)<input id="gOtp" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" style="letter-spacing:.3em;font-size:22px;text-align:center"></label><button type="button" class="ghost" id="gPaste">Paste code</button><button class="pri" type="submit">Sign in with code</button></form>
+  <p id="gMsg" class="small muted"></p>`;
+  const msg = t => document.getElementById('gMsg').textContent = t;
+  const emailVal = () => document.getElementById('gEmail').value.trim();
+  document.getElementById('gPwForm').addEventListener('submit', async e => {
+    e.preventDefault(); const pw = document.getElementById('gPw').value;
+    if (!pw) return msg('Type your password, or use the email link if you have not set one.');
+    msg('Signing in…');
+    const { error } = await sb.auth.signInWithPassword({ email: emailVal(), password: pw });
+    if (error) msg(/invalid/i.test(error.message) ? 'Email or password is wrong. No password yet? Use the email link, then set one in Budget setup → Household.' : error.message);
+  });
+  document.getElementById('gSendLink').addEventListener('click', async () => {
+    const email = emailVal(); if (!email) return msg('Type your email first.');
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
-    document.getElementById('gMsg').textContent = error ? error.message : 'Check your inbox and tap the link on this device.';
+    if (error) return msg(error.message);
+    document.getElementById('gCodeForm').hidden = false;
+    msg(`Sent to ${email}. Tap the link in the email${standalone ? ' (it opens in Safari)' : ' on this device'}, or type the code if the email shows one.`);
+  });
+  document.getElementById('gForgot').addEventListener('click', async () => {
+    const email = emailVal(); if (!email) return msg('Type your email first.');
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+    msg(error ? error.message : 'Check your email. The link signs you in (in Safari); then set a new password in Budget setup → Household.');
+  });
+  const otp = document.getElementById('gOtp');
+  const tidy = () => { const d = (otp.value.match(/\d{6,10}/) || [otp.value.replace(/\D/g, '')])[0].slice(0, 10); if (otp.value !== d) otp.value = d; if (d.length >= 6 && !otp.dataset.sent) { otp.dataset.sent = '1'; document.getElementById('gCodeForm').requestSubmit(); } };
+  otp.addEventListener('input', () => { delete otp.dataset.sent; tidy(); });
+  otp.addEventListener('paste', () => setTimeout(tidy, 0));
+  document.getElementById('gPaste').addEventListener('click', async () => {
+    try { otp.value = await navigator.clipboard.readText(); delete otp.dataset.sent; tidy(); if (!otp.value) msg('No code found on the clipboard.'); }
+    catch { otp.focus(); msg('Tap the box, then tap Paste.'); }
+  });
+  document.getElementById('gCodeForm').addEventListener('submit', async e => {
+    e.preventDefault(); const token = otp.value.replace(/\D/g, '');
+    if (token.length < 6) return msg('Type the code from the email (at least 6 digits).');
+    msg('Checking…');
+    const { error } = await sb.auth.verifyOtp({ email: emailVal(), token, type: 'email' });
+    if (error) { delete otp.dataset.sent; msg(/expired|invalid/i.test(error.message) ? 'That code is wrong or expired. Ask for a new one.' : error.message); }
   });
 }
 
