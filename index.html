@@ -628,6 +628,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <section class="view" id="v-budget">
   <h2>Budget setup</h2>
   <p class="muted" style="margin-top:0">These numbers drive the daily amount. Replace the estimates with your real take-home pay and bills.</p>
+  <div class="card" id="pendingCard" hidden style="border:2px dashed var(--blue)"></div>
   <div class="card" id="sugCard" style="background:linear-gradient(135deg,rgba(49,87,255,.10),rgba(0,184,169,.12))">
     <div class="row"><div style="flex:1;min-width:220px"><h3 style="margin:0">Suggest our budget</h3><p class="small muted" style="margin:4px 0 0" id="sugInfo">Reads your statements, debts and goals, then proposes bills, goal transfers and spending limits.</p></div><button class="pri" id="sugGo" type="button">Suggest our budget</button></div>
     <div id="sugOut" hidden style="margin-top:14px"></div>
@@ -725,6 +726,10 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="undo" id="undo" role="status"><span id="undoTxt"></span><button id="undoBtn" type="button">Undo</button></div>
 <dialog id="delDlg"><div class="dlg"><h2 style="font-size:24px" id="delTitle"></h2><p id="delTxt" class="muted" style="margin:0"></p>
 <div class="list"><button class="go" id="delPaid" type="button">It's paid off: count it as progress</button><button id="delMistake" type="button">Added by mistake: remove it completely</button><button class="ghost" id="delCancel" type="button">Cancel</button></div></div></dialog>
+<dialog id="whenDlg"><div class="dlg"><h2 style="font-size:24px">When should this change start?</h2>
+<div class="list"><button class="go" id="whenNow" type="button" style="text-align:left;display:block;width:100%"><b>Now, this month</b><div class="small" id="whenNowSub" style="font-weight:400;opacity:.9;margin-top:4px"></div></button>
+<button id="whenNext" type="button" style="text-align:left;display:block;width:100%"><b id="whenNextTitle">Start next month</b><div class="small muted" id="whenNextSub" style="font-weight:400;margin-top:4px"></div></button>
+<button class="ghost" id="whenCancel" type="button">Cancel</button></div></div></dialog>
 <canvas id="confetti"></canvas>
 <div class="toast" id="toast"></div>
 

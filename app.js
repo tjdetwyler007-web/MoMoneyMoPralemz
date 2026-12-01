@@ -177,6 +177,7 @@ const medal=(c)=>`<svg viewBox="0 0 48 48"><path d="M16 4h6l2 10-6 2zM32 4h-6l-2
 /* ---------- render ---------- */
 function render(){
   if(!S.loaded) return;
+  applyPendingIfDue();syncBudgetSnap();
   renderLevel();
   const v=(location.hash.slice(1))||'today';
   if(v==='today'||!VIEWS.includes(v)) renderToday();
@@ -343,7 +344,7 @@ $('#debtForm').addEventListener('submit',async e=>{e.preventDefault();const f=e.
     $('#debtDlg').close()}catch(err){}});
 
 $('#wiExtra').addEventListener('input',renderWhatIf);$('#hsSave').addEventListener('input',renderWhatIf);
-$('#wiSave').addEventListener('click',async()=>{const st=S.settings;if(!st)return;const v=+$('#wiExtra').value;const plan=(st.plan||[]).map(p=>p.id==='attack'?{...p,amount:v}:p);try{await write('app/settings',{plan},true);toast('Plan updated: '+$m(v)+'/mo extra');logEntry('set the debt attack to '+$m(v)+'/month')}catch(e){}});
+$('#wiSave').addEventListener('click',async()=>{const st=S.settings;if(!st)return;const v=+$('#wiExtra').value;const plan=(st.plan||[]).map(p=>p.id==='attack'?{...p,amount:v}:p);try{const w=await saveBudgetChange({plan});if(!w)return;toast(w==='next'?'Scheduled: '+$m(v)+'/mo extra from '+monthStartLabel(nextMonthKey()):'Plan updated: '+$m(v)+'/mo extra');logEntry('set the debt attack to '+$m(v)+'/month')}catch(e){}});
 let spMonth=null;
 function monthsAvail(){const ks=new Set(Object.keys(S.months).filter(k=>(S.months[k].items||[]).length));ks.add(todayStr().slice(0,7));return [...ks].sort().reverse()}
 function renderSpending(){
@@ -355,12 +356,12 @@ function renderSpending(){
   const fees=tx.filter(t=>t.cat==='Fees & interest').reduce((a,t)=>a+(+t.amt||0),0);
   const b=budgetNums();
   $('#spTitle').textContent='Spending · '+mLabel(spMonth);
-  $('#spStats').innerHTML=[['t3','Everyday spending',$m(flex),spMonth===todayStr().slice(0,7)?`of ${$m(b.flexBudget)} budget`:''],['t2','Bills & debt payments',$m(fixed),'from statements'],['t4','Fees & interest',$m(fees),fees>0?'money lost to fees and interest':'none, nice']].map(s=>`<div class="tile ${s[0]}"><div class="k">${esc(s[1])}</div><div class="v" style="font-size:30px">${esc(s[2])}</div><div class="k" style="font-weight:500">${esc(s[3])}</div></div>`).join('');
+  $('#spStats').innerHTML=[['t3','Everyday spending',$m(flex),(()=>{const bm=budgetFor(spMonth);return spMonth===curMonth()?`of ${$m(b.flexBudget)} budget`:bm?`of ${$m(flexOf(bm))} budget that month`:'no budget saved for that month'})()],['t2','Bills & debt payments',$m(fixed),'from statements'],['t4','Fees & interest',$m(fees),fees>0?'money lost to fees and interest':'none, nice']].map(s=>`<div class="tile ${s[0]}"><div class="k">${esc(s[1])}</div><div class="v" style="font-size:30px">${esc(s[2])}</div><div class="k" style="font-weight:500">${esc(s[3])}</div></div>`).join('');
   const byCat={};tx.forEach(t=>{if(EXCL.has(t.cat))return;byCat[t.cat]=(byCat[t.cat]||0)+(+t.amt||0)});
   const cats=Object.entries(byCat).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]),tot=cats.reduce((a,c)=>a+c[1],0);
   let acc=0;const r=70,C=2*Math.PI*r;
   $('#donut').innerHTML=`<circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--soft)" stroke-width="30"/>`+cats.map(([c,v])=>{const len=v/tot*C,s=`<circle cx="100" cy="100" r="${r}" fill="none" stroke="${CCOL[c]||'#3157ff'}" stroke-width="30" stroke-dasharray="${Math.max(0,len-1.5).toFixed(1)} ${C.toFixed(1)}" stroke-dashoffset="${(-acc).toFixed(1)}" transform="rotate(-90 100 100)"/>`;acc+=len;return s}).join('')+`<text x="100" y="98" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="24" fill="currentColor">${esc($m(tot))}</text><text x="100" y="120" text-anchor="middle" font-size="12" fill="currentColor" opacity=".6">spent</text>`;
-  $('#cats').innerHTML=cats.map(([c,v])=>`<div class="r"><span class="sw" style="background:${CCOL[c]||'#3157ff'}"></span><span>${esc(c)}</span><span class="num">${esc($m(v))}</span></div>${spMonth===todayStr().slice(0,7)?limitBar(c,v):''}`).join('')||'<p class="muted">No transactions yet. Add a statement or log a spend.</p>';
+  $('#cats').innerHTML=cats.map(([c,v])=>`<div class="r"><span class="sw" style="background:${CCOL[c]||'#3157ff'}"></span><span>${esc(c)}</span><span class="num">${esc($m(v))}</span></div>${limitBar(c,v,spMonth)}`).join('')||'<p class="muted">No transactions yet. Add a statement or log a spend.</p>';
   const byM={};tx.forEach(t=>{if(!FLEX.has(t.cat))return;const k=normMerchant(t.desc)||'other';byM[k]=byM[k]||{n:0,v:0,name:t.desc,c:t.cat};byM[k].n++;byM[k].v+=+t.amt||0});
   const mm=Object.values(byM).sort((a,b)=>b.v-a.v).slice(0,8),mx=mm[0]?.v||1;
   $('#merch').innerHTML=mm.map(m=>`<div><div class="row"><span>${esc(String(m.name).slice(0,34))} <span class="muted small">×${m.n}</span></span><span class="num">${esc($m(m.v))}</span></div><div class="meter" style="height:8px;margin-top:4px"><i style="width:${(m.v/mx*100).toFixed(1)}%;background:${CCOL[m.c]||'#3157ff'}"></i></div></div>`).join('')||'<p class="muted">Nothing yet.</p>';
@@ -371,7 +372,7 @@ function renderSpending(){
 function renderBudget(){
   const st=S.settings||{};
   if(S.settings&&!(S.settings.plan||[]).some(p=>p.id==='invest'))S.settings.plan=[...(S.settings.plan||[]),{id:'invest',name:'Investing (TFSA / RRSP / FHSA)',amount:0}];
-  sugInfo();
+  sugInfo();renderPending();
   if(document.activeElement?.closest?.('#v-budget')) {renderMath();return}
   renderCats();
   $('#incTJ').value=st.income?.TJ??'';$('#incOla').value=st.income?.Ola??'';
@@ -431,7 +432,7 @@ $('#v-budget').addEventListener('input',e=>{const st=S.settings;if(!st)return;
   renderMath()});
 $('#v-budget').addEventListener('click',e=>{const rm=e.target.dataset?.rm;if(rm&&S.settings){S.settings.fixed=S.settings.fixed.filter(f=>f.id!==rm);renderBudget()}});
 $('#addFixed').addEventListener('click',()=>{if(!S.settings)return;S.settings.fixed=[...(S.settings.fixed||[]),{id:uid(),name:'New bill',amount:0}];renderBudget()});
-$('#saveBudget').addEventListener('click',async()=>{const st=S.settings;if(!st)return;try{await write('app/settings',{income:st.income,fixed:st.fixed,plan:st.plan,incomeEstimated:false},true);toast('Budget saved');logEntry('updated the budget')}catch(err){}});
+$('#saveBudget').addEventListener('click',async e=>{e.currentTarget.blur();const st=S.settings;if(!st)return;try{const w=await saveBudgetChange({income:st.income,fixed:st.fixed,plan:st.plan},{incomeEstimated:false});if(!w)return;if(w==='now')toast('Budget saved');logEntry('updated the budget')}catch(err){}});
 
 /* ---------- check-in ---------- */
 $('#openCheckin').addEventListener('click',()=>{
@@ -1123,9 +1124,9 @@ $('#stratCards').addEventListener('click',async e=>{const b=e.target.closest('[d
   let plan=[...(S.settings.plan||[])];for(const k of Object.keys(names)){if(!plan.some(p=>p.id===k))plan.push({id:k,name:names[k],amount:0})}
   plan=plan.map(p=>names[p.id]?{...p,amount:a[p.id]}:p);
   const b0=budgetNums();
-  try{await write('app/settings',{plan,strategy:{key:sx.key,method,at:Date.now()}},true);
-    const b1=budgetNums();
-    notify(`New plan: ${sx.name} (${METHODS[method][0].toLowerCase()})`,`${sx.desc}`,[
+  try{const w=await saveBudgetChange({plan},{strategy:{key:sx.key,method,at:Date.now()}});if(!w)return;
+    const b1=w==='next'?previewNums({plan}):budgetNums();
+    notify(`${w==='next'?'Scheduled for '+monthStartLabel(nextMonthKey())+': ':'New plan: '}${sx.name} (${METHODS[method][0].toLowerCase()})`,`${sx.desc}`,[
       ...Object.keys(names).map(k=>({label:names[k]+' / month',from:cur[k],to:a[k]})),
       {label:'Monthly spending budget',from:Math.round(b0.flexBudget),to:Math.round(b1.flexBudget)},
       {label:"Today's spending amount",from:Math.round(b0.dailyStart),to:Math.round(b1.dailyStart)},
@@ -1310,6 +1311,59 @@ document.addEventListener('click',async e=>{
 
 document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if(!b)return;const t=b.dataset.edit?document.getElementById(b.dataset.edit):b.closest('.card');if(!t)return;const on=t.classList.toggle('editing');b.classList.toggle('on',on);b.textContent=on?'Done':'Edit';b.setAttribute('aria-pressed',on)});
 
+/* ---------- budget history & scheduled changes ---------- */
+S.budgets=S.budgets||{};
+const BKEYS=['income','fixed','plan','catBudgets'];
+const curMonth=()=>todayStr().slice(0,7);
+const nextMonthKey=(k=curMonth())=>{const[y,m]=k.split('-').map(Number);return m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,'0')}`};
+const monthStartLabel=k=>new Date(+k.slice(0,4),+k.slice(5,7)-1,1).toLocaleDateString('en-CA',{month:'long',day:'numeric'});
+const clone=o=>JSON.parse(JSON.stringify(o??null));
+function pickBudget(o){const r={};BKEYS.forEach(k=>{if(o&&o[k]!==undefined&&o[k]!==null)r[k]=clone(o[k])});return r}
+const planAmts=pl=>{const g=id=>+((pl||[]).find(x=>x.id===id)?.amount||0);return {attack:g('attack'),emergency:g('emergency'),house:g('house'),invest:g('invest')}};
+/* the budget that applied to month k: live settings for this month, the saved snapshot for past months */
+function budgetFor(k){if(k===curMonth())return S.settings?{...pickBudget(S.settings),debt:debtPayments()}:null;return S.budgets[k]||null}
+function flexOf(b){if(!b)return null;const inc=(+b.income?.TJ||0)+(+b.income?.Ola||0),fx=(b.fixed||[]).reduce((a,f)=>a+(+f.amount||0),0),pl=(b.plan||[]).reduce((a,x)=>a+(+x.amount||0),0);return inc-fx-(+b.debt||0)-pl}
+let snapT=null;
+function syncBudgetSnap(){clearTimeout(snapT);snapT=setTimeout(async()=>{if(!db||!S.canWrite||!S.loaded||!S.settings)return;const k=curMonth(),want={...pickBudget(S.settings),debt:Math.round(debtPayments())},have=S.budgets[k];
+  if(have&&JSON.stringify(pickBudget(have))===JSON.stringify(pickBudget(want))&&Math.round(+have.debt||0)===want.debt)return;try{await write('budgets/'+k,{...want,at:Date.now()})}catch(e){}},1500)}
+let applyingPending=false;
+async function applyPendingIfDue(){const pd=S.settings?.pending;if(!pd||!pd.from||pd.from>curMonth()||applyingPending||!S.canWrite)return;applyingPending=true;
+  const before=pickBudget(S.settings),fields=pickBudget(pd);
+  try{await write('app/settings',{...fields,...(pd.strategy?{strategy:pd.strategy}:{}),pending:null},true);
+    notify('Scheduled budget change started',`The budget change ${pd.by?pd.by+' ':''}scheduled for ${monthStartLabel(pd.from)} is now active.`,budgetDiff(before,{...before,...fields}),'budget')}catch(e){}finally{applyingPending=false}}
+function budgetDiff(a,b){const ch=[],inc=o=>(+o.income?.TJ||0)+(+o.income?.Ola||0);
+  if(inc(a)!==inc(b))ch.push({label:'Take-home pay / month',from:inc(a),to:inc(b)});
+  const names=new Set([...(a.fixed||[]),...(b.fixed||[])].map(f=>f.name));names.forEach(n=>{const x=(a.fixed||[]).find(f=>f.name===n),y=(b.fixed||[]).find(f=>f.name===n);if(+(x?.amount)!==+(y?.amount))ch.push({label:'Bill: '+n,from:x?+x.amount:null,to:y?+y.amount:null})});
+  const ids=new Set([...(a.plan||[]),...(b.plan||[])].map(p=>p.id));ids.forEach(id=>{const x=(a.plan||[]).find(p=>p.id===id),y=(b.plan||[]).find(p=>p.id===id);if(+(x?.amount||0)!==+(y?.amount||0))ch.push({label:(y||x).name+' / month',from:+(x?.amount||0),to:+(y?.amount||0)})});
+  const cs=new Set([...Object.keys(a.catBudgets||{}),...Object.keys(b.catBudgets||{})]);cs.forEach(c=>{const x=a.catBudgets?.[c],y=b.catBudgets?.[c];if(x!==y)ch.push({label:'Spending limit: '+c,from:x??null,to:y??null})});
+  return ch}
+function previewNums(fields){const keep=S.settings;S.settings={...(S.savedSettings||keep),...clone(fields)};try{return budgetNums()}finally{S.settings=keep}}
+/* ask when a budget change should start; resolves 'now' | 'next' | null */
+function askWhen(fields){return new Promise(res=>{const d=$('#whenDlg'),nk=nextMonthKey(),b0=previewNums({}),b1=previewNums(fields),pd=S.settings?.pending;
+  $('#whenNowSub').textContent=`Counts for all of ${mLabel(curMonth())}, including what's already spent. Today's amount: ${$m(b0.todayLeft)} → ${$m(b1.todayLeft)}. Goal dates update right away.`;
+  $('#whenNextTitle').textContent='Start on '+monthStartLabel(nk);
+  $('#whenNextSub').textContent=`${mLabel(curMonth())} stays as it is. Nothing changes until then; you'll get an Inbox note when it starts.${pd&&pd.from===nk?' It will be added to the change already scheduled.':''}`;
+  const done=v=>{d.close();res(v)};$('#whenNow').onclick=()=>done('now');$('#whenNext').onclick=()=>done('next');$('#whenCancel').onclick=()=>done(null);d.oncancel=()=>res(null);d.showModal()})}
+async function saveBudgetChange(fields,extra){if(!S.settings)return null;const w=await askWhen(fields);if(!w)return null;
+  if(w==='now'){await write('app/settings',{...clone(fields),...(extra||{})},true);return 'now'}
+  const from=nextMonthKey(),prev=S.settings.pending&&S.settings.pending.from===from?S.settings.pending:{};
+  await write('app/settings',{pending:{...prev,...pickBudget(fields),...(extra?.strategy?{strategy:extra.strategy}:{}),from,by:who(),at:Date.now()}},true);
+  toast('Scheduled for '+monthStartLabel(from));setTimeout(()=>{if(location.hash==='#budget')renderBudget()},60);return 'next'}
+function renderPending(){const el=$('#pendingCard');if(!el)return;const pd=S.settings?.pending;if(!pd||!pd.from){el.hidden=true;el.innerHTML='';return}
+  const cur=pickBudget(S.settings),after={...cur,...pickBudget(pd)},ch=budgetDiff(cur,after);
+  const f0=forecast(planAmts(cur.plan)),f1=forecast(planAmts(after.plan)),fl0=flexOf({...cur,debt:debtPayments()}),fl1=flexOf({...after,debt:debtPayments()});
+  const dd=(x,y)=>x==null||y==null||x===y?'':y<x?` <span class="pill p-g">${x-y} mo sooner</span>`:` <span class="pill p-r">${y-x} mo later</span>`;
+  const rows=ch.map(c=>`<tr><td>${esc(c.label)}</td><td class="n">${c.from==null?'—':esc($m(c.from))}</td><td class="n"><b>${c.to==null?'removed':esc($m(c.to))}</b></td></tr>`).join('');
+  const goals=[['Cards paid off',f0.cards,f1.cards],['CRA cleared',f0.cra,f1.cra],['Emergency fund full',f0.emergency,f1.emergency],['Home fund ready',f0.home,f1.home]].map(r=>`<tr><td>${r[0]}</td><td class="n">${esc(when(r[1]))}</td><td class="n"><b>${esc(when(r[2]))}</b>${dd(r[1],r[2])}</td></tr>`).join('');
+  el.hidden=false;el.innerHTML=`<details class="acc" open><summary><b>📅 Scheduled for ${esc(monthStartLabel(pd.from))}</b> <span class="muted small">${pd.by?'set by '+esc(pd.by):''}</span></summary>
+  <p class="small muted" style="margin:6px 0">Your current budget runs until then. Goal dates elsewhere in the app show the current budget until this starts.</p>
+  <div class="scroll"><table class="chg"><thead><tr><th>Change</th><th class="n">Now</th><th class="n">From ${esc(monthStartLabel(pd.from))}</th></tr></thead><tbody>${rows||'<tr><td colspan="3" class="muted">No differences</td></tr>'}<tr><td>Monthly spending money</td><td class="n">${esc($m(fl0))}</td><td class="n"><b>${esc($m(fl1))}</b></td></tr></tbody></table></div>
+  <h4 style="margin:12px 0 6px">Effect on goals</h4><div class="scroll"><table class="chg"><thead><tr><th>Goal</th><th class="n">Current budget</th><th class="n">With this change</th></tr></thead><tbody>${goals}</tbody></table></div>
+  <div class="row" style="margin-top:10px"><button class="ghost" type="button" id="pdCancel">Cancel scheduled change</button><button class="go" type="button" id="pdNow">Start it now instead</button></div></details>`;
+  $('#pdCancel').onclick=async()=>{const keep=clone(pd);try{await write('app/settings',{pending:null},true);offerUndo('Scheduled change cancelled',()=>write('app/settings',{pending:keep},true))}catch(e){}};
+  $('#pdNow').onclick=async()=>{const before=pickBudget(S.settings);try{await write('app/settings',{...pickBudget(pd),...(pd.strategy?{strategy:pd.strategy}:{}),pending:null},true);notify('Budget change started early','Started the scheduled budget change now.',budgetDiff(before,{...before,...pickBudget(pd)}),'budget');toast('Started now')}catch(e){}};
+}
+
 /* ---------- budget suggestions & category limits ---------- */
 /* already counted elsewhere (debt minimums / logged payments) — never part of averages, fixed bills or limits */
 const NODBL=new Set(['Debt payments','Extra debt payment']);
@@ -1413,7 +1467,7 @@ $('#sugOut').addEventListener('click',async e=>{
   if(e.target.id==='sugCancel'){SUG=null;$('#sugOut').hidden=true;return}
   if(e.target.id!=='sugApply')return;
   const prev={fixed:S.settings.fixed,plan:S.settings.plan,catBudgets:S.settings.catBudgets||{}},a=sugAccepted();
-  try{await write('app/settings',{...a,incomeEstimated:false},true);{const ch=[];a.fixed.forEach(f=>{const o=(prev.fixed||[]).find(x=>x.name===f.name);ch.push({label:'Bill: '+f.name,from:o?+o.amount:null,to:+f.amount})});a.plan.forEach(p=>{const o=(prev.plan||[]).find(x=>x.id===p.id);ch.push({label:p.name+' / month',from:o?+o.amount:0,to:+p.amount})});Object.entries(a.catBudgets).forEach(([c,v])=>ch.push({label:'Spending limit: '+c,from:prev.catBudgets?.[c]??null,to:v}));notify('Budget updated from the suggestion','Applied the suggested budget. Bills, goal transfers and spending limits below.',ch,'budget')}SUG=null;$('#sugOut').hidden=true;confetti();toast('New budget applied');logEntry('applied a suggested budget');
+  try{const w=await saveBudgetChange(a,{incomeEstimated:false});if(!w)return;const nx=w==='next';{const ch=[];a.fixed.forEach(f=>{const o=(prev.fixed||[]).find(x=>x.name===f.name);ch.push({label:'Bill: '+f.name,from:o?+o.amount:null,to:+f.amount})});a.plan.forEach(p=>{const o=(prev.plan||[]).find(x=>x.id===p.id);ch.push({label:p.name+' / month',from:o?+o.amount:0,to:+p.amount})});Object.entries(a.catBudgets).forEach(([c,v])=>ch.push({label:'Spending limit: '+c,from:prev.catBudgets?.[c]??null,to:v}));notify(nx?'Suggested budget scheduled for '+monthStartLabel(nextMonthKey()):'Budget updated from the suggestion',nx?'This month stays as it is. These changes start next month.':'Applied the suggested budget. Bills, goal transfers and spending limits below.',ch,'budget')}SUG=null;$('#sugOut').hidden=true;confetti();if(nx){renderBudget();return}toast('New budget applied');logEntry('applied a suggested budget');
     if(typeof offerUndo==='function')offerUndo('Budget updated',()=>write('app/settings',prev,true));renderBudget()}catch(err){}
 });
 function renderCats(){
@@ -1424,8 +1478,8 @@ function renderCats(){
 }
 function catLeftPill(){const b=budgetNums(),tot=$$('[data-cb]').reduce((a,i)=>a+(+i.value||0),0);$('#catLeft').textContent=`${$m(tot)} of ${$m(b.flexBudget)} assigned`;$('#catLeft').className='pill '+(tot>b.flexBudget?'p-r':'p-g')}
 $('#catList').addEventListener('input',catLeftPill);
-$('#saveCats').addEventListener('click',async()=>{const cb={};$$('[data-cb]').forEach(i=>{if(i.value!=='')cb[i.dataset.cb]=+i.value||0});try{await write('app/settings',{catBudgets:cb},true);toast('Limits saved');logEntry('updated spending limits')}catch(e){}});
-function limitBar(c,v){const L=S.settings?.catBudgets?.[c];if(!L)return'';const p=v/L;return `<div class="lim"><div class="meter"><i style="width:${Math.min(100,p*100).toFixed(1)}%;background:${p>1?'#ff5d73':p>.8?'#ffb703':'#3fbf5f'}"></i></div><div class="small muted">${esc($m(v))} of ${esc($m(L))}${p>1?' · over by '+esc($m(v-L)):' · '+esc($m(L-v))+' left'}</div></div>`}
+$('#saveCats').addEventListener('click',async()=>{const cb={};$$('[data-cb]').forEach(i=>{if(i.value!=='')cb[i.dataset.cb]=+i.value||0});try{const w=await saveBudgetChange({catBudgets:cb});if(!w)return;if(w==='now')toast('Limits saved');logEntry('updated spending limits')}catch(e){}});
+function limitBar(c,v,k){const L=(k?budgetFor(k):S.settings)?.catBudgets?.[c];if(!L)return'';const p=v/L;return `<div class="lim"><div class="meter"><i style="width:${Math.min(100,p*100).toFixed(1)}%;background:${p>1?'#ff5d73':p>.8?'#ffb703':'#3fbf5f'}"></i></div><div class="small muted">${esc($m(v))} of ${esc($m(L))}${p>1?' · over by '+esc($m(v-L)):' · '+esc($m(L-v))+' left'}</div></div>`}
 function renderWatch(){
   const cb=S.settings?.catBudgets||{},k=todayStr().slice(0,7),spent={};monthTx(k).forEach(t=>{if(FLEX.has(t.cat))spent[t.cat]=(spent[t.cat]||0)+(+t.amt||0)});
   const rows=Object.entries(cb).filter(([,L])=>L>0).map(([c,L])=>[c,spent[c]||0,L]).sort((a,b)=>b[1]/b[2]-a[1]/a[2]).slice(0,4);
@@ -1497,7 +1551,7 @@ $('#smart').addEventListener('click',async e=>{
   const got=new Set(),need=['settings','debts','goals','tasks','txns','log'];
   const ready=k=>{got.add(k);if(need.every(n=>got.has(n))&&!S.loaded){S.loaded=true;clearTimeout(timer);if(S.canWrite)status('');if(!S.settings)status('Your plan hasn\'t been set up yet.');route()}else if(S.loaded)render()};
   const err=e=>{if(e?.code==='revoked')status('Access to this page changed.');else status('Lost connection to your data. Reload to try again.')};
-  db.doc('app/settings').onSnapshot(s=>{S.settings=s.exists?JSON.parse(JSON.stringify(s.data())):null;if(!document.activeElement?.closest?.('#v-budget')||!S.loaded)ready('settings');else renderMath()},err);
+  db.doc('app/settings').onSnapshot(s=>{S.settings=s.exists?JSON.parse(JSON.stringify(s.data())):null;S.savedSettings=s.exists?JSON.parse(JSON.stringify(s.data())):null;if(!document.activeElement?.closest?.('#v-budget')||!S.loaded)ready('settings');else renderMath()},err);
   db.doc('app/coach').onSnapshot(s=>{S.coach=s.exists?s.data():null;if(S.loaded)render()},()=>{});
   const col=(name,key,q)=>(q||db.collection(name)).onSnapshot(s=>{S[key]=s.docs.map(d=>({id:d.id,...d.data()}));ready(name)},err);
   db.collection('holdings').onSnapshot(s=>{S.holdings=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
@@ -1505,6 +1559,7 @@ $('#smart').addEventListener('click',async e=>{
   db.collection('nwhist').onSnapshot(s=>{S.nwhist=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&/today|accounts/.test(location.hash||'#today')){nwChart($('#nwChart'));nwChart($('#nwSpark'),true)}},()=>{});
   db.collection('payments').onSnapshot(s=>{S.payments=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
   db.collection('inbox').orderBy('at','desc').limit(80).onSnapshot(s=>{S.inbox=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderBell();if($('#inboxDlg').open)renderInbox()}},()=>{});
+  db.collection('budgets').onSnapshot(s=>{const m={};s.docs.forEach(d=>m[d.id]=d.data());S.budgets=m;if(S.loaded){syncBudgetSnap();if(location.hash==='#spending')renderSpending()}},()=>{});
   db.collection('slips').onSnapshot(s=>{S.slips=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
   db.doc('app/taxstatus').onSnapshot(s=>{S.taxstatus=s.exists?s.data():{};if(S.loaded)render()},()=>{});
   db.doc('app/taxcoach').onSnapshot(s=>{S.taxcoach=s.exists?s.data():null;if(S.loaded)render()},()=>{});
