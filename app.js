@@ -184,7 +184,7 @@ const medal=(c)=>`<svg viewBox="0 0 48 48"><path d="M16 4h6l2 10-6 2zM32 4h-6l-2
 function render(){
   if(!S.loaded) return;
   applyEst();fillPayPickers();
-  applyPendingIfDue();syncBudgetSnap();quarterReminder();autoTickTasks();taskReminders();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
+  applyPendingIfDue();syncBudgetSnap();quarterReminder();autoTickTasks();taskReminders();esopAutoLog();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
   renderLevel();
   const v=(location.hash.slice(1))||'today';
   if(v==='today'||!VIEWS.includes(v)) renderToday();
@@ -372,8 +372,9 @@ function renderWhatIf(){
   const hs=+$('#hsSave').value;$('#hsAmt').textContent=$m(hs)+'/mo';
   const g=S.goals.find(x=>x.id==='house');const have=['house','fhsa-tj','fhsa-ola'].reduce((a,id)=>a+(+S.goals.find(x=>x.id===id)?.current||0),0);
   const need=Math.max(0,(+g?.target||105000)-have),start=sim.months||0,m=Math.ceil(need/hs);
-  $('#hsRes').textContent='Home fund ready by '+addMonths(start+m);
-  $('#hsSub').textContent=`${$m(need)} to save · starts after cards & CRA (${start?addMonths(start):'now'}) · ${m} months of saving${start+m>36?'. Ola goes staff around mid-2029, which speeds this up a lot.':''}`;
+  $('#hsRes').textContent=`At ${$m(hs)}/mo: home fund ready by ${addMonths(start+m)}`;
+  let cfH=null;try{cfH=forecast(currentAmounts()).home}catch(e){}
+  $('#hsSub').textContent=`${$m(need)} to save · this what-if starts saving only after cards & CRA (${start?addMonths(start):'now'}) · ${m} months of saving.${cfH!=null?` Your current plan says ${when(cfH)}: it also adds payments that free up along the way (e.g. the car loan once it's paid off) and the home fund amount in Budget setup.`:''}${start+m>36?' Ola going staff around mid-2029 would speed this up (not included).':''}`;
 }
 /* ---------- debts & goals (categorised) ---------- */
 const DCATS=[['card','Credit cards','#ff5d73'],['tax','Taxes owed (CRA)','#ffb703'],['loc','Lines of credit','#8b5cf6'],['student','Student loans','#00b8a9'],['vehicle','Vehicle','#3157ff'],['other','Other loans','#868e96']];
@@ -492,8 +493,9 @@ function renderBudget(){
   if(budgetDirty&&!arguments[0]){renderMath();return}
   if(!budgetDirty||!$$('#catList [data-cb]').length)renderCats();
   $('#incTJ').value=st.income?.TJ??'';$('#incOla').value=st.income?.Ola??'';
-  $('#fixedList').innerHTML=(st.fixed||[]).map(f=>`<div class="form" style="grid-template-columns:minmax(0,1fr) 130px 44px" data-fx="${esc(f.id)}"><input value="${esc(f.name)}" data-k="name" aria-label="Bill name"><input type="number" inputmode="decimal" value="${esc(f.amount||'')}" placeholder="0" data-k="amount" aria-label="Amount"><button type="button" class="ghost" data-rm="${esc(f.id)}" aria-label="Remove">×</button></div>`).join('');
-  $('#planList').innerHTML=(st.plan||[]).map(p=>`<label>${esc(p.name)}<input type="number" inputmode="decimal" data-plan="${esc(p.id)}" value="${esc(p.amount||0)}"></label>`).join('');
+  $('#fixedList').innerHTML=(st.fixed||[]).map(f=>`<div class="form fxrow" style="grid-template-columns:minmax(0,1fr) 130px 44px" data-fx="${esc(f.id)}"><input value="${esc(f.name)}" data-k="name" aria-label="Bill name"><input type="number" inputmode="decimal" value="${esc(f.amount||'')}" placeholder="0" data-k="amount" aria-label="Amount"><button type="button" class="ghost" data-rm="${esc(f.id)}" aria-label="Remove">×</button></div>`).join('');
+  const clash=esopBudgetClash();
+  $('#planList').innerHTML=(st.plan||[]).map(p=>`<label>${esc(p.name)}<input type="number" inputmode="decimal" data-plan="${esc(p.id)}" value="${esc(p.amount||0)}"></label>${p.id==='invest'&&clash?`<div class="small" style="margin:-4px 0 8px;padding:8px 10px;border-radius:10px;background:var(--soft)">⚠️ ${esc($m(clash.inv))} matches ${esc(clash.person)}'s ${esc(clash.employer)} payroll contribution (${esc($m(clash.emp))}/mo). That money already comes off the paycheque before take-home, so listing it here takes it out twice. Share-plan contributions are tracked automatically on the Invest page. <button type="button" class="ghost small" id="invClash" style="min-height:30px;margin-top:4px">Set Investing to $0</button></div>`:''}`).join('');
   renderMath();
 }
 function renderMath(){
@@ -762,7 +764,7 @@ $('#pvSave').addEventListener('click',async()=>{
     }
     {const ds=fresh.map(t=>t.date).sort(),sm=STMTSUM?{accountType:STMTSUM.accountType||'',statementDate:STMTSUM.statementDate||'',closingBalance:+STMTSUM.closingBalance||null,minimumPayment:+STMTSUM.minimumPayment||null,interestRate:+STMTSUM.interestRate||null,creditLimit:+STMTSUM.creditLimit||null,paymentDueDate:STMTSUM.paymentDueDate||''}:null;
       write('stmtlog/'+uid(),{account:acct,who:wh,from:ds[0],to:ds[ds.length-1],count:fresh.length,months:Object.keys(byM).sort(),summary:sm,at:Date.now(),by:who()}).catch(()=>{})}
-    toast(`Saved ${fresh.length} transactions`);setTimeout(()=>proposeFromStatement(acct),400);logEntry(`added ${fresh.length} transactions from ${acct}`);
+    toast(`Saved ${fresh.length} transaction${fresh.length===1?"":"s"}`);setTimeout(()=>proposeFromStatement(acct),400);logEntry(`added ${fresh.length} transactions from ${acct}`);
     $('#impMsg').textContent=`Saved ${fresh.length} from ${acct}${replaced?`, replacing ${replaced} quick entr${replaced===1?'y':'ies'}`:''}.`;
     PV=[];$('#preview').hidden=true;$('#fileIn').value='';
   }catch(e){}
@@ -1071,13 +1073,38 @@ const hCost=h=>+h.cost||0;
 const hDay=h=>h.prevClose&&h.price?(+h.price-(+h.prevClose))*(+h.units||0)*((h.currency||'').toUpperCase()==='USD'?fxRate():1):0;
 const pct=(a,b)=>b?(a/b*100):0;
 const sgn=v=>(v>=0?'+':'−')+$m(Math.abs(v));
+/* Portfolio totals.
+   value      = what's yours now (vested). Unvested employee-plan shares are reported separately (P.unvested).
+   put in     = per account: logged deposits − withdrawals (+ starting balance); where nothing is logged, book cost.
+                For an employee share plan with "Your contributions so far", that figure replaces the starting balance
+                (which usually includes the employer match and growth) and monthly payroll entries after it are added.
+   matched    = employer match logged (free money: counted as growth, never as money you put in). */
+function contribSign(c){return c.kind==='withdrawal'?-1:c.kind==='match'?0:1}
 function portfolio(){
-  const H=S.holdings,value=H.reduce((a,h)=>a+hVal(h),0),cost=H.reduce((a,h)=>a+hCost(h),0),day=H.reduce((a,h)=>a+hDay(h),0);
-  const contributed=S.contribs.reduce((a,c)=>a+(c.kind==='withdrawal'?-1:c.kind==='match'?0:1)*(+c.amount||0),0),matched=S.contribs.filter(c=>c.kind==='match').reduce((a,c)=>a+(+c.amount||0),0);
-  const acct={};H.forEach(h=>{const k=String(h.account||'').replace(' (unvested)',''),a=acct[k]=acct[k]||{value:0,cost:0,contrib:0};a.value+=hVal(h);a.cost+=hCost(h)});
-  S.contribs.forEach(c=>{const a=acct[c.account]=acct[c.account]||{value:0,cost:0,contrib:0};a.contrib+=(c.kind==='withdrawal'?-1:c.kind==='match'?0:1)*(+c.amount||0)});
-  return {value,cost,day,contributed,matched,growth:value-contributed,acct};
+  const H=S.holdings,isU=h=>/\(unvested\)/i.test(h.account||'');
+  const value=H.filter(h=>!isU(h)).reduce((a,h)=>a+hVal(h),0),unvested=H.filter(isU).reduce((a,h)=>a+hVal(h),0),cost=H.filter(h=>!isU(h)).reduce((a,h)=>a+hCost(h),0),day=H.reduce((a,h)=>a+hDay(h),0);
+  const plans={};for(const e of S.esop||[])if(+e.contribEmp>0)plans[e.person+' ESOP']=e;
+  const counts=c=>{const e=plans[c.account];if(!e)return true;if(c.kind==='starting')return false;if(c.auto&&e.contribAsOf&&c.date<=e.contribAsOf)return false;return true};
+  /* unvested shares sit with their plan account (a.unv) so growth compares like with like: what you put in vs all the shares it bought, match included */
+  const acct={};H.forEach(h=>{const k=String(h.account||'').replace(/\s*\(unvested\)/i,''),a=acct[k]=acct[k]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};if(isU(h)){a.unv+=hVal(h);return}a.value+=hVal(h);a.cost+=hCost(h)});
+  let matched=0;
+  S.contribs.forEach(c=>{if(!counts(c))return;const a=acct[c.account]=acct[c.account]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};a.logged=true;if(c.kind==='match'){a.matched+=+c.amount||0;matched+=+c.amount||0}a.contrib+=contribSign(c)*(+c.amount||0)});
+  for(const [k,e] of Object.entries(plans)){const a=acct[k]=acct[k]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};a.logged=true;a.contrib+=+e.contribEmp||0;a.matched+=+e.contribMatch||0;matched+=+e.contribMatch||0}
+  let contributed=0,growth=0;for(const a of Object.values(acct)){a.basis=a.logged?a.contrib:a.cost;contributed+=a.basis;growth+=a.value+a.unv-a.basis}
+  const loggedAll=Object.values(acct).every(a=>a.logged||!a.value);
+  return {value,unvested,cost,day,contributed,matched,growth,acct,loggedAll};
 }
+/* ---------- chart hover: vertical guide, dots on each line and a value box (mouse, pen or finger) ---------- */
+function chartHover(svg,{xs,series,label,top=10,bottom}){const fig=svg.parentElement;if(!fig)return;let tip=fig.querySelector('.ctip');if(!tip){tip=document.createElement('div');tip.className='ctip';tip.hidden=true;fig.appendChild(tip)}
+  const NS='http://www.w3.org/2000/svg',g=document.createElementNS(NS,'g');g.setAttribute('class','chov');g.style.display='none';
+  const H=svg.clientHeight||240,ln=document.createElementNS(NS,'line');ln.setAttribute('y1',top);ln.setAttribute('y2',bottom??H-24);ln.setAttribute('stroke','currentColor');ln.setAttribute('opacity','.35');ln.setAttribute('stroke-dasharray','3 3');g.appendChild(ln);
+  const dots=series.map(se=>{const d=document.createElementNS(NS,'circle');d.setAttribute('r','5');d.setAttribute('fill',se.color);d.setAttribute('stroke','#fff');d.setAttribute('stroke-width','2');g.appendChild(d);return d});svg.appendChild(g);
+  const show=ev=>{const r=svg.getBoundingClientRect(),px=(ev.touches?ev.touches[0].clientX:ev.clientX)-r.left;let i=0,best=1e9;xs.forEach((x,k)=>{const dd=Math.abs(x-px);if(dd<best){best=dd;i=k}});
+    g.style.display='';ln.setAttribute('x1',xs[i]);ln.setAttribute('x2',xs[i]);series.forEach((se,k)=>{const v=se.vals[i];if(v==null){dots[k].style.display='none';return}dots[k].style.display='';dots[k].setAttribute('cx',xs[i]);dots[k].setAttribute('cy',se.y(v))});
+    tip.innerHTML=`<b>${esc(label(i))}</b>`+series.filter(se=>se.vals[i]!=null).map(se=>`<div><span class="sw" style="background:${se.color}"></span>${esc(se.name)}: <b>${esc($m(se.vals[i]))}</b></div>`).join('');tip.hidden=false;
+    const tw=tip.offsetWidth,left=xs[i]+14+tw>r.width?xs[i]-14-tw:xs[i]+14;tip.style.left=Math.max(4,left)+'px';tip.style.top=top+'px'};
+  const hide=()=>{g.style.display='none';tip.hidden=true};
+  svg.onpointermove=show;svg.onpointerdown=show;svg.onpointerleave=hide;svg.ontouchmove=e=>{show(e)};svg.style.touchAction='pan-y'}
 function growthChart(){
   const pts=[...S.valhist].sort((a,b)=>a.id<b.id?-1:1).slice(-180);
   const s=$('#gChart');if(!s)return;
@@ -1090,25 +1117,28 @@ function growthChart(){
   const ticks=[0,.5,1].map(f=>vmax*f);
   s.innerHTML=`<defs><linearGradient id="ga" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#00b8a9" stop-opacity=".35"/><stop offset="1" stop-color="#00b8a9" stop-opacity="0"/></linearGradient></defs>
   ${ticks.map(t=>`<line x1="${P.l}" x2="${W-P.r}" y1="${y(t)}" y2="${y(t)}" stroke="currentColor" opacity=".1"/><text x="${P.l-6}" y="${y(t)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${esc(W<520?'':$m(t))}</text>`).join('')}
-  <path d="${area}" fill="url(#ga)"/><path d="${line('contributed')}" fill="none" stroke="#8b5cf6" stroke-width="2.5" stroke-dasharray="6 5"/>
-  <path d="${line('value')}" fill="none" stroke="#00b8a9" stroke-width="3" stroke-linejoin="round"/>
+  ${pts.length>=7?`<path d="${area}" fill="url(#ga)"/>`:''}<path d="${line('contributed')}" fill="none" stroke="#8b5cf6" stroke-width="2.5" stroke-dasharray="6 5"/>
+  <path d="${line('value')}" fill="none" stroke="#00b8a9" stroke-width="3" stroke-linejoin="round"/>${pts.length<15?pts.map((p,i)=>`<circle cx="${x(i).toFixed(1)}" cy="${y(+p.value||0).toFixed(1)}" r="4" fill="#00b8a9"/>`).join(''):''}
   <text x="${P.l}" y="${H-6}" font-size="11" fill="currentColor" opacity=".6">${esc(pts[0].id)}</text><text x="${W-P.r}" y="${H-6}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${esc(pts[pts.length-1].id)}</text>`;
+  chartHover(s,{xs:pts.map((p,i)=>x(i)),top:P.t,bottom:H-P.b,label:i=>new Date(pts[i].id+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'}),series:[{name:'Worth',color:'#00b8a9',vals:pts.map(p=>+p.value||0),y},{name:'Put in',color:'#8b5cf6',vals:pts.map(p=>+p.contributed||0),y}]});
 }
 const gro=new ResizeObserver(()=>growthChart());
 function project(start,monthly,rate,years){let v=start;for(let m=0;m<years*12;m++)v=v*(1+rate/12)+monthly;return v}
 function renderPortfolio(){
   const P=portfolio(),p=riskProfile();
   const asOf=S.holdings.map(h=>h.priceAsOf).filter(Boolean).sort().pop();
-  $('#gTiles').innerHTML=[['t3','What it\'s worth now',$m(P.value),asOf?'using prices from '+asOf:'add what you own below'],['t1','Money you put in',$m(P.contributed),'your deposits, minus anything taken out'],[P.growth>=0?'t2':'t4',P.growth>=0?'How much it grew':'How much it dropped',sgn(P.growth),P.contributed?(P.growth>=0?'+':'')+pct(P.growth,P.contributed).toFixed(1)+'% on top of what you put in'+(P.matched?` · incl. ${$m(P.matched)} employer match`:''):'log contributions to see this'],[P.day>=0?'t2':'t4','Change since yesterday',sgn(P.day),'how much the value moved in one day']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
+  $('#gTiles').innerHTML=[['t3','What it\'s worth now',$m(P.value),(P.unvested?`+ ${$m(P.unvested)} unvested shares (yours once they vest) · `:'')+(asOf?'prices from '+asOf:'add what you own below')],['t1','Money you put in',$m(P.contributed),P.loggedAll?'your deposits, minus anything taken out':'deposits logged, or book cost where none are logged'],[P.growth>=0?'t2':'t4',P.growth>=0?'How much it grew':'How much it dropped',sgn(P.growth),P.contributed?(P.growth>=0?'+':'')+pct(P.growth,P.contributed).toFixed(1)+'% on top of what you put in'+(P.matched?` · incl. ${$m(P.matched)} employer match`:'')+(P.unvested?' and unvested shares':''):'log contributions to see this'],[P.day>=0?'t2':'t4','Change since yesterday',sgn(P.day),'how much the value moved in one day']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
   growthChart();gro.observe($('#gChart'));
   const A=Object.entries(P.acct).sort((a,b)=>b[1].value-a[1].value);
-  $('#gAccts').innerHTML=A.map(([n,a])=>{const g=a.value-(a.contrib||a.cost);return `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><b>${esc(n)}</b><span class="num">${esc($m(a.value))} ${a.value>0?`<span class="pill ${g>=0?'p-g':'p-r'}">${esc(sgn(g))}</span>`:`<span class="pill p-y">${esc($m(a.contrib))} cash to invest</span>`}</span></div>`}).join('')||'<p class="muted small">No accounts yet.</p>';
-  const monthly=+((S.settings?.plan||[]).find(x=>x.id==='invest')?.amount||0),yrs=yrsUntil(2045),yrs2=yrsUntil(2050);
-  $('#gProj').innerHTML=`<div class="small muted">If you keep adding ${esc($m(monthly))} a month (change it under Budget setup → Investing), here's roughly what it could become. Nobody knows the future, so we show three speeds of growth.</div>
-   <div class="grid g3" style="margin-top:8px">${[[.04,'Slow: 4%'],[.06,'Medium: 6%'],[.08,'Fast: 8%']].map(([r,l])=>`<div class="card" style="padding:12px;box-shadow:none"><div class="small muted">${l} a year</div><div class="num" style="font-size:20px">${esc($m(project(P.value,monthly,r,yrs)))}</div><div class="small muted">by 2045 · ${esc($m(project(P.value,monthly,r,yrs2)))} by 2050</div></div>`).join('')}</div>
+  $('#gAccts').innerHTML=A.map(([n,a])=>{const g=a.value+a.unv-a.basis;return `<div class="row" style="padding:8px 0;border-bottom:1px solid var(--line)"><b>${esc(n)}</b><span class="num">${esc($m(a.value))} ${a.value>0?`<span class="pill ${g>=0?'p-g':'p-r'}">${esc(sgn(g))}</span>`:`<span class="pill p-y">${esc($m(a.contrib))} cash to invest</span>`}</span></div>`}).join('')||'<p class="muted small">No accounts yet.</p>';
+  /* long-term money only: FHSA is house money (spent ~2029), so it's left out; ESOP payroll keeps going in every month */
+  const fhsa=S.holdings.filter(h=>/FHSA/i.test(h.account||'')).reduce((a,h)=>a+hVal(h),0),startV=P.value+P.unvested-fhsa;
+  const planInv=+((S.settings?.plan||[]).find(x=>x.id==='invest')?.amount||0),clash=esopBudgetClash(),esopMo=esopTotalMonthly(),monthly=(clash?0:planInv)+esopMo,yrs=yrsUntil(2045),yrs2=yrsUntil(2050);
+  $('#gProj').innerHTML=`<div class="small muted">Starting from ${esc($m(startV))}${fhsa?` (leaves out ${esc($m(fhsa))} in FHSAs, which is house money)`:''} and adding ${esc($m(monthly))} a month: ${esopMo?`${esc($m(esopMo))} through the share plan (you + match, every payday)`:''}${esopMo&&planInv&&!clash?' + ':''}${planInv&&!clash?`${esc($m(planInv))} from Budget setup → Investing`:''}${!monthly?'nothing yet (set it under Budget setup → Investing)':''}. Nobody knows the future, so we show three speeds of growth.</div>
+   <div class="grid g3" style="margin-top:8px">${[[.04,'Slow: 4%'],[.06,'Medium: 6%'],[.08,'Fast: 8%']].map(([r,l])=>`<div class="card" style="padding:12px;box-shadow:none"><div class="small muted">${l} a year</div><div class="num" style="font-size:20px">${esc($m(project(startV,monthly,r,yrs)))}</div><div class="small muted">by 2045 · ${esc($m(project(startV,monthly,r,yrs2)))} by 2050</div></div>`).join('')}</div>
    <p class="small muted" style="margin:6px 0 0">A guess, not a promise: real growth goes up and down every year, and fees, taxes and rising prices aren't included.</p>`;
   // donut by asset type
-  const H=S.holdings,tot=P.value,by={};H.forEach(h=>{by[h.cls||'Other']=(by[h.cls||'Other']||0)+hVal(h)});
+  const H=S.holdings,tot=P.value+P.unvested,by={};H.forEach(h=>{by[h.cls||'Other']=(by[h.cls||'Other']||0)+hVal(h)});
   const ent=Object.entries(by).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]);let acc=0;const rr=70,C=2*Math.PI*rr;
   $('#hDonut').innerHTML=`<circle cx="100" cy="100" r="${rr}" fill="none" stroke="var(--soft)" stroke-width="30"/>`+ent.map(([c,v])=>{const len=v/tot*C,s=`<circle cx="100" cy="100" r="${rr}" fill="none" stroke="${ACOL[c]||'#868e96'}" stroke-width="30" stroke-dasharray="${Math.max(0,len-1.5).toFixed(1)} ${C.toFixed(1)}" stroke-dashoffset="${(-acc).toFixed(1)}" transform="rotate(-90 100 100)"/>`;acc+=len;return s}).join('')+`<text x="100" y="98" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="22" fill="currentColor">${esc($m(tot))}</text><text x="100" y="120" text-anchor="middle" font-size="12" fill="currentColor" opacity=".6">invested</text>`;
   $('#hLeg').innerHTML=ent.map(([c,v])=>`<div class="r"><span class="sw" style="background:${ACOL[c]||'#868e96'}"></span><span>${esc(c)}</span><span class="num">${(v/tot*100).toFixed(0)}%</span></div>`).join('')||'<p class="muted small">No holdings yet. Tap Add holding.</p>';
@@ -1177,11 +1207,30 @@ function esopInsights(e){
   if(+e.split?.RRSP>0)out.push(['p-t',`${e.split.RRSP}% goes to your RRSP before tax, so it also lowers the tax taken off each paycheque. These count against your RRSP room: check it in My CRA (it updates once the 2024–2025 returns are filed) and include the RRSP slip BMO sends in February when you file.`]);
   if(+e.split?.EPSP>0||(!e.split&&(e.empAcct==='EPSP'||!e.empAcct)))out.push(['p-t','Directing your own contributions to the TFSA (after-tax) or RRSP (pre-tax) keeps future growth tax-sheltered, instead of the taxable EPSP.']);
   if((+e.bbr||0)>=(+e.rules?.dpspBbrLimit||Infinity))out.push(['p-t',`With a BBR of ${$m(e.bbr)} (at or above ${$m(e.rules.dpspBbrLimit)}), BMO's match goes to the non-sheltered EPSP and is taxed as income on your T4. Below that, it goes to the tax-sheltered DPSP.`]);
-  const conc=P.value?val/P.value:0;if(conc>.1&&P.value>5000)out.push(['p-r',`${e.employer||'Employer'} shares are ${(conc*100).toFixed(0)}% of your investments. Your job and savings both depend on one company; many planners suggest keeping it near 10%.`]);
+  const all=P.value+P.unvested,conc=all?val/all:0;if(conc>.1&&all>5000)out.push(['p-r',`${e.employer||'Employer'} shares are ${(conc*100).toFixed(0)}% of your investments. Your job and savings both depend on one company; many planners suggest keeping it near 10%.`]);
   const cards=S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0).reduce((a,d)=>a+(+d.balance||0),0),vested=(+e.sharesVested||0)*esopPrice(e);
   if(cards>0&&vested>500)out.push(['p-g',`You have about ${$m(vested)} in vested shares and ${$m(cards)} of card debt at ~20%. Selling vested shares to pay a card is a guaranteed ~20% return; keep contributing to keep the match. Check the plan rules and any tax on the sale first.`]);
   return out;
 }
+/* ---------- ESOP payroll contributions: continuous, logged automatically every month until you leave ----------
+   One deposit (your share) and one match entry per month, with fixed ids so both phones never log twice.
+   Starts the month after "Your contributions so far" was entered (or the month auto-logging began).
+   Stops after "Last payroll date" if you leave the company. */
+const ym=d=>String(d).slice(0,7),ymAdd=(k,n)=>{const [y,m]=k.split('-').map(Number),d=new Date(y,m-1+n,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+function esopMonthly(e){const c=e&&e.pct!==''&&e.pct!=null?esopCalc(e,+e.pct):null;return c?{emp:c.emp/12,match:c.match/12}:{emp:0,match:0}}
+function esopActive(e,k){k=k||ym(todayStr());if(e.endDate&&k>ym(e.endDate))return false;if(e.firstDeduction&&k<ym(e.firstDeduction))return false;return true}
+const esopTotalMonthly=(who0)=>(S.esop||[]).filter(e=>!who0||e.person===who0).filter(e=>esopActive(e)).reduce((a,e)=>{const m=esopMonthly(e);return a+m.emp+m.match},0);
+let esopAutoT=null;
+function esopAutoLog(){clearTimeout(esopAutoT);esopAutoT=setTimeout(async()=>{if(!S.loaded||!S.canWrite||!db)return;const now=ym(todayStr());
+  for(const e of S.esop||[]){const m=esopMonthly(e);if(!m.emp&&!m.match)continue;
+    let from=e.autoFrom;if(!from){from=e.contribAsOf?ymAdd(ym(e.contribAsOf),1):now;try{await write('esop/'+e.id,{autoFrom:from},true)}catch(err){}}
+    const acct=e.person+' ESOP';let k=from,n=0;
+    while(k<=now&&n<36){n++;if(esopActive(e,k)){for(const [suf,kind,amt,note] of [['e','deposit',m.emp,'ESOP payroll (your share), logged automatically'],['m','match',m.match,'Employer match, logged automatically']]){const id=`esop-${e.id}-${k}-${suf}`;
+        if(amt>0&&!S.contribs.some(c=>c.id===id)){try{await write('contribs/'+id,{date:k+'-15',account:acct,kind,amount:Math.round(amt*100)/100,note,auto:true,esopId:e.id,who:'App'})}catch(err){}}}}
+      k=ymAdd(k,1)}}},2000)}
+/* Budget setup "Investing" that just repeats the ESOP payroll deduction would take the money out twice */
+function esopBudgetClash(){const inv=+((S.settings?.plan||[]).find(p=>p.id==='invest')?.amount||0);if(!inv)return null;
+  for(const e of S.esop||[]){const m=esopMonthly(e);if(!m.emp)continue;if(Math.abs(inv-m.emp)<=15||Math.abs(inv-(m.emp+m.match))<=15)return {inv,emp:m.emp,person:e.person,employer:e.employer||'ESOP'}}return null}
 function renderEsop(){
   $$('#esopWho button').forEach(b=>b.classList.toggle('pri',b.dataset.ew===esopWho));
   const e=esopOf(esopWho),box=$('#esopBody');
@@ -1195,11 +1244,12 @@ function renderEsop(){
   <div class="grid g4">${[['t3','Plan value',$m(val),((+e.contribEmp||0)+(+e.contribMatch||0))?`${val-((+e.contribEmp||0)+(+e.contribMatch||0))>=0?'up':'down'} ${$m(Math.abs(val-((+e.contribEmp||0)+(+e.contribMatch||0))))} vs ${$m((+e.contribEmp||0)+(+e.contribMatch||0))} put in`:(price?`${(+e.sharesTotal||0).toFixed(2)} shares × ${$c(price)}`:'add shares and update price')],['t2','Vested (yours now)',$m(vest),'can be sold or transferred'],['t1','Unvested',$m(unv),vd?'vests '+vd.toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'}):'set first deduction date'],['t4','Employer match',cur?$m(cur.match)+'/yr':'—',cur?`${(cur.rate*100).toFixed(0)}% instant return on your ${$m(cur.emp)}`:'set your %']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('')}</div>
   <div class="list" style="margin:14px 0">${esopInsights(e).map(([c,t])=>`<div class="banner" style="margin:0;border-left-color:${c==='p-r'?'#ff5d73':c==='p-g'?'#3fbf5f':c==='p-t'?'#00b8a9':'#ffb703'}">${esc(t)}</div>`).join('')}</div>
   <h3>Which % gets the most free money</h3>
-  <div class="scroll"><table class="compact"><thead><tr><th>You</th><th class="n">You put in/yr</th><th class="n">/month</th><th class="n">Match/yr</th><th class="n">Rate</th><th></th></tr></thead><tbody>${rows.map(([p,c])=>`<tr style="${best&&p===best.p?'background:rgba(63,191,95,.12)':''}"><td><b>${p}%</b></td><td class="n">${esc($m(c.emp))}</td><td class="n">${esc($m(c.emp/12))}</td><td class="n num">${esc($m(c.match))}</td><td class="n">${(c.rate*100).toFixed(0)}%</td><td>${best&&p===best.p?'<span class="pill p-g">Best value</span>':''}${String(e.pct)===String(p)?' <span class="pill">Current</span>':''}</td></tr>`).join('')}</tbody></table></div>
+  <div class="scroll"><table class="compact esopt"><thead><tr><th>You</th><th class="n">You put in/yr</th><th class="n">/month</th><th class="n">Match/yr</th><th class="n">Rate</th><th></th></tr></thead><tbody>${rows.map(([p,c])=>`<tr style="${best&&p===best.p?'background:rgba(63,191,95,.12)':''}"><td><b>${p}%</b></td><td class="n">${esc($m(c.emp))}</td><td class="n">${esc($m(c.emp/12))}</td><td class="n num">${esc($m(c.match))}</td><td class="n">${(c.rate*100).toFixed(0)}%</td><td>${best&&p===best.p?'<span class="pill p-g">Best value</span>':''}${String(e.pct)===String(p)?' <span class="pill">Current</span>':''}</td></tr>`).join('')}</tbody></table></div>
   <h3 style="margin-top:16px">Plan details</h3>
-  <div class="form">${f('employer','Employer','text')}${f('ticker','Share ticker','text','style="text-transform:uppercase"')}${['RRSP','TFSA','EPSP'].map(k=>`<label>% to ${k}${k==='EPSP'?' (taxable)':''}<input type="number" inputmode="numeric" min="0" max="100" step="1" data-esplit="${k}" value="${esc(e.split?.[k]??(k===e.empAcct?e.pct:0)??0)}"></label>`).join('')}${f('bbr','Eligible earnings (BBR) $')}${f('firstDeduction','First ESOP payroll date','date')}${f('sharesTotal','Total shares')}${f('sharesVested','Vested (available) shares')}${f('contribEmp','Your contributions so far $')}${f('contribMatch','Employer match so far $')}</div>
+  <div class="form">${f('employer','Employer','text')}${f('ticker','Share ticker','text','style="text-transform:uppercase"')}${['RRSP','TFSA','EPSP'].map(k=>`<label>% to ${k}${k==='EPSP'?' (taxable)':''}<input type="number" inputmode="numeric" min="0" max="100" step="1" data-esplit="${k}" value="${esc(e.split?.[k]??(k===e.empAcct?e.pct:0)??0)}"></label>`).join('')}${f('bbr','Eligible earnings (BBR) $')}${f('firstDeduction','First ESOP payroll date','date')}${f('sharesTotal','Total shares')}${f('sharesVested','Vested (available) shares')}${f('contribEmp','Your contributions so far $')}${f('contribMatch','Employer match so far $')}${f('endDate','Last payroll date (only if leaving)','date')}</div>
+  <p class="small muted" style="margin:6px 0 0">🔁 Contributions are logged automatically every month${e.autoFrom?' from '+esc(e.autoFrom):''}${e.endDate?' until '+esc(e.endDate):' until you leave'}: ${esc($m(esopMonthly(e).emp))} yours + ${esc($m(esopMonthly(e).match))} match. ${e.contribAsOf?`"So far" amounts are as of ${esc(e.contribAsOf)}.`:`Enter "Your contributions so far" from EquatePlus so "Money you put in" is exact.`}</p>
   ${e.notes?`<p class="small muted" style="margin:10px 0 0">${esc(e.notes)}</p>`:''}
-  <div class="chips" style="margin-top:14px"><button type="button" class="pri" id="esopSync">Copy shares to holdings &amp; get today's price</button><button type="button" class="go" id="esopLog">Log this month's contributions</button><button type="button" class="ghost" id="esopDel" style="color:#e23c55">Remove plan</button></div>
+  <div class="chips" style="margin-top:14px"><button type="button" class="pri" id="esopSync">Copy shares to holdings &amp; get today's price</button><button type="button" class="ghost" id="esopLog">Log this month now</button><button type="button" class="ghost" id="esopDel" style="color:#e23c55">Remove plan</button></div>
   <p class="small muted" style="margin:8px 0 0">Plan value is estimated from shares × the latest delayed price. Check your plan portal (EquatePlus) for exact vesting.</p>`;
 }
 $('#esopWho').addEventListener('click',e=>{const b=e.target.closest('[data-ew]');if(b){esopWho=b.dataset.ew;renderEsop()}});
@@ -1213,9 +1263,10 @@ $('#esopBody').addEventListener('click',async ev=>{
       await write('holdings/esop-'+e.id+'-u',{account:acct+' (unvested)',ticker:e.ticker,market:e.market||'TSX',cls:'Canadian stocks',units:unv,price:pr,cost:tc?Math.round(tc*unv/tot*100)/100:+(hu?.cost||0),note:'Unvested'});
       notify(`${e.employer||'Share plan'} shares copied to your holdings`,`Copied the share counts from the plan details into the ${acct} holdings, then fetched the latest ${e.ticker} price.`,[{label:acct+': vested shares',from:hv?+hv.units:null,to:vested,fmt:'num'},{label:acct+' (unvested): shares',from:hu?+hu.units:null,to:unv,fmt:'num'},...(tc?[{label:'Book cost (your + employer contributions)',from:(+(hv?.cost||0))+(+(hu?.cost||0)),to:tc}]:[])],'prices');toast('Share counts copied to holdings; fetching the latest price');updatePrices(true)}catch(err){}return}
   if(t.id==='esopLog'){const c=e.pct!==''&&e.pct!=null?esopCalc(e,+e.pct):null;if(!c){toast('Set your contribution % first');return}
-    const d=todayStr(),acct=esopWho+' ESOP';try{await write('contribs/'+uid(),{date:d,account:acct,kind:'deposit',amount:Math.round(c.emp/12*100)/100,note:'ESOP payroll (your share)',who:who()});await write('contribs/'+uid(),{date:d,account:acct,kind:'match',amount:Math.round(c.match/12*100)/100,note:'Employer match',who:who()});toast(`Logged ${$m(c.emp/12)} + ${$m(c.match/12)} free match`);confetti()}catch(err){}}
+    const k=ym(todayStr()),acct=esopWho+' ESOP';if(S.contribs.some(x=>x.id===`esop-${e.id}-${k}-e`)){toast('This month is already logged (it happens automatically)');return}
+    try{await write(`contribs/esop-${e.id}-${k}-e`,{date:k+'-15',account:acct,kind:'deposit',amount:Math.round(c.emp/12*100)/100,note:'ESOP payroll (your share)',auto:true,esopId:e.id,who:who()});await write(`contribs/esop-${e.id}-${k}-m`,{date:k+'-15',account:acct,kind:'match',amount:Math.round(c.match/12*100)/100,note:'Employer match',auto:true,esopId:e.id,who:who()});toast(`Logged ${$m(c.emp/12)} + ${$m(c.match/12)} free match`);confetti()}catch(err){}}
 });
-$('#esopBody').addEventListener('change',async ev=>{ev.target.blur();if(['contribEmp','contribMatch'].includes(ev.target.dataset.ek)){const e=esopOf(esopWho);if(e){try{await write('esop/'+e.id,{[ev.target.dataset.ek]:+ev.target.value||0},true)}catch(err){}}return}const e0=esopOf(esopWho),sk=ev.target.dataset.esplit;if(sk&&e0){const split={RRSP:0,TFSA:0,EPSP:0,...(e0.split||{}),[sk]:Math.max(0,Math.round(+ev.target.value||0))};try{await write('esop/'+e0.id,{split},true)}catch(err){}return}
+$('#esopBody').addEventListener('change',async ev=>{ev.target.blur();if(['contribEmp','contribMatch'].includes(ev.target.dataset.ek)){const e=esopOf(esopWho);if(e){const t=todayStr();try{await write('esop/'+e.id,{[ev.target.dataset.ek]:+ev.target.value||0,contribAsOf:t,...(!e.autoFrom||e.autoFrom<=ym(t)?{autoFrom:ymAdd(ym(t),1)}:{})},true)}catch(err){}}return}const e0=esopOf(esopWho),sk=ev.target.dataset.esplit;if(sk&&e0){const split={RRSP:0,TFSA:0,EPSP:0,...(e0.split||{}),[sk]:Math.max(0,Math.round(+ev.target.value||0))};try{await write('esop/'+e0.id,{split},true)}catch(err){}return}
   const k=ev.target.dataset.ek,e=esopOf(esopWho);if(!k||!e)return;let v=ev.target.value;if(['bbr','sharesTotal','sharesVested'].includes(k))v=+v||0;if(k==='pct')v=v===''?'':+v;if(k==='ticker')v=v.toUpperCase().trim();try{await write('esop/'+e.id,{[k]:v},true)}catch(err){}});
 
 /* ---------- taxes ---------- */
@@ -1477,7 +1528,9 @@ function forecast(a,method){
   const kindDone=k=>{const L=att.filter(x=>x.d.kind===k);if(!L.length)return 0;return L.some(x=>x.done==null)?null:Math.max(...L.map(x=>x.done))};
   return {cards:kindDone('card'),cra:kindDone('tax'),attack:attDone,interest,emergency:emDone,home:hDone,series,inv:inv,debt12:series[11],debt36:series[35]};
 }
-const when=m=>m==null?'over 8 years':m===0?'already done':addMonths(m);
+const when=m=>m==null?'not within 8 years':m===0?'already done':addMonths(m);
+/* goal dates: say plainly when nothing is going in, instead of "not within 8 years" */
+const whenG=(m,inflow)=>m==null&&!inflow?'not funded ($0/mo going in)':when(m);
 function renderStrategies(){
   const method=curMethod(),cur=currentAmounts(),cf=forecast(cur,method),chosen=S.settings?.strategy?.key;
   $('#stratMethod').innerHTML=Object.entries(METHODS).map(([k,[n,d]])=>`<button type="button" class="${k===method?'pri':'ghost'}" data-sm="${k}" title="${esc(d)}">${esc(n)}</button>`).join('')+`<span class="small muted" style="align-self:center">${esc(METHODS[method][1])}</span>`;
@@ -1571,7 +1624,8 @@ function idleCash(){
   const free=S.accounts.filter(a=>!a.linkGoal&&['bills','general'].includes(a.purpose||'general')&&(+a.rate||0)<1);
   const bal=free.reduce((s,a)=>s+(+a.balance||0),0);return {accounts:free,balance:bal,excess:Math.max(0,bal-cashBuffer())};
 }
-function netWorth(){const cash=cashTotal(),inv=(typeof portfolio==='function'?portfolio().value:0)+(typeof polCash==='function'?polCash():0),debt=totalDebt();return {cash,inv,debt,nw:cash+inv-debt}}
+/* Net worth counts what's yours today. Unvested employee-plan shares are shown as a separate line (not added in) until they vest. */
+function netWorth(){const P=typeof portfolio==='function'?portfolio():{value:0,unvested:0},cash=cashTotal(),inv=P.value+(typeof polCash==='function'?polCash():0),debt=totalDebt();return {cash,inv,debt,unvested:P.unvested,nw:cash+inv-debt}}
 async function snapNW(){if(!db||!S.canWrite||!S.loaded)return;const n=netWorth(),d=todayStr(),cur=S.nwhist.find(v=>v.id===d),data={cash:Math.round(n.cash),inv:Math.round(n.inv),debt:Math.round(n.debt),nw:Math.round(n.nw)};
   if(cur&&cur.nw===data.nw&&cur.cash===data.cash)return;try{await write('nwhist/'+d,data)}catch(e){}}
 function nwChart(svg,small){
@@ -1596,7 +1650,7 @@ function acctRow(a){
 }
 function renderAccounts(){
   const n=netWorth(),pts=[...S.nwhist].sort((a,b)=>a.id<b.id?-1:1),first=pts[0],ch=first?n.nw-(+first.nw||0):0;
-  $('#acTiles').innerHTML=[[n.nw>=0?'t2':'t4','Net worth',(n.nw<0?'−':'')+$m(Math.abs(n.nw)),first&&pts.length>1?`${ch>=0?'up':'down'} ${$m(Math.abs(ch))} since ${first.id}`:'what you own minus what you owe'],['t3','Cash in accounts',$m(n.cash),`${S.accounts.length} account${S.accounts.length===1?'':'s'}`],['t1','Investments',$m(n.inv),'from the Invest page'],['t4','Debts',$m(n.debt),'from Debts & goals']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
+  $('#acTiles').innerHTML=[[n.nw>=0?'t2':'t4','Net worth',(n.nw<0?'−':'')+$m(Math.abs(n.nw)),first&&pts.length>1?`${ch>=0?'up':'down'} ${$m(Math.abs(ch))} since ${first.id}`:'what you own minus what you owe'],['t3','Cash in accounts',$m(n.cash),`${S.accounts.length} account${S.accounts.length===1?'':'s'}`],['t1','Investments',$m(n.inv),n.unvested?`+ ${$m(n.unvested)} unvested shares, not counted until they vest`:'from the Invest page'],['t4','Debts',$m(n.debt),'from Debts & goals']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
   nwChart($('#nwChart'));nwro.observe($('#nwChart'));
   const ic=idleCash(),buf=cashBuffer(),cards=S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0).sort(byAvalanche),cardBal=cards.reduce((s,d)=>s+(+d.balance||0),0);
   $('#idleBox').innerHTML=ic.excess>100?`<b>${esc($m(ic.excess))} is sitting idle</b> above your ${esc($m(buf))} buffer in accounts that pay little or no interest.<br>${cardBal?`Putting it on ${esc(cards[0].name)} (~${esc(String(estRate(cards[0])))}%) would save about <b>${esc($m(Math.min(ic.excess,cardBal)*estRate(cards[0])/100))} a year</b> in interest.`:`Moving it to a high-interest savings account (~2.5%) would earn about <b>${esc($m(ic.excess*.025))} a year</b>.`}`:`<b>Nice:</b> your spending accounts hold about your ${esc($m(buf))} buffer, so no money is sitting idle.`;
@@ -1608,7 +1662,7 @@ function renderAccounts(){
   $('#sumBuf').textContent=$m(buf);$('#sumAcctList').textContent=`${S.accounts.length} account${S.accounts.length===1?'':'s'} · ${$m(n.cash)}`;
   setTimeout(snapNW,300);
 }
-function renderNWCard(){const n=netWorth();const e=$('#nwToday');if(!e)return;e.textContent=(n.nw<0?'−':'')+$m(Math.abs(n.nw));$('#nwTodaySub').textContent=`${$m(n.cash)} cash + ${$m(n.inv)} invested − ${$m(n.debt)} debt`;nwChart($('#nwSpark'),true);nwro.observe($('#nwSpark'))}
+function renderNWCard(){const n=netWorth();const e=$('#nwToday');if(!e)return;e.textContent=(n.nw<0?'−':'')+$m(Math.abs(n.nw));$('#nwTodaySub').textContent=`${$m(n.cash)} cash + ${$m(n.inv)} invested − ${$m(n.debt)} debt${n.unvested?` · plus ${$m(n.unvested)} unvested shares not counted yet`:''}`;nwChart($('#nwSpark'),true);nwro.observe($('#nwSpark'))}
 /* account linked to a goal keeps the goal current */
 async function syncGoalFromAccounts(goalId){if(!goalId)return;const g=S.goals.find(x=>x.id===goalId);if(!g)return;const sum=S.accounts.filter(a=>a.linkGoal===goalId).reduce((s,a)=>s+(+a.balance||0),0);if(Math.round(sum)!==Math.round(+g.current||0)){try{await write('goals/'+goalId,{current:Math.round(sum*100)/100},true)}catch(e){}}}
 document.addEventListener('change',async e=>{const id=e.target.dataset?.acct;if(!id)return;const a=S.accounts.find(x=>x.id===id),v=+e.target.value;if(!a||isNaN(v)||v===+a.balance)return;
@@ -1771,7 +1825,7 @@ function fitRules(ctx){
   else if(isStock&&rp.equity<60)out.push(rule('fit','Matches your risk profile','caution',`${rp.name} (${rp.equity}% stocks)`,'Single stocks swing more than your profile is built for. A broad ETF fits better.'));
   else if(equity&&rp.equity<40)out.push(rule('fit','Matches your risk profile','caution',`${rp.name} (${rp.equity}% stocks)`,'This is mostly stocks; your profile leans conservative.'));
   else out.push(rule('fit','Matches your risk profile','pass',`${rp.name} (${rp.equity}% stocks)`,'Fits the risk level from your quiz.'));
-  const total=portfolio().value+(amount||0);
+  const total=portfolio().value+portfolio().unvested+(amount||0);
   if(isStock){const pos=holdingValue(ticker)+(amount||0),share=total?pos/total*100:100;
     out.push(rule('fit',`One stock ≤ ${LIMITS.single}% of investments`,share<=LIMITS.single?'pass':'fail',`${$m(pos)} of ${$m(total)} = ${share.toFixed(1)}%`,share<=LIMITS.single?'Small enough that one bad company can\'t sink your plan.':`Keep it to about ${$m(total*LIMITS.single/100)} or less.${total<20000?' With a small portfolio this limit is tight; it loosens as you invest more.':''}`));
     const singles=new Set([ticker.toUpperCase(),...(S.esop||[]).map(e=>(e.ticker||'').toUpperCase()),...S.checks.filter(c=>c.kind==='stock').map(c=>c.ticker)]);
@@ -1954,6 +2008,17 @@ async function keepOriginal(file,kind,extra){
 /* ---------- Clean up documents: exact copies, the same statement in two formats, files nothing was read from ---------- */
 async function fileHash(file){try{const b=await file.arrayBuffer(),h=await crypto.subtle.digest('SHA-256',b);return [...new Uint8Array(h)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch(e){return ''}}
 const baseName=n=>String(n||'').toLowerCase().replace(/\.[a-z0-9]{2,5}$/,'').replace(/[\s_\-()]+/g,'');
+/* document titles: your own name for a file, used everywhere it appears; the original file name is kept underneath */
+function docTitle(f){if(!f)return'';if(f.title)return f.title;if(f.kind==='Tax slips'||f.kind==='CRA papers'){const s=S.slips.find(x=>x.fileId===f.id);if(s)return `${s.type}${s.issuer?' · '+s.issuer:''}`;if(f.docType)return f.docType}return f.name}
+const srcTitles=src=>String(src||'').split(', ').map(n=>{const f=(S.files||[]).find(x=>x.name===n);return f?docTitle(f):n}).join(', ');
+const dlName=f=>f.title?String(f.title).replace(/[\\/:*?"<>|]+/g,' ').trim()+(String(f.name).match(/\.[a-z0-9]{2,5}$/i)?.[0]||''):f.name;
+let renId=null;
+function openRename(id){const f=S.files.find(x=>x.id===id);if(!f)return;renId=id;$('#renIn').value=docTitle(f);$('#renOrig').textContent='Original file: '+f.name;$('#renDlg').showModal();setTimeout(()=>{$('#renIn').focus();$('#renIn').select()},50)}
+async function saveRename(){const f=S.files.find(x=>x.id===renId);if(!f)return;const t=$('#renIn').value.trim().slice(0,120);
+  try{await write('files/'+f.id,{title:t&&t!==f.name?t:''},true);$('#renDlg').close();toast('Renamed');if(S.loaded){renderDocs();try{renderTaxDocs()}catch(e){}}}catch(e){toast('Could not rename')}}
+document.addEventListener('click',e=>{const r=e.target.closest('[data-fren]');if(r){e.preventDefault();openRename(r.dataset.fren);return}
+  if(e.target.closest('#renSave')){e.preventDefault();saveRename();return}if(e.target.closest('#renCancel')){$('#renDlg').close();return}});
+document.addEventListener('keydown',e=>{if(e.target.id==='renIn'&&e.key==='Enter'){e.preventDefault();saveRename()}});
 const srcMonths=name=>{const out=new Set();for(const [k,m] of Object.entries(S.months||{}))for(const t of m.items||[])if(t.src&&String(t.src).split(', ').includes(name))out.add(k);return out};
 function docGroups(){const F=S.files||[],ok=S.settings?.docOk||{},groups=[],used=new Set();
   const add=(list,why,kind)=>{const ids=list.map(f=>f.id).sort(),key=ids.join('~');if(ok[key]||list.length<2&&kind!=='empty')return;if(kind!=='empty'&&list.every(f=>used.has(f.id)))return;list.forEach(f=>used.add(f.id));groups.push({key,why,kind,files:list})};
@@ -1993,14 +2058,14 @@ function renderDocs(){const el=$('#docList');if(!el)return;
   const kinds=['All',...new Set(S.files.map(f=>f.kind))];if(!kinds.includes(docKind))docKind='All';
   $('#docFilter').innerHTML=kinds.length>2?kinds.map(k=>`<button type="button" class="${k===docKind?'on':''}" data-dk="${esc(k)}">${esc(k)}${k==='All'?'':' · '+S.files.filter(f=>f.kind===k).length}</button>`).join(''):'';
   const q=($('#docSearch')?.value||'').toLowerCase().trim();
-  const L=[...S.files].filter(f=>docKind==='All'||f.kind===docKind).filter(f=>!q||[f.name,f.kind,f.account,f.person,f.year,f.by,f.institution].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.at||0)-(a.at||0));
+  const L=[...S.files].filter(f=>docKind==='All'||f.kind===docKind).filter(f=>!q||[f.title,docTitle(f),f.name,f.kind,f.account,f.person,f.year,f.by,f.institution].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.at||0)-(a.at||0));
   const cg=docGroups();$('#sumDocs').textContent=S.files.length?`${S.files.length} file${S.files.length===1?'':'s'}${cg.length?` · 🧹 ${cg.length} to clean up`:''}`:'Every file you upload';
   {const cl=$('#docClean');if(cl)cl.innerHTML=docCleanHTML()}
-  el.innerHTML=L.length?L.map(f=>`<div class="drow" style="--k:#3157ff"><div><div style="min-width:0"><b style="word-break:break-all">${esc(f.name)}</b><div class="small muted">${esc([f.kind,f.account,f.person,f.year?'tax year '+f.year:'',f.institution].filter(Boolean).join(' · '))}</div><div class="small muted">Added ${esc(new Date(f.at||0).toLocaleDateString('en-CA',{year:'numeric',month:'short',day:'numeric'}))}${f.by?' by '+esc(f.by):''} · ${esc(fsize(+f.size||0))}</div></div>
-    <div class="chips" style="margin-top:8px"><button type="button" data-fopen="${esc(f.id)}">Open</button><button type="button" class="ghost" data-fdl="${esc(f.id)}">Download</button><button type="button" class="ghost" data-fdel="${esc(f.id)}" aria-label="Delete ${esc(f.name)}">Delete</button></div></div></div>`).join(''):`<p class="muted small">${S.files.length?'No documents match.':'No documents yet. Files you upload on this page, in Taxes or in Invest will appear here.'}</p>`}
+  el.innerHTML=L.length?L.map(f=>`<div class="drow" style="--k:#3157ff"><div><div style="min-width:0"><b style="word-break:break-word">${esc(docTitle(f))}</b>${docTitle(f)!==f.name?`<div class="small muted" style="word-break:break-all">${esc(f.name)}</div>`:''}<div class="small muted">${esc([f.kind,f.account,f.person,f.year?'tax year '+f.year:'',f.institution].filter(Boolean).join(' · '))}</div><div class="small muted">Added ${esc(new Date(f.at||0).toLocaleDateString('en-CA',{year:'numeric',month:'short',day:'numeric'}))}${f.by?' by '+esc(f.by):''} · ${esc(fsize(+f.size||0))}</div></div>
+    <div class="chips" style="margin-top:8px"><button type="button" data-fopen="${esc(f.id)}">Open</button><button type="button" class="ghost" data-fdl="${esc(f.id)}">Download</button><button type="button" class="ghost" data-fren="${esc(f.id)}">✏️ Rename</button><button type="button" class="ghost" data-fdel="${esc(f.id)}" aria-label="Delete ${esc(f.name)}">Delete</button></div></div></div>`).join(''):`<p class="muted small">${S.files.length?'No documents match.':'No documents yet. Files you upload on this page, in Taxes or in Invest will appear here.'}</p>`}
 async function openDoc(id,download){const f=S.files.find(x=>x.id===id);if(!f)return;
   const w=download?null:window.open('','_blank');
-  try{const url=await OMP.files.url(f.path,download?f.name:undefined);if(w)w.location.href=url;else{const a=document.createElement('a');a.href=url;a.rel='noopener';if(download)a.download=f.name;else a.target='_blank';document.body.appendChild(a);a.click();a.remove()}}
+  try{const url=await OMP.files.url(f.path,download?dlName(f):undefined);if(w)w.location.href=url;else{const a=document.createElement('a');a.href=url;a.rel='noopener';if(download)a.download=dlName(f);else a.target='_blank';document.body.appendChild(a);a.click();a.remove()}}
   catch(e){if(w)w.close();toast('Could not open: '+(e?.message||'error'))}}
 const pendingDel=new Map();
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-fopen],[data-fdl],[data-fdel],[data-dk]');if(!b)return;
@@ -2010,14 +2075,14 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-fope
   const f=S.files.find(x=>x.id===b.dataset.fdel);if(!f)return;const {id,...data}=f;b.blur();
   try{await db.doc('files/'+id).delete();
     const t=setTimeout(async()=>{pendingDel.delete(id);try{await OMP.files.remove(f.path)}catch(err){}},9000);pendingDel.set(id,t);
-    offerUndo(f.name+' deleted',async()=>{clearTimeout(pendingDel.get(id));pendingDel.delete(id);await write('files/'+id,data)})}catch(err){toast('Could not delete')}});
+    offerUndo(docTitle(f)+' deleted',async()=>{clearTimeout(pendingDel.get(id));pendingDel.delete(id);await write('files/'+id,data)})}catch(err){toast('Could not delete')}});
 document.addEventListener('input',e=>{if(e.target.id==='docSearch')renderDocs()});
 
 /* ---------- Tax documents: slips + CRA papers, by year and person (same files as "Your documents", just filtered) ---------- */
 const CRATYPES=['Notice of assessment','Notice of reassessment','CRA statement of account','CRA letter','Instalment reminder','Payment arrangement','T1 return (filed copy)','T2 return (corporation)','Corporation notice of assessment','GST/HST notice','Payroll (PD7A) statement','Other CRA paper'];
 const isTaxDoc=f=>f.kind==='Tax slips'||f.kind==='CRA papers';
 let tdOpen=null;
-function taxDocLabel(f){const s=S.slips.find(x=>x.fileId===f.id);if(s)return `${s.type}${s.issuer?' · '+s.issuer:''}`;return f.docType||f.name}
+function taxDocLabel(f){return docTitle(f)}
 function taxDocList(year){return S.files.filter(isTaxDoc).filter(f=>year==null||String(f.year||'')===String(year))}
 function taxMissing(y){const out=[],prev=String(+y-1),P=['TJ','Ola','Corporation'];
   for(const p of P){const had=S.slips.filter(s=>String(s.year)===prev&&s.person===p),now=S.slips.filter(s=>String(s.year)===String(y)&&s.person===p);
@@ -2035,7 +2100,7 @@ function renderTaxDocs(){const el=$('#taxDocs');if(!el)return;const all=S.files.
   if(typ&&!typ.options.length)typ.innerHTML=CRATYPES.map(t=>`<option>${esc(t)}</option>`).join('');
   if(pers&&document.activeElement!==pers&&!pers.dataset.touched)pers.value=taxWho;
   const row=f=>`<div class="drow" style="--k:${f.kind==='CRA papers'?'#8b5cf6':'#3157ff'}"><div class="drow-h"><div style="min-width:0"><b>${esc(taxDocLabel(f))}</b><div class="small muted" style="word-break:break-all">${esc(f.name)} · ${esc(fsize(+f.size||0))} · added ${esc(new Date(f.at||0).toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'}))}</div></div>
-    <div class="chips"><button type="button" class="ghost" data-fopen="${esc(f.id)}" style="min-height:32px">Open</button><button type="button" class="ghost" data-fdl="${esc(f.id)}" style="min-height:32px">⬇</button><button type="button" class="ghost" data-fdel="${esc(f.id)}" aria-label="Delete ${esc(f.name)}" style="min-height:32px">🗑</button></div></div></div>`;
+    <div class="chips"><button type="button" class="ghost" data-fopen="${esc(f.id)}" style="min-height:32px">Open</button><button type="button" class="ghost" data-fdl="${esc(f.id)}" style="min-height:32px">⬇</button><button type="button" class="ghost" data-fren="${esc(f.id)}" aria-label="Rename ${esc(docTitle(f))}" style="min-height:32px">✏️</button><button type="button" class="ghost" data-fdel="${esc(f.id)}" aria-label="Delete ${esc(f.name)}" style="min-height:32px">🗑</button></div></div></div>`;
   if(!tdOpen){tdOpen=years.find(x=>taxDocList(x).length)||years[0];openAcc.add('td-'+tdOpen)}
   el.innerHTML=years.map(y=>{const L=taxDocList(y),miss=taxMissing(y);
     const by=p=>L.filter(f=>(f.person||'')===p).sort((a,b)=>taxDocLabel(a).localeCompare(taxDocLabel(b)));const other=L.filter(f=>!['TJ','Ola','Corporation'].includes(f.person||''));
@@ -2154,38 +2219,54 @@ document.addEventListener('click',async e=>{
    Yearly projection in today's dollars (inflation applied), two retirement dates, CPP/OAS, taxes, optional downsizing.
    Defaults come from your data; every number is adjustable and saved for both of you. */
 const CPP_MAX65=1507.65,OAS_MAX65=762.50; /* monthly, Canada.ca: CPP Jan 2026, OAS Oct–Dec 2026 */
-function retDefaults(){const st=S.settings||{},inc=((+st.income?.TJ||0)+(+st.income?.Ola||0))*12,rp=riskProfile(),eq=rp?rp.equity:80;
-  const esopMo=(S.esop||[]).reduce((a,e)=>{const c=e.pct!==''&&e.pct!=null?esopCalc(e,+e.pct):null;return a+(c?(c.emp+c.match)/12:0)},0);
-  const inv=+((st.plan||[]).find(p=>p.id==='invest')?.amount||0);
-  return {tjAge:36,olaAge:31,tjRetire:55,olaRetire:55,lifeTo:95,mode:'income',income:Math.round(inc/1000)*1000,custom:null,
-    returnPct:Math.round((2.5+eq*0.045)*10)/10,inflation:2.5,taxPct:22,cppAge:65,oasAge:65,cppTJ:Math.round(CPP_MAX65*.75),cppOla:Math.round(CPP_MAX65*.65),oas:OAS_MAX65,
-    saveMonthly:Math.round(inv+esopMo),afterDebt:true,olaStaffYear:2029,olaStaffExtra:0,downsize:false,downAge:65,downAmount:300000}}
-const retCfg=()=>({...retDefaults(),...(S.settings?.retire||{})});
+/* Retirement settings. v2: "saving now" no longer includes the share plan (it's added separately and keeps going every
+   payday until you retire or leave), and "same income" is worked out live from today's budget. */
+function retDefaults(){const st=S.settings||{},rp=riskProfile(),eq=rp?rp.equity:80;
+  const inv=esopBudgetClash()?0:+((st.plan||[]).find(p=>p.id==='invest')?.amount||0);
+  return {v:2,tjAge:36,olaAge:31,tjRetire:55,olaRetire:55,lifeTo:95,mode:'income',custom:null,
+    returnPct:Math.round((2.5+eq*0.045)*10)/10,safePct:3,inflation:2.5,taxPct:22,cppAge:65,oasAge:65,cppTJ:Math.round(CPP_MAX65*.75),cppOla:Math.round(CPP_MAX65*.65),oas:OAS_MAX65,
+    saveMonthly:Math.round(inv),afterDebt:true,olaStaffYear:2029,olaStaffExtra:0,downsize:false,downAge:65,downAmount:300000}}
+function retCfg(){const st={...(S.settings?.retire||{})};if(st.v!==2){delete st.saveMonthly;delete st.income;st.v=2}return {...retDefaults(),...st}}
+/* what you live on today: take-home − debt payments − money set aside (goal transfers, extra debt). Share-plan pay deductions are already out of take-home. */
+function retLivingNow(){const b=budgetNums(),cl=esopBudgetClash();return Math.max(0,Math.round((b.income-b.debt-b.plan+(cl?cl.inv:0))*12/1000)*1000)}
 function retLifestyle(){const b=budgetNums();return Math.round(((b.fixed||0)+baseSpend())*12/1000)*1000}
-function retTarget(c){return c.mode==='lifestyle'?retLifestyle():c.mode==='custom'&&c.custom?+c.custom:+c.income}
-function retSavingsNow(){let v=0;for(const h of S.holdings){if(/FHSA/i.test(h.account||''))continue;v+=hVal(h)}
-  if(!S.holdings.some(h=>String(h.id||'').startsWith('esop-')))for(const e of S.esop||[])v+=(+e.sharesTotal||0)*esopPrice(e);return Math.round(v)}
+function retTarget(c){return c.mode==='lifestyle'?retLifestyle():c.mode==='custom'&&c.custom?+c.custom:retLivingNow()}
+/* long-term money today, split by how it grows. FHSA (house) and the "Savings (HISA)" account (short-term/emergency) are left out.
+   Unvested share-plan shares are included: they vest long before retirement. */
+function retPools(){let grow=0,safe=0,tfsa=0,unv=0;for(const h of S.holdings){const a=h.account||'';if(/FHSA/i.test(a)||/^Savings \(HISA\)/i.test(a))continue;const v=hVal(h);
+    if(h.cls==='Cash / GIC / HISA')safe+=v;else grow+=v;if(/TFSA/i.test(a))tfsa+=v;if(/\(unvested\)/i.test(a))unv+=v}
+  if(!S.holdings.some(h=>String(h.id||'').startsWith('esop-')))for(const e of S.esop||[])grow+=(+e.sharesTotal||0)*esopPrice(e);
+  const total=grow+safe;return {grow:Math.round(grow),safe:Math.round(safe),total:Math.round(total),unvested:Math.round(unv),tfsaShare:total?tfsa/total:0}}
+function retSavingsNow(){return retPools().total}
 function retDebtFreeYear(){try{const f=forecast(currentAmounts());const m=Math.max(f.cards??0,f.cra??0);return new Date().getFullYear()+Math.ceil(m/12)}catch(e){return new Date().getFullYear()+3}}
-/* one run: returns yearly points (today's $) and key results */
-function retSim(c,{rOff=0,extra=0,start=null}={}){const Y0=new Date().getFullYear(),r=(+c.returnPct+rOff)/100,i=+c.inflation/100,tax=Math.min(.6,+c.taxPct/100);
-  const tjRY=Y0+(+c.tjRetire-+c.tjAge),olRY=Y0+(+c.olaRetire-+c.olaAge),end=Math.max(Y0+(+c.lifeTo-+c.tjAge),Y0+(+c.lifeTo-+c.olaAge)),dfy=retDebtFreeYear();
-  const st=S.settings||{},inc=(+st.income?.TJ||0)+(+st.income?.Ola||0),olaShare=inc?(+st.income?.Ola||0)/inc:.4,attack=+((st.plan||[]).find(p=>p.id==='attack')?.amount||0);
+function retEsopFor(w,y){/* yearly share-plan money (you + match) for person w in year y, today's dollars; 0 after the last payroll date */
+  return (S.esop||[]).filter(e=>e.person===w).reduce((a,e)=>{if(e.endDate&&y>+String(e.endDate).slice(0,4))return a;const m=esopMonthly(e);return a+(m.emp+m.match)*12},0)}
+/* one run: yearly points in today's dollars.
+   - The current year only counts the months left in it.
+   - Growth money earns the expected return; savings/GICs earn the safe rate; withdrawals come from growth money first.
+   - Withdrawals are taxed at the average rate, less for the TFSA share (tax-free); CPP, OAS and pensions at the full rate. */
+function retSim(c,{rOff=0,extra=0,start=null,attack:attackO=null,dfy:dfyO=null}={}){const now=new Date(),Y0=now.getFullYear(),r=(+c.returnPct+rOff)/100,rs=(+(c.safePct??3))/100,i=+c.inflation/100;
+  const pools=start!=null?{grow:start,safe:0,tfsaShare:0}:retPools(),taxFull=Math.min(.6,+c.taxPct/100),taxW=Math.min(.6,taxFull*(1-(pools.tfsaShare||0)));
+  const tjRY=Y0+(+c.tjRetire-+c.tjAge),olRY=Y0+(+c.olaRetire-+c.olaAge),end=Math.max(Y0+(+c.lifeTo-+c.tjAge),Y0+(+c.lifeTo-+c.olaAge)),dfy=dfyO??retDebtFreeYear();
+  const st=S.settings||{},inc=(+st.income?.TJ||0)+(+st.income?.Ola||0),olaShare=inc?(+st.income?.Ola||0)/inc:.4,attack=attackO??+((st.plan||[]).find(p=>p.id==='attack')?.amount||0);
   const T=retTarget(c),adjC=a=>1+(a<65?-.072:.084)*Math.abs(a-65),adjO=a=>1+.072*Math.max(0,Math.min(70,a)-65);
   const PN={TJ:pensionFor('TJ',c),Ola:pensionFor('Ola',c)};if(start!=null)for(const w of ['TJ','Ola'])if(PN[w]?.type==='dc')PN[w]=null; /* "needed" counts DB income; DC balances are part of savings */
-  let B=(start!=null?start:retSavingsNow())+(PN.TJ?.type==='dc'?PN.TJ.balance:0)+(PN.Ola?.type==='dc'?PN.Ola.balance:0),out=[],runOut=null,atRetire=null;
-  for(let y=Y0;y<=end;y++){const f=Math.pow(1+i,y-Y0),tjA=+c.tjAge+(y-Y0),olA=+c.olaAge+(y-Y0),tjW=y<tjRY,olW=y<olRY;
+  let B=pools.grow+(PN.TJ?.type==='dc'?PN.TJ.balance:0)+(PN.Ola?.type==='dc'?PN.Ola.balance:0),Bs=pools.safe,out=[],runOut=null,atRetire=null;
+  for(let y=Y0;y<=end;y++){const f=Math.pow(1+i,y-Y0),tjA=+c.tjAge+(y-Y0),olA=+c.olaAge+(y-Y0),tjW=y<tjRY,olW=y<olRY,fr=start==null&&y===Y0?(12-now.getMonth())/12:1;
     let contrib=0;for(const [w,wk] of [['TJ',tjW],['Ola',olW]]){const P=PN[w];if(P?.type==='dc'&&wk)contrib+=P.annual*f}
-    if(start==null&&(tjW||olW)){let m=+c.saveMonthly+extra;if(c.afterDebt&&y>=dfy)m+=attack;if(y>=+c.olaStaffYear)m+=+c.olaStaffExtra;contrib=m*12*f*(tjW?1:olaShare)}
+    if(start==null){for(const [w,wk] of [['TJ',tjW],['Ola',olW]])if(wk)contrib+=retEsopFor(w,y)*f;
+      if(tjW||olW){let m=+c.saveMonthly+extra;if(c.afterDebt&&y>=dfy)m+=attack;if(y>=+c.olaStaffYear)m+=+c.olaStaffExtra;contrib+=m*12*f*(tjW?1:olaShare)}}
     let need=0;if(!tjW||!olW){need=T;if(olW)need=Math.max(0,T-(+st.income?.Ola||0)*12);if(tjW)need=Math.max(0,T-(+st.income?.TJ||0)*12)}
     let gov=0;for(const [w,wk,ry] of [['TJ',tjW,tjRY],['Ola',olW,olRY]]){const P=PN[w];if(P?.type==='db'&&!wk&&P.annualAt)gov+=P.annualAt*(P.indexed?1:Math.pow(1+i,-(y-ry)))}
     if(tjA>=+c.cppAge)gov+=+c.cppTJ*12*adjC(+c.cppAge);if(olA>=+c.cppAge)gov+=+c.cppOla*12*adjC(+c.cppAge);if(tjA>=+c.oasAge)gov+=+c.oas*12*adjO(+c.oasAge);if(olA>=+c.oasAge)gov+=+c.oas*12*adjO(+c.oasAge);
-    const wd=Math.max(0,need-gov*(1-tax))/(1-tax);
+    const wd=Math.max(0,need-gov*(1-taxFull))/(1-taxW);
     if(c.downsize&&tjA===+c.downAge)B+=+c.downAmount*f;
-    B=B*(1+r)+contrib-wd*f;
-    if(y===tjRY-1||(y===Y0&&tjRY<=Y0))atRetire=B/f;
-    if(B<0&&runOut==null)runOut=tjA;
-    out.push({y,tjA,real:Math.max(0,B/f)})}
-  return {points:out,atRetire:atRetire??out[0]?.real??0,runOut,tjRY,olRY,dfy,T}}
+    B=B*Math.pow(1+r,fr)+contrib*fr;Bs=Bs*Math.pow(1+rs,fr);let w=wd*f*fr;if(B>=w)B-=w;else{w-=Math.max(0,B);B=Math.min(B,0);Bs-=w}
+    const tot=B+Bs;
+    if(y===tjRY-1||(y===Y0&&tjRY<=Y0))atRetire=tot/f;
+    if(tot<0&&runOut==null)runOut=tjA;
+    out.push({y,tjA,real:Math.max(0,tot/f)})}
+  return {points:out,atRetire:atRetire??out[0]?.real??0,runOut,tjRY,olRY,dfy,T,pools}}
 function retNeeded(c){/* smallest savings at TJ's retirement (today's $) that last to the end, base return */
   let lo=0,hi=40e6;  /* run from the retirement year, in that year's (=today's) dollars */
   const lasts=x=>{const cc={...c,tjAge:+c.tjRetire,olaAge:+c.olaAge+(+c.tjRetire-+c.tjAge),__age0:{TJ:+c.tjAge,Ola:+c.olaAge}};return retSim({...cc,saveMonthly:0,olaStaffExtra:0,afterDebt:false},{start:x}).runOut==null};
@@ -2193,29 +2274,34 @@ function retNeeded(c){/* smallest savings at TJ's retirement (today's $) that la
 function retExtraNeeded(c,need){if(retSim(c).atRetire>=need)return 0;let lo=0,hi=50000;for(let k=0;k<30;k++){const m=(lo+hi)/2;retSim(c,{extra:m}).atRetire>=need?hi=m:lo=m}return Math.ceil(hi/10)*10}
 function retWorkingAge(c){for(let a=+c.tjRetire;a<=72;a++){const cc={...c,tjRetire:a,olaRetire:+c.olaRetire+(a-+c.tjRetire)};if(retSim(cc).runOut==null)return a}return null}
 let retSaveT=null,retDraft=null;
-function retSet(k,v){retDraft={...(retDraft||retCfg()),[k]:v};renderRetire(true);clearTimeout(retSaveT);retSaveT=setTimeout(async()=>{const d=retDraft;retDraft=null;try{await write('app/settings',{retire:d},true)}catch(e){}},700)}
+function retSet(k,v){retDraft={...(retDraft||retCfg()),[k]:v,v:2};renderRetire(true);clearTimeout(retSaveT);retSaveT=setTimeout(async()=>{const d=retDraft;retDraft=null;try{await write('app/settings',{retire:d},true)}catch(e){}},700)}
 function renderRetire(live){const el=$('#retBody');if(!el)return;if(!live&&$('#retTiles')&&document.activeElement?.closest?.('#retBody input'))live=true;const c=retDraft||retCfg(),base=retSim(c),lo=retSim(c,{rOff:-1.5}),hi=retSim(c,{rOff:1.5}),need=retNeeded(c),pct=need?Math.round(base.atRetire/need*100):100;
   const extra=retExtraNeeded(c,need),age=base.runOut!=null?retWorkingAge(c):null,T=base.T;
   $('#sumRet').textContent=`${Math.min(pct,999)}% on track · TJ ${c.tjRetire} in ${base.tjRY}`;
-  const tiles=[[pct>=100?'t3':pct>=75?'t2':'t4','On track',Math.min(pct,999)+'%',pct>=100?'you\'re on course':'of what you\'ll need'],['t1','Savings at '+c.tjRetire,$m(base.atRetire),'in today\'s dollars'],['t2','Needed at '+c.tjRetire,$m(need),`to pay ${$m(T)}/yr to age ${c.lifeTo}`],['t3','Money lasts',base.runOut!=null?'to age '+base.runOut:'past '+c.lifeTo,'TJ\'s age, expected returns']];
-  const tip=pct>=100?`You're on track. Keep saving ${$m(c.saveMonthly)}/month${c.afterDebt?', plus your debt payments once the cards and CRA are gone ('+base.dfy+')':''}.`:`To stay on track: save about <b>${$m(extra)}/month more</b>${age?`, or retire at <b>${age}</b> instead of ${c.tjRetire}`:''}${c.mode==='income'?', or switch the target to "same lifestyle"':''}.`;
+  const short=base.runOut!=null,yrsIn=short?base.runOut-+c.tjRetire:null;
+  const tiles=[[pct>=100?'t3':pct>=75?'t2':'t4','How close we are',pct>=100?'On track ✅':Math.min(pct,999)+'%',pct>=100?'we\'ll have enough saved by '+c.tjRetire:`of the savings we need by ${c.tjRetire}`],
+    ['t1',`We'll have at ${c.tjRetire}`,shortM(base.atRetire),`share plan ${$m(esopTotalMonthly())}/mo${+c.saveMonthly?` + ${$m(c.saveMonthly)}/mo other saving`:''}${c.afterDebt&&planExtra()?` + ${$m(planExtra())}/mo from ${base.dfy}`:''}, plus growth`],
+    ['t2',`We need at ${c.tjRetire}`,shortM(need),`to spend ${shortM(T)} a year until ${c.lifeTo}, after CPP, OAS and pensions`],
+    [short?'t4':'t3',short?'Money runs out at':'Money lasts',short?'Age '+base.runOut:'Past '+c.lifeTo+' ✅',short?`only ${yrsIn} year${yrsIn===1?'':'s'} after TJ retires`:'with expected returns']];
+  const tip=pct>=100?`You're on track. Keep the share plan going${+c.saveMonthly?` and saving ${$m(c.saveMonthly)}/month`:''}${c.afterDebt?', plus your debt payments once the cards and CRA are gone ('+base.dfy+')':''}.`:`To stay on track: save about <b>${$m(extra)}/month more</b>${age?`, or retire at <b>${age}</b> instead of ${c.tjRetire}`:''}${c.mode==='income'?', or try the "Actual spending" target':''}.`;
   const sl=(k,label,min,max,step,fmt)=>`<label class="small" style="display:block;margin:8px 0">${label}: <b data-rv="${k}">${fmt(c[k])}</b><input type="range" min="${min}" max="${max}" step="${step}" value="${c[k]}" data-rk="${k}" style="width:100%;min-height:28px"></label>`;
   const money=v=>$m(v),yrs=v=>v,pctf2=v=>v+'%';
-  if(live&&$('#retTiles')){$('#retTiles').innerHTML=tiles.map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v" style="font-size:26px">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');$('#retTip').innerHTML=tip;Object.keys(c).forEach(k=>{const b=document.querySelector(`[data-rv="${k}"]`);if(b)b.textContent=({tjRetire:yrs,olaRetire:yrs,lifeTo:yrs,cppAge:yrs,oasAge:yrs,downAge:yrs,returnPct:pctf2,inflation:pctf2,taxPct:pctf2}[k]||money)(c[k])});retChart(lo,base,hi,need,c);return}
+  if(live&&$('#retTiles')){$('#retTiles').innerHTML=tiles.map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v" style="font-size:26px">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');$('#retTip').innerHTML=tip;Object.keys(c).forEach(k=>{const b=document.querySelector(`[data-rv="${k}"]`);if(b)b.textContent=({tjRetire:yrs,olaRetire:yrs,lifeTo:yrs,cppAge:yrs,oasAge:yrs,downAge:yrs,returnPct:pctf2,safePct:pctf2,inflation:pctf2,taxPct:pctf2}[k]||money)(c[k])});retChart(lo,base,hi,need,c);return}
   el.innerHTML=`<div class="grid g4" id="retTiles">${tiles.map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v" style="font-size:26px">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('')}</div>
+   <p class="small muted" style="margin:6px 0 0">All amounts are in today's money (what they'd buy now). Today's investments: <b>${$m(base.pools.total)}</b>${base.pools.safe?` (${$m(base.pools.grow)} in stocks/funds at ${c.returnPct}%, ${$m(base.pools.safe)} in savings/GICs at ${c.safePct??3}%)`:` growing at ${c.returnPct}% a year`}${base.pools.unvested?`, incl. ${$m(base.pools.unvested)} unvested shares`:''}; FHSA (house money) is left out. On their own they'd be about <b>${shortM(base.pools.grow*Math.pow(1+c.returnPct/100,Math.max(0,c.tjRetire-c.tjAge))/Math.pow(1+c.inflation/100,Math.max(0,c.tjRetire-c.tjAge))*1+base.pools.safe*Math.pow((1+(c.safePct??3)/100)/(1+c.inflation/100),Math.max(0,c.tjRetire-c.tjAge)))}</b> by ${c.tjRetire} from growth alone. Hover or tap the chart to see any year.</p>
    <p style="margin:10px 0" id="retTip">${tip}</p>
-   <div class="fig" style="min-height:220px"><svg id="retChart" aria-label="Retirement savings by age"></svg></div>
+   <div class="fig" style="min-height:260px"><svg id="retChart" aria-label="Retirement savings by age"></svg></div>
    <div class="chips small" style="margin:6px 0 12px"><span><span class="sw" style="display:inline-block;background:#3157ff;vertical-align:middle"></span> Expected</span><span><span class="sw" style="display:inline-block;background:#3fbf5f;vertical-align:middle"></span> Good years (+1.5%)</span><span><span class="sw" style="display:inline-block;background:#ff5d73;vertical-align:middle"></span> Poor years (−1.5%)</span><span><span class="sw" style="display:inline-block;background:#ffb703;vertical-align:middle"></span> Needed at ${c.tjRetire}</span></div>
-   <div class="seg" style="margin:0 0 6px">${[['income','Same income as now'],['lifestyle','Same lifestyle'],['custom','Custom']].map(([k,l])=>`<a href="#" data-rmode="${k}" class="${c.mode===k?'on':''}">${l}</a>`).join('')}</div>
-   <p class="small muted" style="margin:0 0 6px">${c.mode==='income'?`Your household take-home today, ${$m(c.income)}/yr after tax, kept up with inflation.`:c.mode==='lifestyle'?`What you spend today on bills and everyday life, ${$m(retLifestyle())}/yr (includes rent: once a home is paid off this drops).`:'Pick your own yearly amount (after tax, today\'s dollars).'}</p>
+   <div class="seg" style="margin:0 0 6px">${[['income','Live on now'],['lifestyle','Actual spending'],['custom','Custom']].map(([k,l])=>`<a href="#" data-rmode="${k}" class="${c.mode===k?'on':''}">${l}</a>`).join('')}</div>
+   <p class="small muted" style="margin:0 0 6px">${c.mode==='income'?(()=>{const b=budgetNums();return `Take-home today minus what goes to debt payments and savings: ${$m(b.income*12)} − ${$m(b.debt*12)} debt − ${$m((b.plan-(esopBudgetClash()?.inv||0))*12)} savings & extra debt = <b>${$m(retLivingNow())}/yr</b> after tax, kept up with inflation. Those payments stop once debts are gone, so you won't need them in retirement.`})():c.mode==='lifestyle'?`What you spend today on bills and everyday life, ${$m(retLifestyle())}/yr (includes rent: once a home is paid off this drops).`:'Pick your own yearly amount (after tax, today\'s dollars).'}</p>
    ${c.mode==='custom'?sl('custom','Yearly spending in retirement',40000,400000,5000,money):''}
    ${pensionHTML(c)}
    <details class="acc" data-acck="retvars" ${openAcc.has('retvars')?'open':''} style="margin-top:8px"><summary><b>Adjust the numbers</b></summary><div class="grid g2" style="margin-top:6px"><div>
      ${sl('tjRetire','TJ retires at',45,70,1,yrs)}${sl('olaRetire','Ola retires at',45,70,1,yrs)}${sl('lifeTo','Plan until age',85,100,1,yrs)}
-     ${sl('saveMonthly','Saving for retirement now, a month',0,15000,50,money)}${sl('olaStaffExtra',`Extra saving once Ola is staff (${c.olaStaffYear}), a month`,0,20000,100,money)}
+     <p class="small" style="margin:6px 0">🔁 Share plan: <b>${$m(esopTotalMonthly())}/month</b> (you + match), every payday until you retire or leave. Set on the Invest page.</p>${sl('saveMonthly','Other retirement saving now, a month (RRSP, TFSA…)',0,15000,50,money)}${sl('olaStaffExtra',`Extra saving once Ola is staff (${c.olaStaffYear}), a month`,0,20000,100,money)}
      <label class="small" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" data-rk="afterDebt" ${c.afterDebt?'checked':''} style="width:18px;min-height:0">Move today's debt payments to retirement saving once the cards and CRA are paid off (${base.dfy})</label>
    </div><div>
-     ${sl('returnPct','Expected yearly return',2,9,0.1,pctf2)}${sl('inflation','Inflation',1,5,0.1,pctf2)}${sl('taxPct','Tax on withdrawals (average)',0,45,1,pctf2)}
+     ${sl('returnPct','Expected yearly return (stocks & funds)',2,9,0.1,pctf2)}${sl('safePct','Savings & GICs return',0,6,0.1,pctf2)}${sl('inflation','Inflation',1,5,0.1,pctf2)}${sl('taxPct','Tax on withdrawals (average)',0,45,1,pctf2)}
      ${sl('cppAge','CPP starts at',60,70,1,yrs)}${sl('oasAge','OAS starts at',65,70,1,yrs)}
      ${sl('cppTJ','TJ\'s CPP at 65 (a month, today\'s $)',0,Math.round(CPP_MAX65),10,money)}${sl('cppOla','Ola\'s CPP at 65 (a month)',0,Math.round(CPP_MAX65),10,money)}
      <label class="small" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" data-rk="downsize" ${c.downsize?'checked':''} style="width:18px;min-height:0">Downsize the home later</label>
@@ -2225,15 +2311,26 @@ function renderRetire(live){const el=$('#retBody');if(!el)return;if(!live&&$('#r
    <div class="row" style="margin-top:10px"><button type="button" class="ghost" id="retWarren">🤖 Help me set my retirement goal</button><button type="button" class="ghost" id="retReset">Reset to my data</button></div>`;
   retChart(lo,base,hi,need,c);retSyncGoal(need,c,base)}
 const shortM=v=>v>=1e6?'$'+(v/1e6).toFixed(v>=1e7?0:1)+'M':v>=1e3?'$'+Math.round(v/1e3)+'k':'$'+Math.round(v);
-function retChart(lo,base,hi,need,c){const s=$('#retChart');if(!s)return;const W=s.clientWidth||640,H=s.clientHeight||220,P={l:58,r:10,t:10,b:24};
-  const L=[[lo,'#ff5d73'],[hi,'#3fbf5f'],[base,'#3157ff']],n=base.points.length,mx=Math.max(need,...L.flatMap(([x])=>x.points.map(p=>p.real)),1);
+function retChart(lo,base,hi,need,c){const s=$('#retChart');if(!s)return;const W=s.clientWidth||640,H=s.clientHeight||240,P={l:58,r:12,t:16,b:26};
+  const n=base.points.length,mx=Math.max(need,...[lo,base,hi].flatMap(d=>d.points.map(p=>p.real)),1)*1.08;
   const x=i=>P.l+i/Math.max(1,n-1)*(W-P.l-P.r),y=v=>P.t+(1-v/mx)*(H-P.t-P.b),ri=base.points.findIndex(p=>p.y===base.tjRY),oi=base.points.findIndex(p=>p.y===base.olRY);
-  s.innerHTML=[0,.5,1].map(f=>`<line x1="${P.l}" x2="${W-P.r}" y1="${y(mx*f)}" y2="${y(mx*f)}" stroke="currentColor" opacity=".1"/><text x="${P.l-6}" y="${y(mx*f)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${esc(shortM(mx*f))}</text>`).join('')+
-   (ri>=0?`<line x1="${x(ri)}" x2="${x(ri)}" y1="${P.t}" y2="${H-P.b}" stroke="currentColor" opacity=".25" stroke-dasharray="4 4"/><text x="${x(ri)+4}" y="${P.t+12}" font-size="11" fill="currentColor" opacity=".7">TJ ${c.tjRetire}</text>`:'')+
-   (oi>=0&&oi!==ri?`<line x1="${x(oi)}" x2="${x(oi)}" y1="${P.t}" y2="${H-P.b}" stroke="currentColor" opacity=".18" stroke-dasharray="2 4"/><text x="${x(oi)+4}" y="${P.t+26}" font-size="11" fill="currentColor" opacity=".6">Ola ${c.olaRetire}</text>`:'')+
-   (ri>=0?`<circle cx="${x(ri)}" cy="${y(need)}" r="6" fill="#ffb703"/>`:'')+
-   L.map(([d,col])=>`<path d="${d.points.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(p.real).toFixed(1)}`).join('')}" fill="none" stroke="${col}" stroke-width="${col==='#3157ff'?3:2}" ${col==='#3157ff'?'':'opacity=".75"'}/>`).join('')+
-   `<text x="${P.l}" y="${H-6}" font-size="11" fill="currentColor" opacity=".6">TJ ${base.points[0]?.tjA} (${base.points[0]?.y})</text><text x="${W-P.r}" y="${H-6}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">TJ ${base.points[n-1]?.tjA}</text>`}
+  const path=d=>d.points.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(p.real).toFixed(1)}`).join('');
+  const band=hi.points.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(p.real).toFixed(1)}`).join('')+lo.points.map((p,i)=>[i,p]).reverse().map(([i,p])=>`L${x(i).toFixed(1)},${y(p.real).toFixed(1)}`).join('')+'Z';
+  const area=path(base)+`L${x(n-1).toFixed(1)},${y(0)}L${x(0).toFixed(1)},${y(0)}Z`;
+  s.innerHTML=`<defs><linearGradient id="rgA" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3157ff" stop-opacity=".45"/><stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/></linearGradient>
+     <linearGradient id="rgL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#00b8a9"/><stop offset=".5" stop-color="#3157ff"/><stop offset="1" stop-color="#8b5cf6"/></linearGradient>
+     <linearGradient id="rgB" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3fbf5f" stop-opacity=".22"/><stop offset="1" stop-color="#ff5d73" stop-opacity=".22"/></linearGradient></defs>`+
+   (ri>=0?`<rect x="${x(ri)}" y="${P.t}" width="${W-P.r-x(ri)}" height="${H-P.t-P.b}" fill="#ffb703" opacity=".07"/>${W>=560?`<text x="${W-P.r-6}" y="${P.t+12}" text-anchor="end" font-size="11" fill="#ffb703" opacity=".9">Retired: living on savings</text>`:''}`:'')+
+   [0,.5,1].map(f=>`<line x1="${P.l}" x2="${W-P.r}" y1="${y(mx/1.08*f)}" y2="${y(mx/1.08*f)}" stroke="currentColor" opacity=".1"/><text x="${P.l-6}" y="${y(mx/1.08*f)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${esc(shortM(mx/1.08*f))}</text>`).join('')+
+   (ri>=0?`<line x1="${x(ri)}" x2="${x(ri)}" y1="${P.t}" y2="${H-P.b}" stroke="#ffb703" opacity=".7" stroke-dasharray="4 4"/><text x="${x(ri)-4}" y="${H-P.b-6}" text-anchor="end" font-size="11" font-weight="700" fill="#ffb703">TJ ${c.tjRetire}</text>`:'')+
+   (oi>=0&&oi!==ri?`<line x1="${x(oi)}" x2="${x(oi)}" y1="${P.t}" y2="${H-P.b}" stroke="#ff5dbb" opacity=".6" stroke-dasharray="2 4"/><text x="${x(oi)+4}" y="${H-P.b-6}" font-size="11" font-weight="700" fill="#ff5dbb">Ola ${c.olaRetire}</text>`:'')+
+   `<path d="${band}" fill="url(#rgB)"/><path d="${area}" fill="url(#rgA)"/>
+   <path d="${path(hi)}" fill="none" stroke="#3fbf5f" stroke-width="2.2" stroke-linejoin="round"/><path d="${path(lo)}" fill="none" stroke="#ff5d73" stroke-width="2.2" stroke-linejoin="round"/>
+   <path d="${path(base)}" fill="none" stroke="url(#rgL)" stroke-width="3.5" stroke-linejoin="round" stroke-linecap="round"/>`+
+   (ri>=0?`<line x1="${x(ri)-18}" x2="${x(ri)+18}" y1="${y(need)}" y2="${y(need)}" stroke="#ffb703" stroke-width="3"/><circle cx="${x(ri)}" cy="${y(need)}" r="7" fill="#ffb703" stroke="#fff" stroke-width="2"/><text x="${x(ri)+12}" y="${y(need)+4}" font-size="11" font-weight="700" fill="#ffb703">Need ${esc(shortM(need))}</text>`:'')+
+   `<text x="${P.l}" y="${H-6}" font-size="11" fill="currentColor" opacity=".6">TJ ${base.points[0]?.tjA} (${base.points[0]?.y})</text><text x="${W-P.r}" y="${H-6}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">TJ ${base.points[n-1]?.tjA}</text>`;
+  chartHover(s,{xs:base.points.map((p,i)=>x(i)),top:P.t,bottom:H-P.b,label:i=>{const p=base.points[i];return `${p.y} · TJ ${p.tjA}, Ola ${p.tjA-(+c.tjAge-+c.olaAge)}`},
+    series:[{name:'Good years',color:'#3fbf5f',vals:hi.points.map(p=>p.real),y},{name:'Expected',color:'#3157ff',vals:base.points.map(p=>p.real),y},{name:'Poor years',color:'#ff5d73',vals:lo.points.map(p=>p.real),y}]})}
 let retGoalT=null;
 function retSyncGoal(need,c,base){clearTimeout(retGoalT);retGoalT=setTimeout(async()=>{if(!S.canWrite||!db)return;const g=S.goals.find(x=>x.id==='retire'),now=retSavingsNow(),want={name:`Retirement (TJ ${c.tjRetire} in ${base.tjRY}, Ola ${c.olaRetire} in ${base.olRY})`,target:need,current:now,due:`${base.tjRY}-01-01`,kind:'retirement',note:'Target in today\'s dollars, from the retirement planner'};
   if(g&&g.name===want.name&&Math.abs((+g.target||0)-need)<Math.max(1000,need*.01)&&Math.abs((+g.current||0)-now)<500)return;try{await write('goals/retire',want)}catch(e){}},1500)}
@@ -2455,7 +2552,7 @@ function findDuplicates(){const all=[];for(const [k,m] of Object.entries(S.month
     if(Math.abs(a.amt-b.amt)>.005||merchantKey(a.desc)!==merchantKey(b.desc))continue;const pid=[a.id,b.id].sort().join('~');if(ok[pid])continue;
     if(a.manual&&a.keep||b.manual&&b.keep)continue;out.push({pid,a,b})}
   return out}
-function txLine(t,k){return `<div class="kv" style="align-items:flex-start"><span><span class="num">${esc(t.date)}</span> · ${esc(String(t.desc).slice(0,40))}<div class="small muted">${esc(t.acct||'no account')}${t.who?' · '+esc(t.who):''} · ${esc(t.cat)}${t.src?' · from '+esc(String(t.src).slice(0,40)):''}${t.edited?' · ✏️ edited':''}</div></span><span style="white-space:nowrap"><b class="num">${esc($c(t.amt))}</b> <button type="button" class="ghost" data-txedit="${esc(k)}|${esc(t.id)}" style="min-height:30px;padding:0 8px;font-size:12px">✏️ Edit</button></span></div>`}
+function txLine(t,k){return `<div class="kv" style="align-items:flex-start"><span><span class="num">${esc(t.date)}</span> · ${esc(String(t.desc).slice(0,40))}<div class="small muted">${esc(t.acct||'no account')}${t.who?' · '+esc(t.who):''} · ${esc(t.cat)}${t.src?' · from '+esc(srcTitles(t.src).slice(0,48)):''}${t.edited?' · ✏️ edited':''}</div></span><span style="white-space:nowrap"><b class="num">${esc($c(t.amt))}</b> <button type="button" class="ghost" data-txedit="${esc(k)}|${esc(t.id)}" style="min-height:30px;padding:0 8px;font-size:12px">✏️ Edit</button></span></div>`}
 function dupHTML(){const D=findDuplicates();if(!D.length)return'';
   return `<p class="small" style="margin:0 0 6px"><b>🔁 ${D.length} possible duplicate${D.length===1?'':'s'}.</b> The same amount from the same place within a day, often because one purchase is on two uploaded statements (e.g. a debit purchase on both the bank CSV and PDF). Duplicates make your spending look higher than it is.</p>
   ${D.slice(0,12).map(d=>`<div class="drow" style="--k:#ffb703">${txLine(d.a,d.a.k)}${txLine(d.b,d.b.k)}
@@ -2464,7 +2561,7 @@ let txEditing=null;
 function openTxEdit(k,id){const t=monthTx(k).find(x=>x.id===id);if(!t){toast('That transaction was not found');return}txEditing={k,id};const d=$('#txDlg');
   $('#teDate').value=t.date;$('#teDesc').value=t.desc;$('#teAmt').value=t.amt;$('#teAcct').value=t.acct||'';$('#teCat').innerHTML=CATS.map(c=>`<option ${c===t.cat?'selected':''}>${esc(c)}</option>`).join('');
   const twins=findDuplicates().filter(x=>x.a.id===id||x.b.id===id).map(x=>x.a.id===id?x.b:x.a);
-  $('#teInfo').innerHTML=`${t.src?`Statement: <b>${esc(t.src)}</b><br>`:''}${t.acct?`Account: <b>${esc(t.acct)}</b>${t.who?' ('+esc(t.who)+')':''}<br>`:''}${t.original?`Originally read as: ${esc(t.original.desc)} ${esc($c(t.original.amt))} on ${esc(t.original.date)}<br>`:''}${twins.length?`<span style="color:var(--coral)">Possible duplicate of: ${twins.map(x=>`${esc(x.date)} ${esc(String(x.desc).slice(0,30))} ${esc($c(x.amt))}`).join('; ')}</span>`:''}${!S.files.length?'':`<br><a href="#import" data-opendocs="1" style="color:var(--blue)">Open your uploaded statements</a> to compare.`}`;
+  $('#teInfo').innerHTML=`${t.src?`Statement: <b>${esc(srcTitles(t.src))}</b><br>`:''}${t.acct?`Account: <b>${esc(t.acct)}</b>${t.who?' ('+esc(t.who)+')':''}<br>`:''}${t.original?`Originally read as: ${esc(t.original.desc)} ${esc($c(t.original.amt))} on ${esc(t.original.date)}<br>`:''}${twins.length?`<span style="color:var(--coral)">Possible duplicate of: ${twins.map(x=>`${esc(x.date)} ${esc(String(x.desc).slice(0,30))} ${esc($c(x.amt))}`).join('; ')}</span>`:''}${!S.files.length?'':`<br><a href="#import" data-opendocs="1" style="color:var(--blue)">Open your uploaded statements</a> to compare.`}`;
   d.showModal()}
 async function saveTxEdit(){if(!txEditing)return;const {k,id}=txEditing,m=S.months[k];if(!m)return;const old=m.items.find(x=>x.id===id);if(!old)return;
   const nd=$('#teDate').value||old.date,amt=Math.round((+$('#teAmt').value||0)*100)/100,cat=$('#teCat').value,desc=$('#teDesc').value.trim()||old.desc,acct=$('#teAcct').value.trim();
@@ -2498,7 +2595,7 @@ function txStats(){
   const recurring=[];if(use.length>=2)for(const e of Object.values(merch)){const vals=Object.values(e.months).filter(v=>v>0);if(vals.length<2)continue;const mean=vals.reduce((a,b)=>a+b,0)/vals.length;if(vals.every(v=>Math.abs(v-mean)<=mean*.25)&&(!FLEX.has(e.cat)||e.cat==='Subscriptions'))recurring.push({name:String(e.name).slice(0,40),category:e.cat,monthly:Math.round(mean),months:vals.length})}
   return {months:use,partial,avg,pendingTransfers:Math.round(pendingX/n),incomeDeposits:Math.round(incomeIn/n*scale),debtPaymentsSeen:Math.round(debtOut/n*scale),recurring:recurring.sort((a,b)=>b.monthly-a.monthly).slice(0,25),count};
 }
-function sugInfo(){const s=txStats(),dc=docContext(),accts=dc.statementsByAccount.map(a=>a.account);$('#sugInfo').textContent=s.count?`Uses ${s.count} transactions from ${s.months.map(mLabel).join(', ')}${s.partial?' (partial month, scaled up)':''}${accts.length?` (${accts.length} account${accts.length===1?'':'s'}: ${accts.slice(0,6).join(', ')}${accts.length>6?'…':''})`:''}, plus your debts, goals, cash accounts, investments, ${S.files.length} saved document${S.files.length===1?'':'s'} and ${S.slips.length?S.slips.length+' tax slip'+(S.slips.length===1?'':'s'):'tax slips (none added yet)'}.${s.months.length<2?' Add 2–3 months of statements for a sharper result.':''}${dc.accountsWithNoStatementYet.length?` No statements yet for: ${dc.accountsWithNoStatementYet.slice(0,5).join(', ')}.`:''}`:'No statements yet. Add 2–3 months under Add statements for the best result. It can still suggest a budget from your income, debts, goals, accounts and tax slips.'}
+function sugInfo(){const s=txStats(),dc=docContext(),accts=dc.statementsByAccount.map(a=>a.account);$('#sugInfo').textContent=s.count?`Uses ${s.count} transaction${s.count===1?"":"s"} from ${s.months.map(mLabel).join(', ')}${s.partial?' (partial month, scaled up)':''}${accts.length?` (${accts.length} account${accts.length===1?'':'s'}: ${accts.slice(0,6).join(', ')}${accts.length>6?'…':''})`:''}, plus your debts, goals, cash accounts, investments, ${S.files.length} saved document${S.files.length===1?'':'s'} and ${S.slips.length?S.slips.length+' tax slip'+(S.slips.length===1?'':'s'):'tax slips (none added yet)'}.${s.months.length<2?' Add 2–3 months of statements for a sharper result.':''}${dc.accountsWithNoStatementYet.length?` No statements yet for: ${dc.accountsWithNoStatementYet.slice(0,5).join(', ')}.`:''}`:'No statements yet. Add 2–3 months under Add statements for the best result. It can still suggest a budget from your income, debts, goals, accounts and tax slips.'}
 /* Recurring charges found on statements: fold them into the matching fixed bill (rent, phone, insurance…)
    instead of adding a second line for the same thing. Fees are never budgeted as bills. */
 const BILLMAP=[['Rent & housing',/rent|mortgage|housing|condo|strata/i],['Phone & internet',/phone|mobile|cell|internet|wifi/i],['Bills & utilities',/utilit|hydro|power|electric|gas|water|enbridge|heat/i],['Insurance',/insur/i]];
@@ -2543,7 +2640,7 @@ function docContext(){
   const statementsByAccount=Object.values(acc).map(e=>({account:e.account,who:e.who,months:[...e.months].sort(),transactions:e.txns,lastTransaction:e.last,daysSinceLast:e.last?Math.round((now-Date.parse(e.last))/864e5):null,everydaySpending:Math.round(e.spent),payDeposits:Math.round(e.income)})).sort((a,b)=>a.account<b.account?-1:1);
   const latestStmt={};for(const l of S.stmtlog||[]){const k=l.account;if(!latestStmt[k]||(l.at||0)>(latestStmt[k].at||0))latestStmt[k]=l}
   const statementSummaries=Object.values(latestStmt).filter(l=>l.summary).map(l=>({account:l.account,...l.summary}));
-  const filesByKind={};for(const f of S.files||[]){const e=filesByKind[f.kind]=filesByKind[f.kind]||{count:0,latest:'',items:new Set()};e.count++;const d=new Date(f.at||0).toISOString().slice(0,10);if(d>e.latest)e.latest=d;[f.account,f.person,f.year,f.institution].filter(Boolean).forEach(x=>e.items.add(String(x)))}
+  const filesByKind={};for(const f of S.files||[]){const e=filesByKind[f.kind]=filesByKind[f.kind]||{count:0,latest:'',items:new Set()};e.count++;const d=new Date(f.at||0).toISOString().slice(0,10);if(d>e.latest)e.latest=d;[docTitle(f),f.account,f.person,f.year,f.institution].filter(Boolean).forEach(x=>e.items.add(String(x)))}
   const documentsOnFile=Object.entries(filesByKind).map(([kind,e])=>({kind,count:e.count,latestUpload:e.latest,covers:[...e.items].slice(0,12)}));
   const covered=Object.keys(acc).map(a=>a.toLowerCase());
   const hasCover=name=>{const w=String(name||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(x=>x.length>2&&!['card','credit','account','visa','the'].includes(x));return covered.some(c=>w.some(x=>c.includes(x)))||covered.some(c=>c.includes(String(name||'').toLowerCase()))};
@@ -2804,11 +2901,14 @@ function sugTotals(){
   const days=new Date(new Date().getFullYear(),new Date().getMonth()+1,0).getDate();
   const amt=pl0=>{const g=id=>+(pl0.find(x=>x.id===id)?.amount||0);return {attack:g('attack'),emergency:g('emergency'),house:g('house'),invest:g('invest')}};
   const f0=forecast(amt(st.plan||[])),f1=forecast(amt(a.plan)),dd=(x,y)=>x==null||y==null||x===y?'':y<x?` <span class="pill p-g">${x-y} mo sooner</span>`:` <span class="pill p-r">${y-x} mo later</span>`;
-  const impact=`<h4 style="margin:14px 0 6px">How this changes your goals</h4><table class="chg"><thead><tr><th>Goal</th><th class="n">Current budget</th><th class="n">With these changes</th></tr></thead><tbody>${[['Cards paid off',f0.cards,f1.cards],['CRA cleared',f0.cra,f1.cra],['Emergency fund full',f0.emergency,f1.emergency],['Home fund ready',f0.home,f1.home]].map(r=>`<tr><td>${r[0]}</td><td class="n">${esc(when(r[1]))}</td><td class="n"><b>${esc(when(r[2]))}</b>${dd(r[1],r[2])}</td></tr>`).join('')}<tr><td>Interest paid on cards &amp; CRA</td><td class="n">${esc($m(f0.interest))}</td><td class="n"><b>${esc($m(f1.interest))}</b>${f1.interest<f0.interest-1?` <span class="pill p-g">saves ${esc($m(f0.interest-f1.interest))}</span>`:f1.interest>f0.interest+1?` <span class="pill p-r">${esc($m(f1.interest-f0.interest))} more</span>`:''}</td></tr>${(()=>{try{const c=retCfg(),need=retNeeded(c),pc=x=>need?Math.min(999,Math.round(x/need*100)):100,d=amt(a.plan).invest-amt(st.plan||[]).invest,r0=pc(retSim(c).atRetire),r1=pc(retSim(c,{extra:d}).atRetire);return `<tr><td>Retirement on track</td><td class="n">${r0}%</td><td class="n"><b>${r1}%</b>${r1>r0?` <span class="pill p-g">+${r1-r0}%</span>`:r1<r0?` <span class="pill p-r">${r1-r0}%</span>`:''}</td></tr>`}catch(e){return''}})()}</tbody></table>`;
+  const impact=`<h4 style="margin:14px 0 6px">How this changes your goals</h4><table class="chg impact"><thead><tr><th>Goal</th><th class="n">Current budget</th><th class="n">With these changes</th></tr></thead><tbody>${[['Cards paid off',f0.cards,f1.cards,1,1],['CRA cleared',f0.cra,f1.cra,1,1],['Emergency fund full',f0.emergency,f1.emergency,amt(st.plan||[]).emergency,amt(a.plan).emergency],['Home fund ready',f0.home,f1.home,1,1]].map(r=>`<tr><td>${r[0]}</td><td class="n" data-l="Now">${esc(whenG(r[1],r[3]))}</td><td class="n" data-l="With changes"><b>${esc(whenG(r[2],r[4]))}</b>${dd(r[1],r[2])}</td></tr>`).join('')}<tr><td>Interest paid on cards &amp; CRA</td><td class="n" data-l="Now">${esc($m(f0.interest))}</td><td class="n" data-l="With changes"><b>${esc($m(f1.interest))}</b>${f1.interest<f0.interest-1?` <span class="pill p-g">saves ${esc($m(f0.interest-f1.interest))}</span>`:f1.interest>f0.interest+1?` <span class="pill p-r">${esc($m(f1.interest-f0.interest))} more</span>`:''}</td></tr>${(()=>{try{const c=retCfg(),need=retNeeded(c),pc=x=>need?Math.min(999,Math.round(x/need*100)):100,eff=pl=>{const v=amt(pl).invest;return (S.esop||[]).some(e=>{const m=esopMonthly(e);return m.emp&&(Math.abs(v-m.emp)<=15||Math.abs(v-m.emp-m.match)<=15)})?0:v},d=eff(a.plan)-eff(st.plan||[]),Y=new Date().getFullYear(),dfy=f=>Y+Math.ceil(Math.max(f.cards??0,f.cra??0)/12);
+      const r0=pc(retSim(c).atRetire),r1=pc(retSim(c,{extra:d,attack:amt(a.plan).attack,dfy:dfy(f1)}).atRetire),why=r1<r0?(d<0?'less going to investing now':'less extra debt money moves to retirement later'):r1>r0?(d>0?'more going to investing now':'debts gone sooner, so their payments move to retirement sooner'):'';
+      return `<tr><td>Retirement on track</td><td class="n" data-l="Now">${r0}%</td><td class="n" data-l="With changes"><b>${r1}%</b>${r1>r0?` <span class="pill p-g">+${r1-r0}%</span>`:r1<r0?` <span class="pill p-r">${r1-r0}%</span>`:''}${why?`<div class="small muted" style="white-space:normal">${why}</div>`:''}</td></tr>`}catch(e){return''}})()}</tbody></table>`;
   SUGIMPACT={f0,f1,dd};
   $('#sugTotal').innerHTML=impact+`<div class="small muted">With the selected changes</div><div class="res">${esc($m(flex))}/month to spend</div><div class="small">About <b>${esc($m(flex/days))}</b> a day · category limits use ${esc($m(lim))}, leaving <b>${esc($m(flex-lim))}</b> unassigned for surprises (your buffer)${flex-lim<0?' <span class="pill p-r">limits are more than you have</span>':flex-lim<MINBUF?' <span class="pill p-r">aim for at least '+esc($m(MINBUF))+'</span>':''}</div>`;
 }
 $('#sugGo').addEventListener('click',suggestBudget);
+document.addEventListener('click',async e=>{if(!e.target.closest('#invClash'))return;const plan=(S.settings?.plan||[]).map(p=>p.id==='invest'?{...p,amount:0}:p);try{const w=await saveBudgetChange({plan});if(w)toast('Investing set to $0. Your share plan is still counted.')}catch(err){}});
 $('#sugOut').addEventListener('input',e=>{const k=e.target.dataset.sv;if(!k)return;const v=Math.max(0,Math.round(+e.target.value||0));sugVal(k,v);
   const cb=$(`#sugOut [data-sk="${CSS.escape(k)}"]`);if(cb&&!cb.checked)cb.checked=true;const rl=$(`#sugOut [data-svr="${CSS.escape(k)}"]`);if(rl)rl.innerHTML=svResetHTML(k);$('#sugReview').hidden=true;$('#sugBtns').hidden=false;sugTotals()});
 $('#sugOut').addEventListener('change',e=>{if(e.target.dataset.sk){$('#sugReview').hidden=true;$('#sugBtns').hidden=false;sugTotals();return}
@@ -2823,11 +2923,12 @@ $('#sugOut').addEventListener('click',async e=>{
   if(e.target.id==='sugBack'){$('#sugReview').hidden=true;$('#sugBtns').hidden=false;$('#sugOut details.subs')?.scrollIntoView({block:'nearest'});return}
   if(e.target.id==='sugCheck'){sugTotals();const a=sugAccepted(),st=S.settings,I=SUGIMPACT,n=$$('#sugOut [data-sk]').filter(i=>i.checked).length;
     const lines=[['Cards paid off',I.f0.cards,I.f1.cards],['CRA cleared',I.f0.cra,I.f1.cra],['Emergency fund full',I.f0.emergency,I.f1.emergency],['Home fund ready',I.f0.home,I.f1.home]];
-    const better=lines.filter(l=>l[2]!=null&&l[1]!=null&&l[2]<l[1]).length,worse=lines.filter(l=>l[2]!=null&&(l[1]==null||l[2]>l[1])).length;
+    /* sooner = earlier date, or reachable now when it wasn't; later = later date, or no longer reachable */
+    const better=lines.filter(l=>l[2]!=null&&(l[1]==null||l[2]<l[1])).length,worse=lines.filter(l=>l[1]!=null&&(l[2]==null||l[2]>l[1])).length;
     const R=$('#sugReview');R.hidden=false;$('#sugBtns').hidden=true;
     R.innerHTML=`<div class="card" style="margin:14px 0 0;border:2px solid var(--blue)"><b>Before you apply: ${n} change${n===1?'':'s'}${SUGED.size?`, ${SUGED.size} edited by you`:''}</b>
       <p class="small" style="margin:6px 0">${worse?`⚠️ ${worse} goal${worse===1?'':'s'} would be reached later.`:better?`👍 ${better} goal${better===1?'':'s'} would be reached sooner, and none later.`:'Your goal dates stay the same.'}</p>
-      <table class="chg"><tbody>${lines.map(l=>`<tr><td>${l[0]}</td><td class="n"><b>${esc(when(l[2]))}</b>${I.dd(l[1],l[2])}</td></tr>`).join('')}</tbody></table>
+      <table class="chg impact rv"><tbody>${lines.map(l=>`<tr><td>${l[0]}</td><td class="n"><b>${esc(whenG(l[2],l[0].startsWith('Emergency')?sugAccepted().plan.find(x=>x.id==='emergency')?.amount:1))}</b>${I.dd(l[1],l[2])}</td></tr>`).join('')}</tbody></table>
       <div class="row" style="margin-top:10px"><button class="ghost" id="sugBack" type="button">Keep editing</button><button class="go" id="sugApply" type="button">Apply these changes</button></div></div>`;
     R.scrollIntoView({behavior:'smooth',block:'center'});return}
   if(e.target.id!=='sugApply')return;
@@ -2882,6 +2983,7 @@ async function quarterReminder(){
 function smartSuggestions(){
   const out=[],add=(id,lvl,title,body,impact,hash,ask)=>out.push({id,lvl,title,body,impact:Math.round(impact||0),hash,ask:ask||title});
   {const qi=quarterInfo();if(qi.due){const todo=quarterChecklist(qi).filter(x=>!x.done);if(todo.length)add('qdocs-'+qi.key,'high',`${qi.label} ${qi.early?'ends soon':'is over'}: upload your documents`,`Still to upload: ${todo.map(x=>x.name).join(', ')}. Fresh statements keep your budget, debts and investments accurate.`,0,'#import')}}
+  try{const cl=esopBudgetClash();if(cl)add('esop-dbl','high',`${$m(cl.inv)} in Budget setup → Investing looks like your share-plan payroll`,`${cl.person}'s ${cl.employer} contribution (${$m(cl.emp)}/mo) comes off the paycheque before take-home, so it's already out of your budget. Listing it again under Investing lowers your daily amount by ${$m(cl.inv)}/mo and counts it twice in retirement. Set Investing to $0 (the share plan is tracked automatically).`,0,'#budget')}catch(e){}
   try{const mo=new Date().getMonth()+1,y=new Date().getFullYear();if(mo>=3&&mo<=6)for(const w of ['TJ','Ola']){const c=retCfg();if(!pensionFor(w,c)&&!t4Pension(w).years.length)continue;if((S.files||[]).some(f=>f.kind==='Pension & pay'&&f.person===w&&new Date(f.at||0).getFullYear()===y))continue;add('penstmt-'+w+'-'+y,'med',`Add ${w}'s ${y} pension statement`,'Annual pension statements usually arrive in spring. Adding it replaces the T4 estimate in your retirement plan with exact numbers.',0,'#plan')}}catch(e){}
   try{const qi=quarterInfo();if(qi.due){const c=retCfg(),b=retSim(c),need=retNeeded(c),pct=need?Math.round(b.atRetire/need*100):100;if(pct<100)add('retire-'+qi.key,'med',`Retirement check-in: ${pct}% on track`,`At today's pace you'd have about ${$m(b.atRetire)} at ${c.tjRetire}; you need about ${$m(need)}. Saving ~${$m(retExtraNeeded(c,need))}/month more would close the gap.`,0,'#plan')}}catch(e){}
   const now=new Date(),cards=S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0),cardBal=cards.reduce((a,d)=>a+(+d.balance||0),0);
@@ -2892,7 +2994,7 @@ function smartSuggestions(){
     if(best&&has&&+e.pct>best.p){const extra=cur.emp-best.c.emp,sp=e.split||{},cut=+sp.EPSP>0?'EPSP':+sp.TFSA>0?'TFSA':'RRSP';
       add('esop-over-'+e.id,cardBal?'med':'low',`${e.person}: ${best.p}% already gets the full match`,`At ${e.pct}% you put in ${$m(extra)} a year (${$m(extra/ppy)} per paycheque) that earns no match. Lowering the ${cut} portion keeps the full ${$m(best.c.match)} match${cardBal?` and frees that money for 20% card debt, saving about ${$m(extra*.2)} a year in interest`:''}. Keep it only if you want automatic ${cut==='TFSA'?'tax-free':''} savings in ${e.employer||'employer'} shares.`,cardBal?extra*.2:0,'invest')}
     const vd=esopVestDate(e);if(vd){const days=(vd-now)/864e5;if(days>0&&days<75)add('esop-vest-'+e.id,'med',`${e.person}'s matched shares vest ${vd.toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`,'Once vested you can sell or transfer them. A common move is to sell some and put the money toward debt or a diversified fund.',0,'invest')}
-    const P=portfolio(),val=(+e.sharesTotal||0)*esopPrice(e);if(P.value>5000&&val/P.value>.1)add('esop-conc-'+e.id,'med',`${e.employer||'Employer'} shares are ${Math.round(val/P.value*100)}% of your investments`,'Your job and savings depend on the same company. Many planners suggest keeping it near 10%.',0,'invest')
+    const P=portfolio(),val=(+e.sharesTotal||0)*esopPrice(e),all=P.value+P.unvested;if(all>5000&&val/all>.1)add('esop-conc-'+e.id,'med',`${e.employer||'Employer'} shares are ${Math.round(val/P.value*100)}% of your investments`,'Your job and savings depend on the same company. Many planners suggest keeping it near 10%.',0,'invest')
     const vested=(+e.sharesVested||0)*esopPrice(e);if(cardBal&&vested>500)add('esop-sell-'+e.id,'med',`Use ${$m(vested)} of vested shares on card debt?`,`Selling vested shares and paying a ~20% card is a guaranteed ~20% return (about ${$m(Math.min(vested,cardBal)*.2)} a year). Check plan rules and tax on the sale first.`,Math.min(vested,cardBal)*.2,'invest')}
   // debts
   {const ic=idleCash();if(ic.excess>300){const tgt=cards.slice().sort(byAvalanche)[0];if(tgt)add('idle','high',`${$m(ic.excess)} is sitting idle in your bank accounts`,`That's above your ${$m(cashBuffer())} buffer and earns little or nothing. Paying it toward ${tgt.name} saves about ${$m(Math.min(ic.excess,cardBal)*estRate(tgt)/100)} a year in interest.`,Math.min(ic.excess,cardBal)*estRate(tgt)/100,'accounts');else add('idle','med',`${$m(ic.excess)} could be earning interest`,`It's above your ${$m(cashBuffer())} buffer. A high-interest savings account (~2.5%) would earn about ${$m(ic.excess*.025)} a year.`,ic.excess*.025,'accounts')}}
