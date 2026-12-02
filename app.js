@@ -1249,7 +1249,7 @@ function renderTaxes(){
 $('#taxWho').addEventListener('click',e=>{const b=e.target.closest('[data-tw]');if(b){taxWho=b.dataset.tw;renderTaxes()}});
 $('#taxYear').addEventListener('change',e=>{taxYear=e.target.value;renderTaxes()});
 $('#taxMatrix').addEventListener('change',async e=>{const k=e.target.dataset.ts;if(!k)return;try{await write('app/taxstatus',{...S.taxstatus,[k]:e.target.value});toast('Saved');if(/Filed|Assessed/.test(e.target.value)){confetti();logEntry(`marked ${k.replace('-',' ')} taxes as ${e.target.value.toLowerCase()}`)}}catch(err){}});
-const SLIP_PROMPT=(who,year)=>`Read this Canadian tax slip or receipt. Return ONLY JSON: {"type":"one of ${SLIPTYPES.join(' | ')}","year":"tax year","issuer":"payer or institution name","boxes":{"14":0},"summary":"one short sentence"}. For T-slips use the box numbers as keys with numeric dollar values (e.g. T4 boxes 14,16,17,18,20,22,24,26,44,46,52; T2202 boxes 23,24,25; T5 boxes 13,18,24,25). For receipts use {"amount":number}. NEVER include the Social Insurance Number, account numbers, addresses or dates of birth. The slip belongs to ${who}; the year selected in the app is ${year}.`;
+const SLIP_PROMPT=(who,year)=>`Read this Canadian tax slip or receipt. Return ONLY JSON: {"type":"one of ${SLIPTYPES.join(' | ')}","year":"tax year","issuer":"payer or institution name","boxes":{"14":0},"summary":"one short sentence"}. For T-slips use the box numbers as keys with numeric dollar values (e.g. T4 boxes 14,16,17,18,20,22,24,26,44,46,52, and box 50 (pension plan registration number) as a string; T2202 boxes 23,24,25; T5 boxes 13,18,24,25). For receipts use {"amount":number}. NEVER include the Social Insurance Number, account numbers, addresses or dates of birth. The slip belongs to ${who}; the year selected in the app is ${year}.`;
 async function readSlip(file){
   const msg=$('#slipMsg');if(!sample){msg.textContent='AI reading is not available.';return}
   msg.textContent='Reading '+file.name+'…';
@@ -1417,7 +1417,7 @@ function propose(title,body,items,kind,onDone){
 }
 $('#chgCancel').addEventListener('click',()=>{$('#chgDlg').close();PROPOSAL=null});
 $('#chgApply').addEventListener('click',async()=>{if(!PROPOSAL)return;const P=PROPOSAL,applied=[];
-  for(const [i,c] of P.items.entries()){if(!$(`[data-ci="${i}"]`)?.checked)continue;try{await write(c.path,{[c.field]:c.to,...(c.field==='payment'&&String(c.path).startsWith('debts/')?{estPayment:false}:{})},true);applied.push(c)}catch(e){}}
+  for(const [i,c] of P.items.entries()){if(!$(`[data-ci="${i}"]`)?.checked)continue;try{if(c.apply)await c.apply();else await write(c.path,{[c.field]:c.to,...(c.field==='payment'&&String(c.path).startsWith('debts/')?{estPayment:false}:{})},true);applied.push(c)}catch(e){}}
   $('#chgDlg').close();PROPOSAL=null;
   if(applied.length){toast(`Updated ${applied.length} field${applied.length===1?'':'s'}`);notify(P.title.replace(/\?$/,'').replace(/^Update /,'Updated '),'You approved these changes.',applied,P.kind||'import');P.onDone&&P.onDone(applied)}});
 
@@ -2171,11 +2171,14 @@ function retSim(c,{rOff=0,extra=0,start=null}={}){const Y0=new Date().getFullYea
   const tjRY=Y0+(+c.tjRetire-+c.tjAge),olRY=Y0+(+c.olaRetire-+c.olaAge),end=Math.max(Y0+(+c.lifeTo-+c.tjAge),Y0+(+c.lifeTo-+c.olaAge)),dfy=retDebtFreeYear();
   const st=S.settings||{},inc=(+st.income?.TJ||0)+(+st.income?.Ola||0),olaShare=inc?(+st.income?.Ola||0)/inc:.4,attack=+((st.plan||[]).find(p=>p.id==='attack')?.amount||0);
   const T=retTarget(c),adjC=a=>1+(a<65?-.072:.084)*Math.abs(a-65),adjO=a=>1+.072*Math.max(0,Math.min(70,a)-65);
-  let B=start!=null?start:retSavingsNow(),out=[],runOut=null,atRetire=null;
+  const PN={TJ:pensionFor('TJ',c),Ola:pensionFor('Ola',c)};if(start!=null)for(const w of ['TJ','Ola'])if(PN[w]?.type==='dc')PN[w]=null; /* "needed" counts DB income; DC balances are part of savings */
+  let B=(start!=null?start:retSavingsNow())+(PN.TJ?.type==='dc'?PN.TJ.balance:0)+(PN.Ola?.type==='dc'?PN.Ola.balance:0),out=[],runOut=null,atRetire=null;
   for(let y=Y0;y<=end;y++){const f=Math.pow(1+i,y-Y0),tjA=+c.tjAge+(y-Y0),olA=+c.olaAge+(y-Y0),tjW=y<tjRY,olW=y<olRY;
-    let contrib=0;if(start==null&&(tjW||olW)){let m=+c.saveMonthly+extra;if(c.afterDebt&&y>=dfy)m+=attack;if(y>=+c.olaStaffYear)m+=+c.olaStaffExtra;contrib=m*12*f*(tjW?1:olaShare)}
+    let contrib=0;for(const [w,wk] of [['TJ',tjW],['Ola',olW]]){const P=PN[w];if(P?.type==='dc'&&wk)contrib+=P.annual*f}
+    if(start==null&&(tjW||olW)){let m=+c.saveMonthly+extra;if(c.afterDebt&&y>=dfy)m+=attack;if(y>=+c.olaStaffYear)m+=+c.olaStaffExtra;contrib=m*12*f*(tjW?1:olaShare)}
     let need=0;if(!tjW||!olW){need=T;if(olW)need=Math.max(0,T-(+st.income?.Ola||0)*12);if(tjW)need=Math.max(0,T-(+st.income?.TJ||0)*12)}
-    let gov=0;if(tjA>=+c.cppAge)gov+=+c.cppTJ*12*adjC(+c.cppAge);if(olA>=+c.cppAge)gov+=+c.cppOla*12*adjC(+c.cppAge);if(tjA>=+c.oasAge)gov+=+c.oas*12*adjO(+c.oasAge);if(olA>=+c.oasAge)gov+=+c.oas*12*adjO(+c.oasAge);
+    let gov=0;for(const [w,wk,ry] of [['TJ',tjW,tjRY],['Ola',olW,olRY]]){const P=PN[w];if(P?.type==='db'&&!wk&&P.annualAt)gov+=P.annualAt*(P.indexed?1:Math.pow(1+i,-(y-ry)))}
+    if(tjA>=+c.cppAge)gov+=+c.cppTJ*12*adjC(+c.cppAge);if(olA>=+c.cppAge)gov+=+c.cppOla*12*adjC(+c.cppAge);if(tjA>=+c.oasAge)gov+=+c.oas*12*adjO(+c.oasAge);if(olA>=+c.oasAge)gov+=+c.oas*12*adjO(+c.oasAge);
     const wd=Math.max(0,need-gov*(1-tax))/(1-tax);
     if(c.downsize&&tjA===+c.downAge)B+=+c.downAmount*f;
     B=B*(1+r)+contrib-wd*f;
@@ -2185,7 +2188,7 @@ function retSim(c,{rOff=0,extra=0,start=null}={}){const Y0=new Date().getFullYea
   return {points:out,atRetire:atRetire??out[0]?.real??0,runOut,tjRY,olRY,dfy,T}}
 function retNeeded(c){/* smallest savings at TJ's retirement (today's $) that last to the end, base return */
   let lo=0,hi=40e6;  /* run from the retirement year, in that year's (=today's) dollars */
-  const lasts=x=>{const cc={...c,tjAge:+c.tjRetire,olaAge:+c.olaAge+(+c.tjRetire-+c.tjAge)};return retSim({...cc,saveMonthly:0,olaStaffExtra:0,afterDebt:false},{start:x}).runOut==null};
+  const lasts=x=>{const cc={...c,tjAge:+c.tjRetire,olaAge:+c.olaAge+(+c.tjRetire-+c.tjAge),__age0:{TJ:+c.tjAge,Ola:+c.olaAge}};return retSim({...cc,saveMonthly:0,olaStaffExtra:0,afterDebt:false},{start:x}).runOut==null};
   for(let k=0;k<40;k++){const m=(lo+hi)/2;lasts(m)?hi=m:lo=m}return Math.round(hi/1000)*1000}
 function retExtraNeeded(c,need){if(retSim(c).atRetire>=need)return 0;let lo=0,hi=50000;for(let k=0;k<30;k++){const m=(lo+hi)/2;retSim(c,{extra:m}).atRetire>=need?hi=m:lo=m}return Math.ceil(hi/10)*10}
 function retWorkingAge(c){for(let a=+c.tjRetire;a<=72;a++){const cc={...c,tjRetire:a,olaRetire:+c.olaRetire+(a-+c.tjRetire)};if(retSim(cc).runOut==null)return a}return null}
@@ -2206,6 +2209,7 @@ function renderRetire(live){const el=$('#retBody');if(!el)return;if(!live&&$('#r
    <div class="seg" style="margin:0 0 6px">${[['income','Same income as now'],['lifestyle','Same lifestyle'],['custom','Custom']].map(([k,l])=>`<a href="#" data-rmode="${k}" class="${c.mode===k?'on':''}">${l}</a>`).join('')}</div>
    <p class="small muted" style="margin:0 0 6px">${c.mode==='income'?`Your household take-home today, ${$m(c.income)}/yr after tax, kept up with inflation.`:c.mode==='lifestyle'?`What you spend today on bills and everyday life, ${$m(retLifestyle())}/yr (includes rent: once a home is paid off this drops).`:'Pick your own yearly amount (after tax, today\'s dollars).'}</p>
    ${c.mode==='custom'?sl('custom','Yearly spending in retirement',40000,400000,5000,money):''}
+   ${pensionHTML(c)}
    <details class="acc" data-acck="retvars" ${openAcc.has('retvars')?'open':''} style="margin-top:8px"><summary><b>Adjust the numbers</b></summary><div class="grid g2" style="margin-top:6px"><div>
      ${sl('tjRetire','TJ retires at',45,70,1,yrs)}${sl('olaRetire','Ola retires at',45,70,1,yrs)}${sl('lifeTo','Plan until age',85,100,1,yrs)}
      ${sl('saveMonthly','Saving for retirement now, a month',0,15000,50,money)}${sl('olaStaffExtra',`Extra saving once Ola is staff (${c.olaStaffYear}), a month`,0,20000,100,money)}
@@ -2238,6 +2242,64 @@ document.addEventListener('change',e=>{const k=e.target.dataset?.rk;if(!k||e.tar
 document.addEventListener('click',e=>{const m=e.target.closest('[data-rmode]');if(m){e.preventDefault();retSet('mode',m.dataset.rmode);if(m.dataset.rmode==='custom'&&!retCfg().custom)retSet('custom',retTarget(retCfg()));setTimeout(()=>renderRetire(),20);return}
   if(e.target.closest('#retReset')){retDraft=null;write('app/settings',{retire:null},true).then(()=>{toast('Back to your own numbers');renderRetire()}).catch(()=>{});return}
   if(e.target.closest('#retWarren')){location.hash='#coach';setTimeout(()=>{const i=$('#chatIn');if(i){i.value='Help me set our retirement goal: we both want to retire at 55 with the same income we have now. Ask me anything you need, then suggest the planner settings.';i.focus()}},300)}});
+
+/* ---------- Workplace pensions: estimated from T4 boxes 20/50/52, replaced by the annual statement when you add one ---------- */
+function t4Pension(w){const by={};for(const s of S.slips||[]){if(s.person!==w||s.type!=='T4')continue;const y=String(s.year),b=s.boxes||{},e=by[y]=by[y]||{y,pa:0,rpp:0,reg:'',issuer:''};
+    e.pa+=+b['52']||0;e.rpp+=+b['20']||0;if(b['50'])e.reg=String(b['50']);if(s.issuer)e.issuer=s.issuer}
+  const years=Object.values(by).filter(e=>e.pa>0||e.rpp>0).sort((a,b)=>a.y<b.y?-1:1);return {years,last:years[years.length-1]||null}}
+function pensionFor(w,c){const cfg=(c.pension||{})[w]||{},T=t4Pension(w);if(cfg.off)return null;
+  const type=cfg.type==='db'||cfg.type==='dc'?cfg.type:(T.years.length?'dc':null);if(!type)return null;
+  const age0=(c.__age0||{TJ:+c.tjAge,Ola:+c.olaAge})[w],retAge=w==='TJ'?+c.tjRetire:+c.olaRetire,left=Math.max(0,retAge-age0),r=(+c.returnPct||5)/100,Y0=new Date().getFullYear(),lastPA=T.last?.pa||0;
+  if(type==='dc'){const balance=cfg.balance!=null&&cfg.balance!==''?+cfg.balance:Math.round(T.years.reduce((a,e)=>a+e.pa*Math.pow(1+r,Math.max(0,Y0-1-+e.y)),0));
+    const annual=cfg.annual!=null&&cfg.annual!==''?+cfg.annual:lastPA;return {type,balance,annual,src:cfg.src||(T.years.length?'t4':'manual'),T}}
+  const earned=cfg.earned!=null&&cfg.earned!==''?+cfg.earned:Math.round(T.years.reduce((a,e)=>a+(e.pa+600)/9,0)),perYear=cfg.perYear!=null&&cfg.perYear!==''?+cfg.perYear:(lastPA?Math.round((lastPA+600)/9):0);
+  const normal=+(cfg.normalAge||65),red=cfg.reduction!=null&&cfg.reduction!==''?+cfg.reduction:3,full=earned+perYear*left,cut=Math.min(1,red/100*Math.max(0,normal-retAge));
+  return {type,earned,perYear,normal,red,indexed:!!cfg.indexed,annualFull:Math.round(full),annualAt:Math.round(full*(1-cut)),src:cfg.src||(T.years.length?'t4':'manual'),T}}
+function setPension(w,patch){const c=retDraft||retCfg(),P={...(c.pension||{})};P[w]={...(P[w]||{}),...patch};retSet('pension',P)}
+function pensionHTML(c){const card=w=>{const P=pensionFor(w,c),cfg=(c.pension||{})[w]||{},T=t4Pension(w),inp=(k,label,v,step=1,ph='')=>`<label class="small" style="display:block;margin:6px 0">${label}<input type="number" inputmode="decimal" step="${step}" data-pk="${w}.${k}" value="${v??''}" placeholder="${ph!==''?'estimate: '+Math.round(ph):''}" style="margin-top:2px"></label>`;
+    const t4=T.years.length?`From your T4s: ${T.years.map(e=>`${e.y} PA ${$m(e.pa)}${e.rpp?' (you paid '+$m(e.rpp)+')':''}`).join(' · ')}${T.last?.reg?` · plan no. ${esc(T.last.reg)}`:''}`:'No pension amounts on your T4s yet (box 52).';
+    return `<div class="drow" style="--k:${w==='TJ'?'#3157ff':'#8b5cf6'}"><div class="row"><b>${w}</b><select data-pk="${w}.type" style="max-width:220px"><option value="unsure" ${!cfg.type||cfg.type==='unsure'?'selected':''}>Plan type: not sure</option><option value="dc" ${cfg.type==='dc'?'selected':''}>Defined contribution (a balance)</option><option value="db" ${cfg.type==='db'?'selected':''}>Defined benefit (a set pension)</option><option value="none" ${cfg.off?'selected':''}>No workplace pension</option></select></div>
+     <p class="small muted" style="margin:4px 0">${esc(t4)}</p>
+     ${cfg.off?'':!P?'<p class="small">Add a T4 or your pension statement to include it.</p>':P.type==='dc'?`<p class="small" style="margin:4px 0">${!cfg.type||cfg.type==='unsure'?'Not sure which plan: counted as a <b>balance</b> (the lower, safer estimate). ':''}About <b>${$m(P.balance)}</b> now, with <b>${$m(P.annual)}/yr</b> going in until ${w} retires.</p><div class="grid g2">${inp('balance','Balance now $ (from statement)',cfg.balance,1,P.balance)}${inp('annual','Going in per year $ (you + employer)',cfg.annual,1,P.annual)}</div>`
+      :`<p class="small" style="margin:4px 0">About <b>${$m(P.annualAt)}/yr</b> from age ${w==='TJ'?c.tjRetire:c.olaRetire}${P.annualAt<P.annualFull?` (${$m(P.annualFull)} at ${P.normal}, cut ${P.red}%/yr for retiring early)`:''}${P.indexed?', rising with inflation':', not indexed (shrinks with inflation)'}.</p><div class="grid g2">${inp('earned','Pension earned so far $/yr',cfg.earned,1,P.earned)}${inp('perYear','Added each year $/yr',cfg.perYear,1,P.perYear)}${inp('normalAge','Normal retirement age',cfg.normalAge??65)}${inp('reduction','Early reduction %/yr',cfg.reduction??3,0.5)}</div><label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-pk="${w}.indexed" ${cfg.indexed?'checked':''} style="width:18px;min-height:0">Rises with inflation</label>`}
+     ${cfg.src==='statement'?`<p class="small muted" style="margin:4px 0">✅ From your pension statement${cfg.asOf?' ('+esc(cfg.asOf)+')':''}.</p>`:P&&!cfg.off?'<p class="small muted" style="margin:4px 0">Estimate from T4s. Your annual pension statement makes it exact. Leave a box empty to use the estimate.</p>':''}</div>`};
+  return `<details class="acc" data-acck="retpen" ${openAcc.has('retpen')?'open':''} style="margin-top:8px"><summary><b>Workplace pensions</b> <span class="small muted">${['TJ','Ola'].map(w=>{const P=pensionFor(w,c);return P?`${w}: ${P.type==='db'?$m(P.annualAt)+'/yr':$m(P.balance)}`:''}).filter(Boolean).join(' · ')||'none yet'}</span></summary>
+   ${card('TJ')}${card('Ola')}
+   <div class="row" style="margin-top:8px"><label class="small">Whose document<select id="penWho" style="margin-top:2px"><option>TJ</option><option>Ola</option></select></label>
+   <label style="display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:12px;cursor:pointer;color:#fff;font-weight:700;background:linear-gradient(135deg,#3157ff,#8b5cf6);position:relative">📄 Add pension statement or paystub<input type="file" id="penIn" accept=".pdf,image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label></div>
+   <p class="small muted" id="penMsg" style="margin:6px 0 0">Statements update the pension; paystubs suggest your take-home pay for Budget setup. You approve every change.</p></details>`}
+const PEN_PROMPT=`Read this Canadian document. It is either an annual workplace PENSION STATEMENT or a PAYSTUB. Return ONLY JSON:
+{"docType":"pension statement|paystub|other","asOf":"YYYY-MM-DD","employer":"","planType":"DB|DC|unknown","earnedAnnualPension":0,"addedThisYear":0,"normalRetirementAge":65,"earlyReductionPctPerYear":null,"indexed":null,"dcBalance":0,"employeeContribYear":0,"employerContribYear":0,"payFrequency":"weekly|biweekly|semimonthly|monthly","grossPay":0,"netPay":0,"pensionDeduction":0,"esopDeduction":0}
+Pension statement: earnedAnnualPension = yearly pension earned to date at normal retirement age (DB); dcBalance = account balance (DC); contributions are for the latest full year. Paystub: amounts for THIS pay period only. Use 0 or null when not shown. Never include SIN, account or member numbers.`;
+async function readPensionDoc(file){const w=$('#penWho')?.value||'TJ',msg=$('#penMsg');if(!sample){msg.textContent='AI reading is not available.';return}msg.textContent='Reading '+file.name+'…';
+  const kept=keepOriginal(file,'Pension & pay',{person:w,year:String(new Date().getFullYear())});let r;
+  try{if(/\.pdf$/i.test(file.name)||file.type==='application/pdf'){const txt=await pdfText(file);r=thinText(txt)?await sample.json(PEN_PROMPT,{images:await pdfPageImages(file,4),modelTier:'default'}):await sample.json(PEN_PROMPT+'\n\nDOCUMENT TEXT:\n'+txt.slice(0,20000),{modelTier:'default'})}
+    else r=await sample.json(PEN_PROMPT,{images:await prepImages([file]),modelTier:'default'})}catch(e){msg.textContent='Could not read '+file.name+': '+(e?.message||'error');return}
+  r=Array.isArray(r)?r[0]:r;await kept;if(!r){msg.textContent='Nothing found in that document.';return}applyPensionDoc(w,r,file.name)}
+function applyPensionDoc(w,r,name){const msg=$('#penMsg'),n=v=>v==null||v===''?null:+String(v).replace(/[^0-9.-]/g,'');
+  if(/paystub/i.test(r.docType)){const per={weekly:52,biweekly:26,semimonthly:24,monthly:12}[String(r.payFrequency||'').toLowerCase()]||26,net=n(r.netPay);
+    if(!net){msg.textContent='Read the paystub, but no net pay was found.';return}const mo=Math.round(net*per/12),cur=+(S.settings?.income?.[w]||0);
+    const items=[{label:`${w}'s take-home a month (${$m(net)} × ${per} pays ÷ 12)`,from:cur,to:mo,fmt:'money',apply:async()=>{if(typeof saveBudgetChange==='function')await saveBudgetChange({income:{...(S.settings?.income||{}),[w]:mo}});else await write('app/settings',{income:{...(S.settings?.income||{}),[w]:mo}},true)}}];
+    const extra=[n(r.pensionDeduction)?`pension ${$m(n(r.pensionDeduction))}`:'',n(r.esopDeduction)?`share plan ${$m(n(r.esopDeduction))}`:''].filter(Boolean).join(', ');
+    if(Math.abs(mo-cur)<5){msg.textContent=`Paystub read: take-home about ${$m(mo)}/month, same as Budget setup.${extra?' Deductions this pay: '+extra+'.':''}`;return}
+    msg.textContent=`Paystub read${extra?' (this pay: '+extra+')':''}. Review the suggested change.`;propose(`Update ${w}'s take-home pay?`,`From ${name}. Gross ${$m(n(r.grossPay)||0)}, net ${$m(net)} per pay.`,items,'budget');return}
+  if(!/pension/i.test(r.docType)){msg.textContent='That doesn\'t look like a pension statement or paystub. It was still saved in Your documents.';return}
+  const type=/^DB/i.test(r.planType)?'db':/^DC/i.test(r.planType)?'dc':null,c=retCfg(),cur=(c.pension||{})[w]||{},P=pensionFor(w,c),pend={src:'statement',asOf:String(r.asOf||todayStr()).slice(0,10)};
+  const save=async()=>{const cc=retCfg(),PP={...(cc.pension||{})};PP[w]={...(PP[w]||{}),...pend};retDraft=null;await write('app/settings',{retire:{...cc,pension:PP}},true)};
+  const items=[],add=(k,label,from,to,fmt='money')=>{if(to==null||isNaN(to))return;items.push({label,from,to,fmt,apply:async()=>{pend[k]=to;await save()}})};
+  if(type)add('type',`${w}: plan type`,cur.type||'not sure',type,'text');
+  const t=type||P?.type;
+  if(t==='db'){add('earned',`${w}: pension earned so far ($/yr)`,P?.earned??0,n(r.earnedAnnualPension));add('perYear',`${w}: added each year ($/yr)`,P?.perYear??0,n(r.addedThisYear)||null);add('normalAge',`${w}: normal retirement age`,cur.normalAge??65,n(r.normalRetirementAge)||null,'num');
+    if(r.earlyReductionPctPerYear!=null)add('reduction',`${w}: early reduction %/yr`,cur.reduction??3,n(r.earlyReductionPctPerYear),'num');if(r.indexed!=null)items.push({label:`${w}: rises with inflation`,from:cur.indexed?'yes':'no',to:r.indexed?'yes':'no',fmt:'text',apply:async()=>{pend.indexed=!!r.indexed;await save()}})}
+  else{add('balance',`${w}: pension balance`,P?.balance??0,n(r.dcBalance));const yr=(n(r.employeeContribYear)||0)+(n(r.employerContribYear)||0);if(yr)add('annual',`${w}: going in per year`,P?.annual??0,yr)}
+  if(!items.length){msg.textContent='Read the statement, but found no amounts to update.';return}
+  msg.textContent='Pension statement read. Review the suggested changes.';propose(`Update ${w}'s pension from the statement?`,`From ${name}${r.employer?' ('+r.employer+')':''}. These replace the T4 estimate.`,items,'goals',()=>{setTimeout(()=>renderRetire(),300)})}
+document.addEventListener('change',async e=>{const k=e.target.dataset?.pk;if(k){const [w,f]=k.split('.');
+    if(f==='type'){setPension(w,e.target.value==='none'?{off:true}:{off:false,type:e.target.value})}
+    else if(f==='indexed')setPension(w,{indexed:e.target.checked});
+    else setPension(w,{[f]:e.target.value===''?null:+e.target.value,...(f==='balance'||f==='earned'?{src:'manual'}:{})});
+    setTimeout(()=>renderRetire(),20);return}
+  if(e.target.id==='penIn'){for(const f of e.target.files)await readPensionDoc(f);e.target.value=''}});
 
 /* ---------- Insurance: your policies, what you'd need, and strategies explained simply ---------- */
 S.policies=S.policies||[];
@@ -2820,6 +2882,7 @@ async function quarterReminder(){
 function smartSuggestions(){
   const out=[],add=(id,lvl,title,body,impact,hash,ask)=>out.push({id,lvl,title,body,impact:Math.round(impact||0),hash,ask:ask||title});
   {const qi=quarterInfo();if(qi.due){const todo=quarterChecklist(qi).filter(x=>!x.done);if(todo.length)add('qdocs-'+qi.key,'high',`${qi.label} ${qi.early?'ends soon':'is over'}: upload your documents`,`Still to upload: ${todo.map(x=>x.name).join(', ')}. Fresh statements keep your budget, debts and investments accurate.`,0,'#import')}}
+  try{const mo=new Date().getMonth()+1,y=new Date().getFullYear();if(mo>=3&&mo<=6)for(const w of ['TJ','Ola']){const c=retCfg();if(!pensionFor(w,c)&&!t4Pension(w).years.length)continue;if((S.files||[]).some(f=>f.kind==='Pension & pay'&&f.person===w&&new Date(f.at||0).getFullYear()===y))continue;add('penstmt-'+w+'-'+y,'med',`Add ${w}'s ${y} pension statement`,'Annual pension statements usually arrive in spring. Adding it replaces the T4 estimate in your retirement plan with exact numbers.',0,'#plan')}}catch(e){}
   try{const qi=quarterInfo();if(qi.due){const c=retCfg(),b=retSim(c),need=retNeeded(c),pct=need?Math.round(b.atRetire/need*100):100;if(pct<100)add('retire-'+qi.key,'med',`Retirement check-in: ${pct}% on track`,`At today's pace you'd have about ${$m(b.atRetire)} at ${c.tjRetire}; you need about ${$m(need)}. Saving ~${$m(retExtraNeeded(c,need))}/month more would close the gap.`,0,'#plan')}}catch(e){}
   const now=new Date(),cards=S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0),cardBal=cards.reduce((a,d)=>a+(+d.balance||0),0);
   // employee share plans
