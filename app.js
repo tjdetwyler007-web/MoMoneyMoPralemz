@@ -184,7 +184,7 @@ const medal=(c)=>`<svg viewBox="0 0 48 48"><path d="M16 4h6l2 10-6 2zM32 4h-6l-2
 function render(){
   if(!S.loaded) return;
   applyEst();fillPayPickers();
-  applyPendingIfDue();syncBudgetSnap();quarterReminder();autoTickTasks();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
+  applyPendingIfDue();syncBudgetSnap();quarterReminder();autoTickTasks();taskReminders();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
   renderLevel();
   const v=(location.hash.slice(1))||'today';
   if(v==='today'||!VIEWS.includes(v)) renderToday();
@@ -254,7 +254,7 @@ function renderToday(){
   $('#streak').textContent=s?s+'-week streak':'Start a streak';
   const last=S.log.find(l=>l.type==='checkin');
   $('#lastCheck').textContent=last?`Last check-in ${new Date(last.at).toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'})} by ${last.who||'someone'}.`:'Pick a day each week (Sunday works well) and update your balances together.';
-  const open=S.tasks.filter(t=>!t.done).sort((a,b)=>(a.phase-b.phase)||((a.order||0)-(b.order||0))).slice(0,4);
+  const open=S.tasks.filter(t=>!t.done).sort(taskSort).slice(0,4);
   $('#nextTasks').innerHTML=open.length?open.map(taskRow).join(''):'<p class="muted">All caught up.</p>';
   $('#feed').innerHTML=S.log.slice(0,6).map(l=>`<div class="f"><div class="av" style="background:${AVC[l.who]||'#ff8a3d'}">${esc((l.who||'?').slice(0,2))}</div><div><b>${esc(l.who||'')}</b> ${esc(l.text||'')}${l.note?`<div class="muted small">“${esc(l.note)}”</div>`:''}<div class="muted small">${esc(new Date(l.at).toLocaleDateString('en-CA',{month:'short',day:'numeric'}))}</div></div>${X('log/'+l.id,'update')}</div>`).join('')||'<p class="muted">Your wins will show up here.</p>';
   const bl=badgeList(),got=bl.filter(x=>x[1]).length;
@@ -331,7 +331,35 @@ function autoTickTasks(){clearTimeout(autoT);autoT=setTimeout(async()=>{if(!S.lo
     try{await write('tasks/'+t.id,{done:true,doneBy:'the app (from your uploads)',doneAt:Date.now(),autoDone:true,autoNote:c.note},true);ticked.push({t,c})}catch(e){}}
   if(ticked.length){confetti();notify(`✅ Ticked off ${ticked.length} task${ticked.length===1?'':'s'} from your uploads`,'The app checked your uploaded documents and these tasks are now complete. Untick any that aren\'t really done; it won\'t tick them again.',ticked.map(x=>({label:x.t.title,from:'to do',to:x.c.note,fmt:'text'})),'tasks')}},1200)}
 
-function taskRow(t){const c=t.done?null:taskCheck(t);return `<label class="task ${t.done?'done':''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done?'checked':''}><span>${esc(t.title)}${t.done&&t.doneBy?` <span class="muted small">· ${esc(t.doneBy)}</span>`:''}${t.done&&t.autoNote?`<br><span class="muted small">📎 ${esc(t.autoNote)}</span>`:''}${c&&!c.done?`<br><span class="muted small">📎 ${esc(c.note)}</span>`:''}</span>${t.done?'':'<span class="xpTag">+50 XP</span>'}${X('tasks/'+t.id,'task')}</label>`}
+/* ---------- Checklist tasks: tick with the box, tap the text to edit; who, due date, phase, notes, order ---------- */
+const taskDays=t=>t.due?Math.round((Date.parse(t.due)-Date.parse(todayStr()))/864e5):null;
+function taskDueTag(t){const d=taskDays(t);if(d==null||t.done)return t.due&&t.done?` <span class="muted small">· due ${esc(t.due)}</span>`:'';
+  const [cls,txt]=d<0?['p-r',`overdue ${-d} day${d===-1?'':'s'}`]:d===0?['p-r','due today']:d<=3?['p-y',`due in ${d} day${d===1?'':'s'}`]:['',`due ${new Date(t.due+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`];
+  return ` <span class="pill ${cls}" style="font-size:11px">${txt}</span>`}
+const taskUrgent=t=>!t.done&&taskDays(t)!=null&&taskDays(t)<=3;
+const taskSort=(a,b)=>(a.done-b.done)||(taskUrgent(b)-taskUrgent(a))||(taskUrgent(a)&&taskUrgent(b)?(a.due<b.due?-1:1):0)||(a.phase-b.phase)||((a.order||0)-(b.order||0));
+function taskRow(t){const c=t.done?null:taskCheck(t);
+  return `<div class="task ${t.done?'done':''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done?'checked':''} aria-label="Done: ${esc(t.title)}"><span class="ttext" data-tedit="${esc(t.id)}" role="button" tabindex="0"><span class="tt">${esc(t.title)}</span>${t.who&&t.who!=='Both'?` <span class="pill" style="font-size:11px">${esc(t.who)}</span>`:''}${taskDueTag(t)}${t.done&&t.doneBy?` <span class="muted small">· ${esc(t.doneBy)}</span>`:''}${t.note?`<br><span class="muted small">📝 ${esc(String(t.note).slice(0,120))}</span>`:''}${t.done&&t.autoNote?`<br><span class="muted small">📎 ${esc(t.autoNote)}</span>`:''}${c&&!c.done?`<br><span class="muted small">📎 ${esc(c.note)}</span>`:''}</span>${t.done?'':'<span class="xpTag">+50 XP</span>'}<span class="tbtns"><button type="button" class="tmv" data-tmv="up" data-tid="${esc(t.id)}" aria-label="Move up">↑</button><button type="button" class="tmv" data-tmv="down" data-tid="${esc(t.id)}" aria-label="Move down">↓</button><button type="button" class="tpen" data-tedit="${esc(t.id)}" aria-label="Edit ${esc(t.title)}">✏️</button></span>${X('tasks/'+t.id,'task')}</div>`}
+let taskEditing=null;
+function openTask(t){taskEditing=t;const f=$('#taskForm');$('#tfHead').textContent='Edit task';f.tfTitle.value=t.title||'';f.tfWho.value=t.who||'Both';f.tfDue.value=t.due||'';
+  f.tfPhase.innerHTML=PHASES.map(p=>`<option value="${p.n}">${p.n}. ${esc(p.t)}</option>`).join('')+'<option value="9">Other</option>';f.tfPhase.value=String(t.phase||9);if(!f.tfPhase.value)f.tfPhase.value='9';
+  f.tfNote.value=t.note||'';f.tfManual.checked=!!t.autoSkip;$('#tfAutoRow').hidden=!(taskCheck(t)||t.autoDone||t.autoSkip);$('#taskDlg').showModal();setTimeout(()=>f.tfTitle.focus(),50)}
+async function saveTask(){const t=taskEditing,f=$('#taskForm');if(!t)return;const title=f.tfTitle.value.trim();if(!title){toast('Give the task a name');return}
+  const data={title:title.slice(0,160),who:f.tfWho.value,due:f.tfDue.value||'',phase:+f.tfPhase.value||9,note:f.tfNote.value.trim().slice(0,500),autoSkip:f.tfManual.checked};
+  if(data.due!==(t.due||''))data.remindedFor='';if(data.phase!==t.phase)data.order=Date.now();
+  try{await write('tasks/'+t.id,data,true);$('#taskDlg').close();toast('Task saved');logEntry(`edited task "${title}"`)}catch(e){toast('Could not save')}}
+async function moveTask(id,dir){const t=S.tasks.find(x=>x.id===id);if(!t)return;const grp=S.tasks.filter(x=>x.done===t.done&&(x.phase||9)===(t.phase||9)).sort((a,b)=>((a.order||0)-(b.order||0))||(a.title<b.title?-1:1));
+  const i=grp.findIndex(x=>x.id===id),j=dir==='up'?i-1:i+1;if(j<0||j>=grp.length){toast(dir==='up'?'Already first in its phase':'Already last in its phase');return}
+  [grp[i],grp[j]]=[grp[j],grp[i]];try{await Promise.all(grp.map((x,k)=>(x.order||0)===(k+1)*10?null:write('tasks/'+x.id,{order:(k+1)*10},true)))}catch(e){}}
+let taskRemT=null;
+function taskReminders(){clearTimeout(taskRemT);taskRemT=setTimeout(async()=>{if(!S.loaded||!S.canWrite||!db)return;
+  for(const t of S.tasks||[]){const d=taskDays(t);if(t.done||d==null||d>0||t.remindedFor===t.due)continue;
+    try{await write('tasks/'+t.id,{remindedFor:t.due},true);notify(d<0?`⏰ Overdue: ${t.title}`:`⏰ Due today: ${t.title}`,`${t.who&&t.who!=='Both'?t.who+"'s task. ":''}It was due ${t.due}. Tick it off on the Plan page, or change the date.`,[],'tasks')}catch(e){}}},1500)}
+document.addEventListener('click',e=>{const ed=e.target.closest('[data-tedit]');if(ed&&!e.target.closest('input')){e.preventDefault();const t=S.tasks.find(x=>x.id===ed.dataset.tedit);if(t)openTask(t);return}
+  const mv=e.target.closest('[data-tmv]');if(mv){e.preventDefault();moveTask(mv.dataset.tid,mv.dataset.tmv);return}
+  if(e.target.closest('#tfCancel')){$('#taskDlg').close();return}
+  if(e.target.closest('#tfSave')){e.preventDefault();saveTask();return}});
+document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList?.contains('ttext')){e.preventDefault();e.target.click()}});
 const KCOL={card:'#ff5d73',tax:'#ffb703',loan:'#00b8a9',loc:'#8b5cf6'};
 function goalRing(p,c){const r=30,C=2*Math.PI*r;return `<svg viewBox="0 0 76 76" width="76" height="76"><circle cx="38" cy="38" r="${r}" fill="none" stroke="var(--soft)" stroke-width="9"/><circle cx="38" cy="38" r="${r}" fill="none" stroke="${c}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(Math.min(1,p)*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="43" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="16" fill="currentColor">${Math.round(Math.min(1,p)*100)}%</text></svg>`}
 function renderWhatIf(){
@@ -401,7 +429,7 @@ function renderPlan(){
   $('#goals').innerHTML=G.map((g,i)=>{const p=g.target?(+g.current||0)/g.target:0;return `<div class="goalc">${goalRing(p,gc[i%gc.length])}<div><div class="row" style="flex-wrap:nowrap"><b>${esc(g.name)}</b>${X('goals/'+g.id,'goal')}</div><div class="num">${esc($m(g.current))} <span class="muted" style="font-weight:500">of ${esc($m(g.target))}</span></div><div class="small muted">${p>=1?'Goal reached!':esc($m(Math.max(0,g.target-g.current)))+' to go'}${g.due?' · by '+esc(g.due):''}</div></div></div>`}).join('');
   const ph=phaseNow();$('#roadSum').textContent=`Phase ${ph} of 7: ${PHASES[ph-1].t}`;
   $('#roadmap').innerHTML=PHASES.map(p=>`<div class="step ${p.n<ph?'done':p.n===ph?'now':''}"><div class="yr">${esc(p.yr)}</div><div class="dot"></div><div><b>${esc(p.t)}</b><div class="small muted">${esc(p.d)}</div></div></div>`).join('');
-  const tasks=[...S.tasks].sort((a,b)=>(a.done-b.done)||(a.phase-b.phase)||((a.order||0)-(b.order||0)));
+  const tasks=[...S.tasks].sort(taskSort);
   $('#tasks').innerHTML=tasks.map(taskRow).join('');
   $('#taskCount').textContent=`${S.tasks.filter(t=>t.done).length} of ${S.tasks.length} done`;
 }
@@ -823,7 +851,7 @@ function warrenUpdateRules(){const A=wAreas(),on=Object.entries(A).filter(([,v])
 {"type":"contribution.add","account":"","amount":0,"date":"YYYY-MM-DD","kind":"deposit|withdrawal"}
 {"type":"esop.update","person":"TJ|Ola","changes":{"sharesTotal":0,"sharesVested":0,"contribEmp":0,"contribMatch":0,"pct":0,"bbr":0}}
 {"type":"retire.update","changes":{"tjRetire":55,"olaRetire":55,"lifeTo":95,"mode":"income|lifestyle|custom","custom":0,"returnPct":0,"inflation":0,"taxPct":0,"cppAge":65,"oasAge":65,"cppTJ":0,"cppOla":0,"saveMonthly":0,"olaStaffExtra":0,"downsize":false,"downAge":0,"downAmount":0}}  (retirement planner settings; only keys that change)
-{"type":"task.add","title":""}  {"type":"task.done","id":""}
+{"type":"task.add","title":"","who":"TJ|Ola|Both","due":"YYYY-MM-DD"}  {"type":"task.done","id":""}  {"type":"task.update","id":"","title":"","who":"","due":"YYYY-MM-DD","note":""}  (only fields that change)
 {"type":"debt.remove","id":""} {"type":"goal.remove","id":""} {"type":"holding.remove","id":""} {"type":"task.remove","id":""}  (only if they asked to remove it)
 Put suggestions at the very end exactly like:
 <<<UPDATES
@@ -870,6 +898,8 @@ function reviewUpdates(actions){const A=wAreas(),rows=[];
           add({type:'retire.one',k,v:nv},`Retirement: ${RL[k]}`,money?$c(+c[k]||0):String(c[k]??'—'),money?$c(nv):String(nv),{warn:/Retire$/.test(k)&&(nv<45||nv>72)?'Unusual age':''})}break}
       case 'task.add':add(a,'New checklist task','—',String(a.title||'').slice(0,80));break;
       case 'task.done':{const t=findBy(S.tasks,a.id,a.title);if(!t){add(a,'Task not found',null,null,{skip:true});break}add(a,`Tick off: ${t.title}`,'to do','done');break}
+      case 'task.update':{const t=findBy(S.tasks,a.id,null);if(!t){add(a,'Task not found',null,null,{skip:true});break}
+        for(const[k,l]of [['title','Task'],['who','Who'],['due','Due date'],['note','Notes']]){if(a[k]==null||a[k]===''&&k!=='due')continue;let v=String(a[k]).slice(0,k==='note'?500:160);if(k==='who'&&!['TJ','Ola','Both'].includes(v))continue;if(k==='due'&&v&&!/^\d{4}-\d{2}-\d{2}$/.test(v))continue;if(v===(t[k]||''))continue;add({type:'task.one',id:t.id,k,v},`${l}: ${t.title.slice(0,40)}`,t[k]||'—',v||'none')}break}
       case 'task.remove':{const t=findBy(S.tasks,a.id,a.title);if(!t){add(a,'Task not found',null,null,{skip:true});break}add(a,`Remove task: ${t.title}`,t.done?'done':'to do','removed',{danger:true});break}
     }}catch(err){add(a,'Could not read this suggestion',null,null,{skip:true})}}
   return rows}
@@ -908,7 +938,8 @@ async function applyUpdates(mi){const m=chatMsgs[mi];if(!m?.rows)return;const se
     case 'plan.choose':{const sx=STRATS.find(x=>x.key===a.key),am=strategyAmounts(sx);const names={attack:'Extra to cards & CRA',emergency:'Emergency fund top-up',house:'Home fund / FHSA',invest:'Investing (TFSA / RRSP / FHSA)'};
       let plan=[...(S.settings.plan||[])];for(const k of Object.keys(names))if(!plan.some(p=>p.id===k))plan.push({id:k,name:names[k],amount:0});plan=plan.map(p=>names[p.id]?{...p,amount:am[p.id]}:p);
       const prev=pickBudget(S.settings),w=await saveBudgetChange({plan},{strategy:{key:sx.key,method:curMethod(),at:Date.now()}});if(w)undo.push(()=>write('app/settings',w==='now'?prev:{pending:null},true));else continue;break}
-    case 'task.add':{const id=uid();await write('tasks/'+id,{title:String(a.title).slice(0,120),done:false,phase:9,order:Date.now()});undo.push(()=>db.doc('tasks/'+id).delete());break}
+    case 'task.one':{const t=S.tasks.find(x=>x.id===a.id);const prev=t?.[a.k]??'';await write('tasks/'+a.id,{[a.k]:a.v,...(a.k==='due'?{remindedFor:''}:{})},true);undo.push(()=>write('tasks/'+a.id,{[a.k]:prev},true));break}
+    case 'task.add':{const id=uid();await write('tasks/'+id,{title:String(a.title).slice(0,120),done:false,phase:9,order:Date.now(),...(['TJ','Ola','Both'].includes(a.who)?{who:a.who}:{}),...(/^\d{4}-\d{2}-\d{2}$/.test(a.due||'')?{due:a.due}:{})});undo.push(()=>db.doc('tasks/'+id).delete());break}
     case 'task.done':{const t=findBy(S.tasks,a.id,a.title);await write('tasks/'+t.id,{done:true,doneBy:who()+' (via Warren)',doneAt:Date.now()},true);undo.push(()=>write('tasks/'+t.id,{done:false,doneBy:'',doneAt:0},true));break}
     case 'debt.remove':case 'goal.remove':case 'holding.remove':case 'task.remove':{const col={'debt.remove':'debts','goal.remove':'goals','holding.remove':'holdings','task.remove':'tasks'}[a.type],list=col==='debts'?S.debts:col==='goals'?S.goals:col==='holdings'?S.holdings:S.tasks,x=findBy(list,a.id,a.name||a.title);if(!x)break;const {id,...data}=x;await db.doc(`${col}/${id}`).delete();undo.push(()=>write(`${col}/${id}`,data));break}
     default:continue}

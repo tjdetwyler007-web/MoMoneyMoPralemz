@@ -104,7 +104,10 @@ input[type=range]{padding:0;border:0;min-height:32px;accent-color:#3157ff;backgr
 .task{display:flex;gap:12px;align-items:flex-start;padding:11px 12px;border-radius:14px;cursor:pointer;transition:background .2s}
 .task:hover{background:var(--soft)}
 .task input{width:24px;height:24px;min-height:0;margin-top:1px;flex:none;accent-color:#3fbf5f}
-.task.done span{text-decoration:line-through;color:var(--mut)}
+.task.done .tt{text-decoration:line-through;color:var(--mut)}
+.task .ttext{flex:1;min-width:0;cursor:text}.task{cursor:default}.task .ttext:hover .tt{text-decoration:underline dotted;text-underline-offset:3px}
+.tbtns{display:flex;gap:4px;flex:none}.tbtns button{min-height:30px;width:32px;padding:0;font-size:14px;background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:8px}
+.tbtns .tmv{display:none}.editing .tbtns .tmv{display:inline-block}.editing .tbtns .tpen,.editing .xpTag{display:none}
 .xpTag{margin-left:auto;font-size:12px;font-weight:700;color:#b57d00;white-space:nowrap}
 .debts{display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
 @media(min-width:700px){.debts{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -532,15 +535,6 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
     <div class="grid g3" id="slipTotals" style="margin:12px 0"></div>
     <div class="grp-b" id="slipList" style="padding:0"></div></div></details>
   <h3 style="margin:22px 0 12px">Ask Warren about taxes <span class="pill p-t">live web research</span></h3>
-  <details class="card acc" data-acck="taxdocs"><summary><span>📁 Tax documents</span><span class="acc-s" id="sumTaxDocs">slips and CRA papers by year</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
-    <p class="small muted" style="margin:0 0 10px">Your slips (added above) and CRA papers: notices of assessment, statements of account, letters and the corporation's T2. Same files as <a href="#import">Your documents</a>, so deleting here deletes there too.</p>
-    <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));align-items:end">
-      <label>Whose<select id="tdWho"><option>TJ</option><option>Ola</option><option>Corporation</option></select></label>
-      <label>Tax year<select id="tdYear"></select></label>
-      <label>What is it<select id="tdType"></select></label>
-      <label style="display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;cursor:pointer;color:#fff;font-weight:700;background:linear-gradient(135deg,#3157ff,#8b5cf6);position:relative">➕ Add a CRA paper<input type="file" id="tdIn" multiple accept=".pdf,image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label>
-    </div><p class="small muted" id="tdMsg" style="margin:6px 0 10px"></p>
-    <div id="taxDocs"></div></div></details>
   <div class="coachBtns" id="taxBtns">
     <button data-tx2="review" style="background:linear-gradient(135deg,#3157ff,#00b8a9)">Review our slips<span>Totals, rough refund or owing, gaps</span></button>
     <button data-tx2="strategies" style="background:linear-gradient(135deg,#00b8a9,#3fbf5f)">Ways to cut our taxes<span>Ranked by dollars saved</span></button>
@@ -552,6 +546,15 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
     <div class="ai" id="taxOut"><span class="muted">Upload a few slips, then tap a button above.</span></div><div id="taxSrc" style="margin-top:10px"></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost" data-more="tax">🔍 Tell me more</button><button type="button" class="ghost delnote" data-notedel="app/taxcoach"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete note</button></div>
   </div>
   <details class="card acc"><summary><span>How to get filed: step by step</span><span class="acc-s">8 steps</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><ol class="guide"><li><b>Get your slips from CRA</b><div class="small muted">Sign in to CRA My Account (each of you, and My Business Account for the corporation). Under Tax information slips, download every T4, T5, T2202, RRSP and FHSA slip for each missing year. Upload them here so the app can check them.</div></li><li><b>Book one CPA for all three</b><div class="small muted">One accountant for TJ, Ola and the corporation keeps everything consistent. Send them the CPA package (button above) before the first meeting.</div></li><li><b>Decide on the Voluntary Disclosures Program</b><div class="small muted">Ask the CPA whether to file normally or through the VDP (Form RC199). Applying before CRA contacts you can reduce penalties and some interest.</div></li><li><b>File the oldest year first</b><div class="small muted">TJ: 2024, then 2025. Ola: 2023, 2024, then 2025, claiming her tuition credits and student loan interest. The corporation: every overdue T2, its Ontario annual return, and any HST returns.</div></li><li><b>Record the corporation's tax as a shareholder loan</b><div class="small muted">If TJ pays the corporation's tax personally, the CPA should record it as a loan to the corporation so it can be repaid to him tax-free later.</div></li><li><b>Pay or set up a payment arrangement</b><div class="small muted">Pay what you can as each assessment arrives. For the rest, set up a CRA payment arrangement in My Account so collections stay calm.</div></li><li><b>Update the app from each Notice of Assessment</b><div class="small muted">Mark each year Assessed above, update the CRA balances under Debts & goals, and note your RRSP, TFSA and FHSA room for next year's plan.</div></li><li><b>Stay current from now on</b><div class="small muted">Deadlines: April 30 for both of you (June 15 to file if self-employed, but any balance is still due April 30); the corporation's T2 is due 6 months after its year-end. Upload slips here each February to March as they arrive.</div></li></ol></div></details>
+  <details class="card acc" data-acck="taxdocs"><summary><span>📁 Tax documents</span><span class="acc-s" id="sumTaxDocs">slips and CRA papers by year</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+    <p class="small muted" style="margin:0 0 10px">Your slips (added above) and CRA papers: notices of assessment, statements of account, letters and the corporation's T2. Same files as <a href="#import">Your documents</a>, so deleting here deletes there too.</p>
+    <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));align-items:end">
+      <label>Whose<select id="tdWho"><option>TJ</option><option>Ola</option><option>Corporation</option></select></label>
+      <label>Tax year<select id="tdYear"></select></label>
+      <label>What is it<select id="tdType"></select></label>
+      <label style="display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;cursor:pointer;color:#fff;font-weight:700;background:linear-gradient(135deg,#3157ff,#8b5cf6);position:relative">➕ Add a CRA paper<input type="file" id="tdIn" multiple accept=".pdf,image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label>
+    </div><p class="small muted" id="tdMsg" style="margin:6px 0 10px"></p>
+    <div id="taxDocs"></div></div></details>
 </section>
 
 <!-- IMPORT -->
@@ -772,7 +775,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <details class="card acc"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b></p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-02b</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-02d</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -843,6 +846,15 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <div class="row"><button type="button" class="ghost" id="ckCancel">Cancel</button><button class="go" type="submit">Save check-in · +100 XP</button></div>
 </form></dialog>
 <div class="undo" id="undo" role="status"><span id="undoTxt"></span><button id="undoBtn" type="button">Undo</button></div>
+<dialog id="taskDlg"><form class="dlg" id="taskForm" onsubmit="return false"><h2 style="font-size:24px" id="tfHead">Edit task</h2>
+<div class="form" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+<label style="grid-column:1/-1">Task<input name="tfTitle" maxlength="160" required></label>
+<label>Who<select name="tfWho"><option>Both</option><option>TJ</option><option>Ola</option></select></label>
+<label>Due date<input type="date" name="tfDue"></label>
+<label style="grid-column:1/-1">Roadmap phase<select name="tfPhase"></select></label>
+<label style="grid-column:1/-1">Notes<textarea name="tfNote" rows="3" maxlength="500" placeholder="A link, a phone number, what's left…"></textarea></label>
+<label id="tfAutoRow" style="grid-column:1/-1;display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" name="tfManual" style="width:20px;min-height:0"> Tick this myself (the app won't tick it from your uploads)</label></div>
+<div class="row" style="margin-top:12px"><span style="flex:1"></span><button type="button" class="ghost" id="tfCancel">Cancel</button><button type="button" class="go" id="tfSave">Save</button></div></form></dialog>
 <dialog id="tdSendDlg"><div class="dlg"><h2 style="font-size:22px" id="tdSendTitle">Send to accountant</h2><div id="tdSendBody"></div>
 <div class="row" style="margin-top:12px"><button type="button" class="ghost" id="tdClose">Close</button><span class="chips"><button type="button" class="ghost" id="tdCopy">Copy list</button><button type="button" class="go" id="tdAll">Download all</button></span></div></div></dialog>
 <dialog id="polDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:24px" id="polTitle">Add a policy</h2>
@@ -876,8 +888,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-02b"></script>
-<script src="shim.js?v=2026-12-02b"></script>
-<script src="app.js?v=2026-12-02b"></script>
+<script src="config.js?v=2026-12-02d"></script>
+<script src="shim.js?v=2026-12-02d"></script>
+<script src="app.js?v=2026-12-02d"></script>
 </body>
 </html>
