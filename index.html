@@ -338,9 +338,9 @@ body{padding-bottom:env(safe-area-inset-bottom)}
     <a href="#today" data-v="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Today</span></a>
     <a href="#plan" data-v="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20l6-11 4 6 3-4 5 9z"/></svg><span>Plan<span class="dsk"> · debts &amp; goals</span></span></a>
     <a href="#spending" data-v="spending"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l7 5"/></svg><span><span class="dsk">Budget &amp; </span>Spending</span></a>
+    <a href="#accounts" data-v="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6M5 10v9M19 10v9M9 10v9M15 10v9M3 20h18"/></svg><span>Accounts</span></a>
     <a href="#invest" data-v="invest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Invest</span></a>
     <a href="#taxes" data-v="taxes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h8l4 4v14H7z"/><path d="M10 12h6M10 16h6M10 8h3"/></svg><span>Taxes</span></a>
-    <a href="#accounts" data-v="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6M5 10v9M19 10v9M9 10v9M15 10v9M3 20h18"/></svg><span>Accounts</span></a>
     <button type="button" id="moreBtn" data-v="more" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span>More</span></button>
   </nav>
   <div id="morePanel" hidden role="menu">
@@ -391,9 +391,10 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
           <label>Amount<input id="qaAmt" type="number" inputmode="decimal" step="0.01" min="0" required placeholder="0.00"></label>
           <label>What for<input id="qaDesc" placeholder="e.g. No Frills"></label>
           <label>Category<select id="qaCat"></select></label>
+          <label>Paid with<select id="qaPay"><option value="cash">Cash / other</option></select></label>
           <button class="pri" type="submit">Add spend</button>
         </form>
-        <p class="small muted" style="margin:8px 0 0">Watch today's number drop as you log. Imported statements replace matching quick entries.</p>
+        <p class="small muted" style="margin:8px 0 0">Watch today's number drop as you log. Pick the card or account it came from and its balance updates right away (as an estimate until the next statement). Imported statements replace matching quick entries.</p>
       </div></details>
       <div class="card" id="smartCard">
         <div class="row"><h3 style="margin:0">Smart suggestions</h3><span class="pill p-v" id="smartCount"></span></div>
@@ -762,7 +763,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <details class="card acc"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b></p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-01z</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-02a</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -804,7 +805,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <div class="row"><button type="button" class="ghost" id="chgCancel">Not now</button><button type="button" class="go" id="chgApply">Apply selected</button></div></div></dialog>
 <dialog id="payDlg"><form class="dlg" id="payForm">
   <h2 style="font-size:24px" id="payTitle">Log a payment</h2>
-  <div class="form"><label>Amount paid $<input type="number" inputmode="decimal" step="0.01" min="0" id="payAmt" required></label><label>Date<input type="date" id="payDate"></label><label>Note<input id="payNote" placeholder="optional"></label></div>
+  <div class="form"><label>Amount paid $<input type="number" inputmode="decimal" step="0.01" min="0" id="payAmt" required></label><label>Date<input type="date" id="payDate"></label><label>Note<input id="payNote" placeholder="optional"></label><label>Paid from<select id="payFrom"><option value="">Not tracked here</option></select></label></div>
   <label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="payReduce" style="width:20px;min-height:0"> Lower the balance by this amount</label>
   <p class="small muted" id="payHint" style="margin:0"></p>
   <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;color:var(--ink)"><input type="checkbox" id="payFromSpend" style="width:20px;min-height:0;margin-top:2px"> <span>This came out of our spending money<br><span class="small muted">Tick this for payments above your plan, paid from everyday money. It lowers this month's spending budget and today's amount. Leave it unticked for minimum payments and your plan's extra, which are already set aside.</span></span></label>
@@ -864,8 +865,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-01z"></script>
-<script src="shim.js?v=2026-12-01z"></script>
-<script src="app.js?v=2026-12-01z"></script>
+<script src="config.js?v=2026-12-02a"></script>
+<script src="shim.js?v=2026-12-02a"></script>
+<script src="app.js?v=2026-12-02a"></script>
 </body>
 </html>
