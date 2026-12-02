@@ -164,8 +164,6 @@ dialog::backdrop{background:rgba(10,14,40,.6);backdrop-filter:blur(3px)}
 #morePanel a{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;color:var(--ink);text-decoration:none;font:600 15px Inter}
 #morePanel a:hover,#morePanel a.on{background:var(--soft)}#morePanel a.on{color:var(--blue)}
 #morePanel svg{width:20px;height:20px}
-#morePanel .themeBtn{margin:6px 0 0;background:var(--soft);color:var(--ink);justify-content:flex-start;padding:10px 14px;border-radius:12px}
-#morePanel .themeBtn span{display:inline!important}
 header.top{position:sticky}
 .seg{display:inline-flex;background:var(--soft);border-radius:999px;padding:4px;margin:0 0 12px;gap:2px}
 .seg a{padding:8px 16px;border-radius:999px;text-decoration:none;color:var(--mut);font:700 14px Inter}
@@ -173,13 +171,12 @@ header.top{position:sticky}
 @media (max-width:760px){
  .dsk{display:none}
  header .lvl,header .today{display:none!important}
- #nav{position:fixed;left:0;right:0;bottom:0;z-index:45;display:grid;grid-template-columns:repeat(5,1fr);gap:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 20px -12px rgba(0,0,0,.25);-webkit-mask-image:none;mask-image:none;max-width:none;overflow:visible}
+ #nav{position:fixed;left:0;right:0;bottom:0;z-index:45;display:grid;grid-template-columns:repeat(7,1fr);gap:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 20px -12px rgba(0,0,0,.25);-webkit-mask-image:none;mask-image:none;max-width:none;overflow:visible}
  #nav a,#nav button#moreBtn{flex-direction:column;gap:3px;justify-content:center;background:transparent!important;color:var(--mut);font:600 11px Inter;padding:6px 2px;border-radius:12px;min-height:52px}
  #nav a.on,#nav button#moreBtn.on{color:var(--blue)}
  #nav svg{width:22px!important;height:22px!important}
  body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
  #morePanel{position:fixed;left:8px;right:8px;top:auto;bottom:calc(72px + env(safe-area-inset-bottom));grid-template-columns:1fr 1fr;border-radius:20px}
- #morePanel .themeBtn{grid-column:1/-1}
  #dirtyBar{bottom:calc(84px + env(safe-area-inset-bottom))!important}
  .toast,#undo{bottom:calc(86px + env(safe-area-inset-bottom))!important}
 }
@@ -241,7 +238,7 @@ details.grp>summary:hover{background:var(--soft)}
 .today{font:600 13px Inter;color:#e6ecff;white-space:nowrap;margin-left:auto}
 .bell{position:relative;margin-left:0!important}.bell b{position:absolute;top:-4px;right:-4px;background:#ff5d73;color:#fff;border-radius:999px;font:700 11px Inter;min-width:18px;height:18px;display:grid;place-items:center;padding:0 4px}
 .themeBtn+.themeBtn{margin-left:0}
-@media(max-width:600px){.today{display:none}.bell span{display:none}}
+@media(max-width:600px){.today{display:none}.bell span,#themeBtn span{display:none}#themeBtn,.bell{padding:0;width:36px;min-height:36px;justify-content:center}header .bar{gap:8px!important}.who button{padding-left:10px!important;padding-right:10px!important}header.top h1{font-size:clamp(13px,3.8vw,17px);letter-spacing:-.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}}
 .strat{border-radius:18px;padding:16px;background:var(--card);border:1px solid var(--line);border-top:6px solid var(--k);box-shadow:var(--sh);display:flex;flex-direction:column}
 .strat.chosen{box-shadow:0 0 0 3px var(--k),var(--sh)}
 .strat .alloc,.strat .miles{display:grid;gap:4px;padding:10px 12px;border-radius:12px;background:var(--soft);margin-bottom:8px}
@@ -256,7 +253,7 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=file]),
 table.compact{font-size:13px}table.compact th,table.compact td{padding:7px 6px;white-space:nowrap}
 @media(max-width:600px){
  .bar{gap:8px;padding:10px 12px 4px;flex-wrap:nowrap}
- .bar h1{font-size:17px;white-space:nowrap}
+ .bar h1{white-space:nowrap}
  .logo{width:30px;height:30px}
  .lvl{position:absolute;left:0;right:0;bottom:-1px;max-width:none;min-width:0;margin:0}
  .lvl .t{display:none}.lvl .xp{height:4px;border-radius:0;margin:0}
@@ -278,11 +275,11 @@ table.compact{font-size:13px}table.compact th,table.compact td{padding:7px 6px;w
  .dlg{padding:16px}
 }
 .bell b[hidden]{display:none!important}
-@media(max-width:600px){nav{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}}
+
 @media(max-width:600px){
  body{font-size:14px;line-height:1.5}
  h2{font-size:22px}h3{font-size:15px;margin-bottom:8px}
- .bar h1{font-size:15px}
+ .bar h1{font-size:clamp(13px,3.9vw,17px);letter-spacing:-.2px}
  nav a{font-size:13px;padding:7px 11px;gap:5px}nav svg{width:14px;height:14px}
  .big{font-size:clamp(42px,13vw,60px)}
  .hero .lbl{font-size:13px}.hero .sub{font-size:13px}
@@ -333,6 +330,7 @@ body{padding-bottom:env(safe-area-inset-bottom)}
     <h1>MoMoneyMoBlessings</h1>
     <div class="lvl"><div class="t"><span id="lvlName">Level 1</span><b id="lvlXp">0 XP</b></div><div class="xp"><i id="xpBar" style="width:0"></i></div></div>
     <span class="today" id="todayDate"></span>
+    <button type="button" class="themeBtn" id="themeBtn" aria-label="Theme"></button>
     <button type="button" class="themeBtn bell" id="inboxBtn" aria-label="Inbox: what changed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Inbox</span><b id="inboxCount" hidden>0</b></button>
     <div class="who" role="group" aria-label="Who is using the app"><button data-who="TJ">TJ</button><button data-who="Ola">Ola</button></div>
   </div>
@@ -341,6 +339,8 @@ body{padding-bottom:env(safe-area-inset-bottom)}
     <a href="#plan" data-v="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20l6-11 4 6 3-4 5 9z"/></svg><span>Plan<span class="dsk"> · debts &amp; goals</span></span></a>
     <a href="#spending" data-v="spending"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l7 5"/></svg><span><span class="dsk">Budget &amp; </span>Spending</span></a>
     <a href="#invest" data-v="invest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Invest</span></a>
+    <a href="#taxes" data-v="taxes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h8l4 4v14H7z"/><path d="M10 12h6M10 16h6M10 8h3"/></svg><span>Taxes</span></a>
+    <a href="#accounts" data-v="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6M5 10v9M19 10v9M9 10v9M15 10v9M3 20h18"/></svg><span>Accounts</span></a>
     <button type="button" id="moreBtn" data-v="more" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span>More</span></button>
   </nav>
   <div id="morePanel" hidden role="menu">
@@ -348,8 +348,6 @@ body{padding-bottom:env(safe-area-inset-bottom)}
     <a href="#news" data-v="news" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 17h3"/></svg>News</a>
     <a href="#import" data-v="import" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Add statements</a>
     <a href="#insurance" data-v="insurance" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Insurance</a>
-    <a href="#taxes" data-v="taxes" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h8l4 4v14H7z"/><path d="M10 12h6M10 16h6M10 8h3"/></svg>Taxes</a>
-    <a href="#accounts" data-v="accounts" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6M5 10v9M19 10v9M9 10v9M15 10v9M3 20h18"/></svg>Accounts</a>
     <button type="button" class="themeBtn" id="themeBtn" aria-label="Theme"></button>
   </div>
 </header>
@@ -764,7 +762,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <details class="card acc"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b></p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-01y</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-01z</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -866,8 +864,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-01y"></script>
-<script src="shim.js?v=2026-12-01y"></script>
-<script src="app.js?v=2026-12-01y"></script>
+<script src="config.js?v=2026-12-01z"></script>
+<script src="shim.js?v=2026-12-01z"></script>
+<script src="app.js?v=2026-12-01z"></script>
 </body>
 </html>

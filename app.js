@@ -75,7 +75,7 @@ if(S.me) setWho(S.me);
 
 /* ---------- routing ---------- */
 const VIEWS=['today','plan','accounts','spending','invest','taxes','import','news','coach','budget','insurance'];
-const MOREV=new Set(['coach','news','import','insurance','taxes','accounts']);
+const MOREV=new Set(['coach','news','import','insurance']);
 function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));const tab=v==='budget'?'spending':MOREV.has(v)?'more':v;$$('#nav a,#nav #moreBtn').forEach(a=>a.classList.toggle('on',a.dataset.v===tab));$$('#morePanel a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));closeMore();render()}
 function closeMore(){const p=document.getElementById('morePanel');if(p&&!p.hidden){p.hidden=true;document.getElementById('moreBtn')?.setAttribute('aria-expanded','false')}}
 document.addEventListener('click',e=>{const mb=e.target.closest('#moreBtn');if(mb){const p=document.getElementById('morePanel');p.hidden=!p.hidden;mb.setAttribute('aria-expanded',String(!p.hidden));return}
