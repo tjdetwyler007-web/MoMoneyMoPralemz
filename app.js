@@ -1213,7 +1213,7 @@ function renderTaxes(){
     return `<div class="drow" style="--k:#3157ff"><div class="drow-h"><div><b>${esc(s.type)}</b> <span class="muted small">${esc(s.issuer||'')}</span></div><div class="chips">${s.fileId&&S.files.some(f=>f.id===s.fileId)?`<button type="button" class="ghost" data-fopen="${esc(s.fileId)}">View original</button>`:''}${X('slips/'+s.id,'slip')}</div></div><div class="slipg">${rows||'<span class="muted small">No amounts read</span>'}</div>${s.summary?`<div class="small muted">${esc(s.summary)}</div>`:''}</div>`}).join(''):`<p class="muted small">No slips saved for ${esc(taxWho)} ${esc(taxYear)} yet.</p>`;
   const inc=L.filter(s=>s.type==='T4').reduce((a,s)=>a+(+s.boxes?.['14']||0),0),ded=L.filter(s=>s.type==='T4').reduce((a,s)=>a+(+s.boxes?.['22']||0),0),rrsp=L.filter(s=>s.type==='RRSP receipt').reduce((a,s)=>a+(+s.boxes?.amount||0),0);
   $('#slipTotals').innerHTML=L.length?[['t3','Employment income',$m(inc)],['t1','Tax already deducted',$m(ded)],['t2','RRSP contributions',$m(rrsp)]].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])} · ${esc(taxYear)}</div><div class="v">${esc(t[2])}</div></div>`).join(''):'';
-  renderTaxCoach();
+  renderTaxCoach();try{renderTaxDocs()}catch(e){console.warn(e)}
 }
 $('#taxWho').addEventListener('click',e=>{const b=e.target.closest('[data-tw]');if(b){taxWho=b.dataset.tw;renderTaxes()}});
 $('#taxYear').addEventListener('change',e=>{taxYear=e.target.value;renderTaxes()});
@@ -1981,6 +1981,54 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-fope
     const t=setTimeout(async()=>{pendingDel.delete(id);try{await OMP.files.remove(f.path)}catch(err){}},9000);pendingDel.set(id,t);
     offerUndo(f.name+' deleted',async()=>{clearTimeout(pendingDel.get(id));pendingDel.delete(id);await write('files/'+id,data)})}catch(err){toast('Could not delete')}});
 document.addEventListener('input',e=>{if(e.target.id==='docSearch')renderDocs()});
+
+/* ---------- Tax documents: slips + CRA papers, by year and person (same files as "Your documents", just filtered) ---------- */
+const CRATYPES=['Notice of assessment','Notice of reassessment','CRA statement of account','CRA letter','Instalment reminder','Payment arrangement','T1 return (filed copy)','T2 return (corporation)','Corporation notice of assessment','GST/HST notice','Payroll (PD7A) statement','Other CRA paper'];
+const isTaxDoc=f=>f.kind==='Tax slips'||f.kind==='CRA papers';
+let tdOpen=null;
+function taxDocLabel(f){const s=S.slips.find(x=>x.fileId===f.id);if(s)return `${s.type}${s.issuer?' · '+s.issuer:''}`;return f.docType||f.name}
+function taxDocList(year){return S.files.filter(isTaxDoc).filter(f=>year==null||String(f.year||'')===String(year))}
+function taxMissing(y){const out=[],prev=String(+y-1),P=['TJ','Ola','Corporation'];
+  for(const p of P){const had=S.slips.filter(s=>String(s.year)===prev&&s.person===p),now=S.slips.filter(s=>String(s.year)===String(y)&&s.person===p);
+    for(const s of had){const iss=(s.issuer||'').toLowerCase().split(/\s+/)[0]||'';if(!now.some(n=>n.type===s.type&&(!iss||(n.issuer||'').toLowerCase().includes(iss))))out.push(`${p}'s ${s.type}${s.issuer?' from '+s.issuer:''} (you had one for ${prev})`)}
+    const docs=taxDocList(y).filter(f=>(f.person||'')===p),hasSlips=now.length||docs.some(f=>f.kind==='Tax slips');
+    const assessed=/Assessed/.test(S.taxstatus?.[p+'-'+y]||'');
+    if((hasSlips||assessed)&&!docs.some(f=>/notice of (re)?assessment/i.test(f.docType||'')))if(assessed||p!=='Corporation')out.push(`${p}'s ${p==='Corporation'?'corporation ':''}notice of assessment for ${y}${assessed?' (marked assessed)':''}`)}
+  return [...new Set(out)]}
+function renderTaxDocs(){const el=$('#taxDocs');if(!el)return;const all=S.files.filter(isTaxDoc),Y0=new Date().getFullYear();
+  const years=[...new Set([...all.map(f=>String(f.year||'')),...S.slips.map(s=>String(s.year))].filter(Boolean))].sort().reverse();
+  if(!years.includes(String(Y0-1)))years.unshift(String(Y0-1));years.sort().reverse();
+  $('#sumTaxDocs').textContent=`${all.length} file${all.length===1?'':'s'}`;
+  const sel=$('#tdYear'),pers=$('#tdWho'),typ=$('#tdType');
+  if(sel&&document.activeElement!==sel){const v=sel.value||String(taxYear);sel.innerHTML=[...new Set([String(Y0),...years,String(Y0-2)])].sort().reverse().map(y=>`<option ${y===v?'selected':''}>${y}</option>`).join('')}
+  if(typ&&!typ.options.length)typ.innerHTML=CRATYPES.map(t=>`<option>${esc(t)}</option>`).join('');
+  if(pers&&document.activeElement!==pers&&!pers.dataset.touched)pers.value=taxWho;
+  const row=f=>`<div class="drow" style="--k:${f.kind==='CRA papers'?'#8b5cf6':'#3157ff'}"><div class="drow-h"><div style="min-width:0"><b>${esc(taxDocLabel(f))}</b><div class="small muted" style="word-break:break-all">${esc(f.name)} · ${esc(fsize(+f.size||0))} · added ${esc(new Date(f.at||0).toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'}))}</div></div>
+    <div class="chips"><button type="button" class="ghost" data-fopen="${esc(f.id)}" style="min-height:32px">Open</button><button type="button" class="ghost" data-fdl="${esc(f.id)}" style="min-height:32px">⬇</button><button type="button" class="ghost" data-fdel="${esc(f.id)}" aria-label="Delete ${esc(f.name)}" style="min-height:32px">🗑</button></div></div></div>`;
+  if(!tdOpen){tdOpen=years.find(x=>taxDocList(x).length)||years[0];openAcc.add('td-'+tdOpen)}
+  el.innerHTML=years.map(y=>{const L=taxDocList(y),miss=taxMissing(y);
+    const by=p=>L.filter(f=>(f.person||'')===p).sort((a,b)=>taxDocLabel(a).localeCompare(taxDocLabel(b)));const other=L.filter(f=>!['TJ','Ola','Corporation'].includes(f.person||''));
+    return `<details class="grp" data-acck="td-${y}" ${openAcc.has('td-'+y)?'open':''}><summary><span class="gdot" style="background:#8b5cf6"></span><span style="white-space:nowrap"><b>${y}</b> <span class="muted small">${L.length} file${L.length===1?'':'s'}</span></span><span class="right">${miss.length?`<span class="pill p-y">${miss.length} missing</span>`:''}</span>${CHEV}</summary><div class="grp-b">
+      ${miss.length?`<div class="small" style="margin:4px 0 10px;padding:8px 10px;border-radius:10px;background:var(--soft)"><b>Possibly missing:</b><br>${miss.map(m=>'• '+esc(m)).join('<br>')}</div>`:''}
+      ${[...['TJ','Ola','Corporation'].map(p=>[p,by(p)]),['Not set',other]].filter(([,l])=>l.length).map(([p,l])=>`<h4 style="margin:10px 0 4px">${esc(p)}</h4>${l.map(row).join('')}`).join('')||'<p class="muted small">No tax documents for this year yet.</p>'}
+      ${L.length?`<button type="button" class="ghost" data-tdsend="${y}" style="margin-top:8px">📨 Send to accountant: ${y} list</button>`:''}</div></details>`}).join('')}
+async function keepCRA(file){const p=$('#tdWho').value,y=$('#tdYear').value,t=$('#tdType').value,msg=$('#tdMsg');msg.textContent='Saving '+file.name+'…';
+  const id=await keepOriginal(file,'CRA papers',{person:p,year:y,docType:t});msg.textContent=id?`Saved ${t} for ${p} (${y}).`:'Could not save '+file.name;renderTaxDocs()}
+function accountantList(y){const L=taxDocList(y),out=[`Tax documents for ${y}`,''];for(const p of ['TJ','Ola','Corporation']){const l=L.filter(f=>f.person===p);if(!l.length)continue;out.push(p+':');l.forEach(f=>out.push(`  • ${taxDocLabel(f)} (${f.name})`));out.push('')}
+  const o=L.filter(f=>!['TJ','Ola','Corporation'].includes(f.person||''));if(o.length){out.push('Other:');o.forEach(f=>out.push(`  • ${taxDocLabel(f)} (${f.name})`))}
+  const m=taxMissing(y);if(m.length){out.push('','Still to come:');m.forEach(x=>out.push('  • '+x))}return out.join('\n').trim()}
+function openSendList(y){const d=$('#tdSendDlg'),L=taxDocList(y);$('#tdSendTitle').textContent=`Send to accountant: ${y}`;
+  $('#tdSendBody').innerHTML=`<p class="small muted" style="margin:0 0 8px">Download the files and attach them to your own email, or share them in your accountant's portal. Nothing is sent from the app.</p>
+   ${L.map(f=>`<div class="kv" style="padding:6px 0;border-bottom:1px solid var(--line)"><span>${esc(f.person||'')} · ${esc(taxDocLabel(f))}</span><button type="button" class="ghost" data-fdl="${esc(f.id)}" style="min-height:30px">⬇ Download</button></div>`).join('')}
+   <textarea id="tdSendText" readonly rows="8" style="width:100%;margin-top:10px;font-size:13px">${esc(accountantList(y))}</textarea>`;
+  d.dataset.y=y;d.showModal()}
+document.addEventListener('click',async e=>{
+  const s=e.target.closest('[data-tdsend]');if(s){openSendList(s.dataset.tdsend);return}
+  if(e.target.closest('#tdClose')){$('#tdSendDlg').close();return}
+  if(e.target.closest('#tdCopy')){const t=$('#tdSendText').value;try{await navigator.clipboard.writeText(t);toast('List copied: paste it into your email')}catch(err){$('#tdSendText').select();toast('Select and copy the list')}return}
+  if(e.target.closest('#tdAll')){const L=taxDocList($('#tdSendDlg').dataset.y);toast(`Downloading ${L.length} file${L.length===1?'':'s'}…`);for(const f of L){await openDoc(f.id,true);await new Promise(r=>setTimeout(r,700))}return}
+});
+document.addEventListener('change',async e=>{if(e.target.id==='tdIn'){for(const f of e.target.files)await keepCRA(f);e.target.value=''}if(e.target.id==='tdWho')e.target.dataset.touched='1'});
 
 /* ---------- budget history & scheduled changes ---------- */
 S.budgets=S.budgets||{};
@@ -2813,7 +2861,7 @@ $('#smart').addEventListener('click',async e=>{
   db.collection('policies').onSnapshot(s=>{S.policies=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&location.hash==='#insurance')renderInsurance()},()=>{});
   db.doc('app/inscoach').onSnapshot(s=>{S.inscoach=s.exists?s.data():null},()=>{});
   db.collection('checks').onSnapshot(s=>{S.checks=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&location.hash==='#invest')renderChecks()},()=>{});
-  db.collection('files').onSnapshot(s=>{S.files=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderDocs();if(location.hash==='#taxes')render()}},()=>{});
+  db.collection('files').onSnapshot(s=>{S.files=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderDocs();if(location.hash==='#taxes')renderTaxDocs()}},()=>{});
   db.collection('budgets').onSnapshot(s=>{const m={};s.docs.forEach(d=>m[d.id]=d.data());S.budgets=m;if(S.loaded){syncBudgetSnap();if(location.hash==='#spending')renderSpending()}},()=>{});
   db.collection('slips').onSnapshot(s=>{S.slips=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
   db.doc('app/taxstatus').onSnapshot(s=>{S.taxstatus=s.exists?s.data():{};if(S.loaded)render()},()=>{});
