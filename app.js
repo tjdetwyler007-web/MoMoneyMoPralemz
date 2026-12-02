@@ -74,8 +74,13 @@ $$('.who button').forEach(b=>b.addEventListener('click',()=>setWho(b.dataset.who
 if(S.me) setWho(S.me);
 
 /* ---------- routing ---------- */
-const VIEWS=['today','plan','accounts','spending','invest','taxes','import','news','coach','budget'];
-function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));$$('#nav a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));render()}
+const VIEWS=['today','plan','accounts','spending','invest','taxes','import','news','coach','budget','insurance'];
+const MOREV=new Set(['coach','news','import','insurance','taxes','accounts']);
+function route(){const v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));const tab=v==='budget'?'spending':MOREV.has(v)?'more':v;$$('#nav a,#nav #moreBtn').forEach(a=>a.classList.toggle('on',a.dataset.v===tab));$$('#morePanel a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));closeMore();render()}
+function closeMore(){const p=document.getElementById('morePanel');if(p&&!p.hidden){p.hidden=true;document.getElementById('moreBtn')?.setAttribute('aria-expanded','false')}}
+document.addEventListener('click',e=>{const mb=e.target.closest('#moreBtn');if(mb){const p=document.getElementById('morePanel');p.hidden=!p.hidden;mb.setAttribute('aria-expanded',String(!p.hidden));return}
+  if(!e.target.closest('#morePanel'))closeMore()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMore()});
 addEventListener('hashchange',route);
 
 /* ---------- money math ---------- */
@@ -182,10 +187,11 @@ function render(){
   renderLevel();
   const v=(location.hash.slice(1))||'today';
   if(v==='today'||!VIEWS.includes(v)) renderToday();
-  else if(v==='plan') renderPlan();
+  else if(v==='plan') {renderPlan();try{renderRetire()}catch(e){console.warn(e)}}
   else if(v==='spending') renderSpending();
-  else if(v==='coach') renderCoach();
+  else if(v==='coach') {renderCoach();renderWarrenAreas()}
   else if(v==='news') renderNewsView();
+  else if(v==='insurance') renderInsurance();
   else if(v==='invest') renderInvest();
   else if(v==='taxes') renderTaxes();
   else if(v==='accounts') renderAccounts();
@@ -757,11 +763,139 @@ async function runCoach(key,detail){
 $('#coachBtns').addEventListener('click',e=>{const k=e.target.closest('[data-p]')?.dataset.p;if(k)runCoach(k)});
 document.addEventListener('click',e=>{const m=e.target.closest('[data-more]');if(!m)return;const w=m.dataset.more,note=w==='coach'?S.coach:w==='inv'?S.invcoach:S.taxcoach;
   if(!note?.key){toast('Tap one of Warren\'s buttons first');return}m.blur();if(w==='coach')runCoach(note.key,true);else if(w==='inv')runInv(note.key,null,true);else runTax(note.key,true)});
-function drawChat(){$('#chat').innerHTML=chatMsgs.map(m=>`<div class="msg ${m.role==='user'?'me':''}">${m.role==='user'?esc(m.content):mdLite(m.content)}</div>`).join('')}
+/* ---------- Warren suggests tracker updates from the chat; you approve them ----------
+   Warren adds a machine-readable block to its reply. The app checks every suggestion against your data,
+   shows "now → after", and changes nothing until you tap Apply. Every change goes to the Inbox with Undo. */
+const WAREAS=[['debts','Debts (balances, rates, payments, logging a payment)'],['goals','Goals (targets, amounts saved, dates)'],['budget','Budget (pay, bills, goal transfers, spending limits, debt plan)'],['investments','Investments (holdings, contributions, ESOP)'],['checklist','Checklist (add or tick off tasks)'],['removals','Removing things (debts, goals, bills, holdings, tasks)']];
+const wAreas=()=>({debts:true,goals:true,budget:true,investments:true,checklist:true,removals:true,...(S.settings?.warrenAreas||{})});
+const areaOf=t=>/\.remove$/.test(t)?'removals':t.startsWith('debt.')?'debts':t.startsWith('goal.')||t==='retire.update'?'goals':t.startsWith('budget.')||t==='plan.choose'?'budget':/^(holding|contribution|esop)\./.test(t)?'investments':t.startsWith('task.')?'checklist':'';
+function warrenContext(){const st=S.settings||{};return {today:todayStr(),
+  debts:S.debts.map(d=>({id:d.id,name:d.name,kind:d.kind,owner:d.owner,balance:d.balance,ratePct:d.rate,monthlyPayment:d.payment})),
+  goals:S.goals.map(g=>({id:g.id,name:g.name,current:g.current,target:g.target,due:g.due})),
+  budget:{income:st.income,bills:(st.fixed||[]).map(f=>({name:f.name,amount:f.amount})),transfers:(st.plan||[]).map(p=>({id:p.id,name:p.name,amount:p.amount})),limits:st.catBudgets||{},plan:st.strategy?.key||null},
+  holdings:S.holdings.map(h=>({id:h.id,account:h.account,ticker:h.ticker,units:h.units,price:h.price,bookCost:h.cost})),accounts:ACCTS,
+  esop:(S.esop||[]).map(e=>({person:e.person,sharesTotal:e.sharesTotal,sharesVested:e.sharesVested,contribEmp:e.contribEmp,contribMatch:e.contribMatch,pct:e.pct,bbr:e.bbr})),
+  retirement:(()=>{try{const c=retCfg();return {tjRetire:c.tjRetire,olaRetire:c.olaRetire,lifeTo:c.lifeTo,mode:c.mode,yearlyIncome:retTarget(c),returnPct:c.returnPct,inflation:c.inflation,taxPct:c.taxPct,cppAge:c.cppAge,oasAge:c.oasAge,cppTJ:c.cppTJ,cppOla:c.cppOla,saveMonthly:c.saveMonthly,olaStaffExtra:c.olaStaffExtra,downsize:c.downsize}}catch(e){return null}})(),
+  openTasks:S.tasks.filter(t=>!t.done).map(t=>({id:t.id,title:t.title})),categories:FLEXCATS.filter(c=>!NODBL.has(c))}}
+function warrenUpdateRules(){const A=wAreas(),on=Object.entries(A).filter(([,v])=>v).map(([k])=>k);
+  return `\n\nUPDATING THE TRACKER: If the user tells you a new fact or a decision about their money (a new balance, a payment they made, a new goal target, a bill that changed, units they bought, a task done), suggest tracker updates. Rules: only use numbers the user said in this chat (or simple arithmetic on them, explained); if anything is unclear (which card, which account, what amount, what date) ask a short question instead of suggesting; never suggest something they didn't ask for or clearly imply; use ids from TRACKER. Allowed areas: ${on.join(', ')||'none'}. Types:
+{"type":"debt.update","id":"","changes":{"balance":0,"ratePct":0,"monthlyPayment":0}}
+{"type":"debt.payment","id":"","amount":0,"date":"YYYY-MM-DD","fromSpending":false}  (logs a payment AND lowers the balance; don't also send debt.update for the same payment)
+{"type":"debt.add","name":"","kind":"card|loc|loan|tax","owner":"TJ|Ola|Joint","balance":0,"ratePct":null,"monthlyPayment":0}
+{"type":"goal.update","id":"","changes":{"target":0,"current":0,"due":"YYYY-MM-DD","name":""}}
+{"type":"goal.add","name":"","target":0,"current":0,"due":"YYYY-MM-DD"}
+{"type":"budget.update","changes":{"income.TJ":0,"income.Ola":0,"bill:<bill name>":0,"transfer:<attack|emergency|house|invest>":0,"limit:<category>":0}}  (a bill set to null removes it)
+{"type":"plan.choose","key":"aggressive|balanced|steady"}
+{"type":"holding.update","id":"","changes":{"units":0,"price":0,"bookCost":0}}
+{"type":"holding.add","account":"<one of accounts>","ticker":"","units":0,"price":0,"bookCost":0}
+{"type":"contribution.add","account":"","amount":0,"date":"YYYY-MM-DD","kind":"deposit|withdrawal"}
+{"type":"esop.update","person":"TJ|Ola","changes":{"sharesTotal":0,"sharesVested":0,"contribEmp":0,"contribMatch":0,"pct":0,"bbr":0}}
+{"type":"retire.update","changes":{"tjRetire":55,"olaRetire":55,"lifeTo":95,"mode":"income|lifestyle|custom","custom":0,"returnPct":0,"inflation":0,"taxPct":0,"cppAge":65,"oasAge":65,"cppTJ":0,"cppOla":0,"saveMonthly":0,"olaStaffExtra":0,"downsize":false,"downAge":0,"downAmount":0}}  (retirement planner settings; only keys that change)
+{"type":"task.add","title":""}  {"type":"task.done","id":""}
+{"type":"debt.remove","id":""} {"type":"goal.remove","id":""} {"type":"holding.remove","id":""} {"type":"task.remove","id":""}  (only if they asked to remove it)
+Put suggestions at the very end exactly like:
+<<<UPDATES
+[ ...JSON objects... ]
+UPDATES>>>
+Leave the block out if there is nothing to update. In your words, say in one short line what you suggest updating and that they can review it below; never claim it's already done.`}
+function parseUpdates(text){const m=String(text||'').match(/<<<UPDATES\s*([\s\S]*?)\s*UPDATES>>>/);if(!m)return {clean:String(text||'').replace(/<<<UPDATES[\s\S]*$/,'').trim(),actions:[]};
+  let arr=[];try{const j=JSON.parse(m[1].replace(/```(json)?/g,''));arr=Array.isArray(j)?j:[j]}catch(e){arr=[]}
+  return {clean:String(text).replace(m[0],'').trim(),actions:arr.filter(a=>a&&typeof a==='object'&&a.type)}}
+const num=v=>v===null||v===''||v===undefined?null:(isFinite(+v)?Math.round(+v*100)/100:null);
+const findBy=(list,id,name)=>list.find(x=>x.id===id)||(name||id?list.find(x=>String(x.name||x.title||'').toLowerCase()===String(name||id).toLowerCase()):null);
+/* turn suggestions into checked, human-readable rows */
+function reviewUpdates(actions){const A=wAreas(),rows=[];
+  const add=(a,label,now,after,opt={})=>rows.push({a,label,now,after,...opt});
+  for(const a of actions){const area=areaOf(a.type);if(!area){continue}if(!A[area]&&!(area==='removals'&&false)){add(a,`${a.type} (switched off in "What Warren may update")`,null,null,{skip:true});continue}
+    if(/\.remove$/.test(a.type)&&!A.removals){add(a,'Removing items is switched off',null,null,{skip:true});continue}
+    try{switch(a.type){
+      case 'debt.update':{const d=findBy(S.debts,a.id,a.name);if(!d){add(a,`Debt "${a.id}" not found`,null,null,{skip:true});break}
+        const map={balance:'balance',ratePct:'rate',rate:'rate',monthlyPayment:'payment',payment:'payment'};for(const[k,v]of Object.entries(a.changes||{})){const f=map[k];if(!f)continue;const nv=num(v);if(nv==null)continue;
+          add({...a,_one:{id:d.id,f,v:nv}},`${d.name}: ${f==='rate'?'interest rate':f==='payment'?'monthly payment':'balance'}`,f==='rate'?(d.rate??'—')+'%':$c(+d[f]||0),f==='rate'?nv+'%':$c(nv),{warn:f==='balance'&&nv>(+d.balance||0)*1.3?'That\'s a lot higher than now: double-check':f==='rate'&&(nv<0||nv>40)?'Unusual rate':''})}break}
+      case 'debt.payment':{const d=findBy(S.debts,a.id,a.name),amt=num(a.amount);if(!d||!(amt>0)){add(a,'Payment: debt or amount unclear',null,null,{skip:true});break}
+        add(a,`Log payment on ${d.name}${a.fromSpending?' (from spending money)':''}`,'—',`${$c(amt)} on ${a.date||todayStr()}`,{});
+        add({type:'_note'},`${d.name}: balance`,$c(+d.balance||0),$c(Math.max(0,(+d.balance||0)-amt)),{info:true,warn:amt>(+d.balance||0)?'More than the balance':''});break}
+      case 'debt.add':add(a,`New debt: ${a.name} (${a.kind||'loan'}${a.owner?', '+a.owner:''})`,'—',`${$c(num(a.balance)||0)}${a.ratePct!=null?' at '+a.ratePct+'%':''}`,{warn:S.debts.some(d=>d.name.toLowerCase()===String(a.name).toLowerCase())?'A debt with this name already exists':''});break;
+      case 'debt.remove':{const d=findBy(S.debts,a.id,a.name);if(!d){add(a,'Debt to remove not found',null,null,{skip:true});break}add(a,`Remove debt: ${d.name}`,$c(+d.balance||0),'removed',{danger:true});break}
+      case 'goal.update':{const g=findBy(S.goals,a.id,a.name);if(!g){add(a,`Goal "${a.id}" not found`,null,null,{skip:true});break}
+        for(const[k,v]of Object.entries(a.changes||{})){if(!['target','current','due','name'].includes(k))continue;const nv=k==='due'||k==='name'?String(v):num(v);if(nv==null)continue;add({...a,_one:{id:g.id,f:k,v:nv}},`${g.name}: ${k==='current'?'saved so far':k}`,k==='due'||k==='name'?(g[k]||'—'):$c(+g[k]||0),k==='due'||k==='name'?nv:$c(nv))}break}
+      case 'goal.add':add(a,`New goal: ${a.name}`,'—',`${$c(num(a.target)||0)}${a.due?' by '+a.due:''}`);break;
+      case 'goal.remove':{const g=findBy(S.goals,a.id,a.name);if(!g){add(a,'Goal to remove not found',null,null,{skip:true});break}add(a,`Remove goal: ${g.name}`,$c(+g.current||0)+' saved','removed',{danger:true});break}
+      case 'budget.update':{const st=S.settings||{};for(const[k,v]of Object.entries(a.changes||{})){const nv=v===null?null:num(v);
+          if(k.startsWith('income.')){const who=k.slice(7)==='Ola'?'Ola':'TJ';if(nv==null)continue;add({type:'budget.one',k,v:nv},`Take-home pay: ${who}`,$c(+st.income?.[who]||0),$c(nv))}
+          else if(k.startsWith('bill:')){const nm=k.slice(5),b=(st.fixed||[]).find(f=>f.name.toLowerCase()===nm.toLowerCase());if(nv==null&&!b)continue;add({type:'budget.one',k,v:nv},nv==null?`Remove bill: ${b.name}`:`Bill: ${b?.name||nm}`,b?$c(+b.amount||0):'new',nv==null?'removed':$c(nv),{danger:nv==null,skip:nv==null&&!A.removals})}
+          else if(k.startsWith('transfer:')){const id=k.slice(9),p=(st.plan||[]).find(x=>x.id===id);if(nv==null)continue;add({type:'budget.one',k,v:nv},`Goal transfer: ${p?.name||id}`,$c(+p?.amount||0),$c(nv))}
+          else if(k.startsWith('limit:')){const c=k.slice(6);if(!FLEX.has(c)||NODBL.has(c)){add(a,`Unknown spending category "${c}"`,null,null,{skip:true});continue}add({type:'budget.one',k,v:nv},`Spending limit: ${c}`,st.catBudgets?.[c]!=null?$c(st.catBudgets[c]):'none',nv==null?'none':$c(nv))}}break}
+      case 'plan.choose':{const sx=STRATS.find(x=>x.key===a.key);if(!sx){add(a,'Unknown plan',null,null,{skip:true});break}const am=strategyAmounts(sx);add(a,`Debt plan: ${sx.name}`,STRATS.find(x=>x.key===S.settings?.strategy?.key)?.name||'none',`${sx.name}: ${$m(am.attack)}/mo extra to debt`);break}
+      case 'holding.update':{const h=S.holdings.find(x=>x.id===a.id)||S.holdings.find(x=>(x.ticker||'').toUpperCase()===String(a.ticker||a.id).toUpperCase()&&(!a.account||x.account===a.account));if(!h){add(a,`Holding "${a.id}" not found`,null,null,{skip:true});break}
+        const map={units:'units',price:'price',bookCost:'cost',cost:'cost'};for(const[k,v]of Object.entries(a.changes||{})){const f=map[k],nv=num(v);if(!f||nv==null)continue;add({...a,_one:{id:h.id,f,v:nv}},`${h.ticker} (${h.account}): ${f==='cost'?'book cost':f}`,f==='units'?String(h[f]??'—'):$c(+h[f]||0),f==='units'?String(nv):$c(nv))}break}
+      case 'holding.add':add(a,`New holding: ${String(a.ticker||'').toUpperCase()} in ${a.account}`,'—',`${num(a.units)||0} units${a.price?' @ '+$c(num(a.price)):''}`,{warn:!ACCTS.includes(a.account)?'Unknown account: pick one in Invest after adding':''});break;
+      case 'holding.remove':{const h=S.holdings.find(x=>x.id===a.id);if(!h){add(a,'Holding to remove not found',null,null,{skip:true});break}add(a,`Remove holding: ${h.ticker} (${h.account})`,`${h.units} units`,'removed',{danger:true});break}
+      case 'contribution.add':add(a,`${a.kind==='withdrawal'?'Withdrawal from':'Contribution to'} ${a.account}`,'—',`${$c(num(a.amount)||0)} on ${a.date||todayStr()}`);break;
+      case 'esop.update':{const e=(S.esop||[]).find(x=>x.person===a.person);if(!e){add(a,`${a.person}'s ESOP isn't set up`,null,null,{skip:true});break}
+        for(const[k,v]of Object.entries(a.changes||{})){if(!['sharesTotal','sharesVested','contribEmp','contribMatch','pct','bbr'].includes(k))continue;const nv=num(v);if(nv==null)continue;add({...a,_one:{id:e.id,f:k,v:nv}},`${a.person}'s ESOP: ${{sharesTotal:'total shares',sharesVested:'vested shares',contribEmp:'your contributions',contribMatch:'employer match',pct:'contribution %',bbr:'BBR'}[k]}`,String(e[k]??'—'),String(nv))}break}
+      case 'retire.update':{const c=retCfg(),RL={tjRetire:'TJ retires at',olaRetire:'Ola retires at',lifeTo:'Plan until age',mode:'Target',custom:'Yearly spending in retirement',returnPct:'Expected return %',inflation:'Inflation %',taxPct:'Tax on withdrawals %',cppAge:'CPP starts at',oasAge:'OAS starts at',cppTJ:'TJ\'s CPP a month',cppOla:'Ola\'s CPP a month',saveMonthly:'Retirement saving a month',olaStaffExtra:'Extra once Ola is staff',downsize:'Downsize later',downAge:'Downsize at age',downAmount:'Money freed by downsizing'};for(const[k,v]of Object.entries(a.changes||{})){if(!RL[k])continue;const nv=k==='mode'?(['income','lifestyle','custom'].includes(v)?v:null):k==='downsize'?!!v:num(v);if(nv==null)continue;const money=/^(custom|cppTJ|cppOla|saveMonthly|olaStaffExtra|downAmount)$/.test(k);
+          add({type:'retire.one',k,v:nv},`Retirement: ${RL[k]}`,money?$c(+c[k]||0):String(c[k]??'—'),money?$c(nv):String(nv),{warn:/Retire$/.test(k)&&(nv<45||nv>72)?'Unusual age':''})}break}
+      case 'task.add':add(a,'New checklist task','—',String(a.title||'').slice(0,80));break;
+      case 'task.done':{const t=findBy(S.tasks,a.id,a.title);if(!t){add(a,'Task not found',null,null,{skip:true});break}add(a,`Tick off: ${t.title}`,'to do','done');break}
+      case 'task.remove':{const t=findBy(S.tasks,a.id,a.title);if(!t){add(a,'Task not found',null,null,{skip:true});break}add(a,`Remove task: ${t.title}`,t.done?'done':'to do','removed',{danger:true});break}
+    }}catch(err){add(a,'Could not read this suggestion',null,null,{skip:true})}}
+  return rows}
+function updCardHTML(mi){const m=chatMsgs[mi],rows=m.rows||[];if(!rows.length)return'';
+  if(m.updState)return `<div class="small" style="margin-top:6px">${m.updState==='applied'?'✅ Updates applied. See the Inbox for details.':'Not applied.'}</div>`;
+  const ok=rows.filter(r=>!r.skip&&!r.info);
+  return `<div class="card" style="margin:8px 0 0;padding:12px;border:2px solid var(--blue)"><b>✏️ Warren suggests updating your tracker</b><div class="small muted">Nothing changes until you tap Apply.</div>
+   <div style="margin-top:6px">${rows.map((r,i)=>`<label style="display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line);${r.skip?'opacity:.55;':''}${r.info?'padding-left:28px;':''}">${r.skip||r.info?'':`<input type="checkbox" data-wu="${mi}:${i}" ${r.danger?'':'checked'} style="width:20px;min-height:0;margin-top:2px;flex:none" aria-label="Apply ${esc(r.label)}">`}<span style="min-width:0"><span>${r.danger?'<b style="color:var(--coral)">⚠ </b>':''}${esc(r.label)}</span>${r.now!=null||r.after!=null?`<div class="small"><span class="muted">${esc(String(r.now??''))}</span> → <b>${esc(String(r.after??''))}</b></div>`:''}${r.warn?`<div class="small" style="color:var(--coral)">${esc(r.warn)}</div>`:''}${r.skip?'<div class="small muted">skipped</div>':''}${r.info?'<div class="small muted">follows from the payment</div>':''}</span></label>`).join('')}</div>
+   ${ok.some(r=>r.danger)?'<div class="small" style="color:var(--coral);margin-top:4px">Removals are unticked: tick them only if you\'re sure.</div>':''}
+   <div class="chips" style="margin-top:8px">${ok.length?`<button type="button" class="go" data-wuapply="${mi}">Apply selected</button>`:''}<button type="button" class="ghost" data-wuno="${mi}">Not now</button></div></div>`}
+async function applyUpdates(mi){const m=chatMsgs[mi];if(!m?.rows)return;const sel=m.rows.filter((r,i)=>!r.skip&&!r.info&&$(`[data-wu="${mi}:${i}"]`)?.checked);if(!sel.length){toast('Nothing ticked');return}
+  const undo=[],log=[];const st=S.settings||{};
+  // budget changes are saved together, and still ask "this month or next month"
+  const bud=sel.filter(r=>r.a.type==='budget.one');
+  if(bud.length){const fields={income:{...(st.income||{})},fixed:clone(st.fixed||[]),plan:clone(st.plan||[]),catBudgets:{...(st.catBudgets||{})}};
+    for(const r of bud){const {k,v}=r.a;if(k.startsWith('income.'))fields.income[k.slice(7)==='Ola'?'Ola':'TJ']=v;
+      else if(k.startsWith('bill:')){const nm=k.slice(5).toLowerCase(),i=fields.fixed.findIndex(f=>f.name.toLowerCase()===nm);if(v==null){if(i>=0)fields.fixed.splice(i,1)}else if(i>=0)fields.fixed[i].amount=v;else fields.fixed.push({id:uid(),name:k.slice(5),amount:v})}
+      else if(k.startsWith('transfer:')){const p=fields.plan.find(x=>x.id===k.slice(9));if(p)p.amount=v}
+      else if(k.startsWith('limit:')){if(v==null)delete fields.catBudgets[k.slice(6)];else fields.catBudgets[k.slice(6)]=v}
+      log.push({label:r.label,from:r.now,to:r.after,fmt:'text'})}
+    const prev=pickBudget(st),w=await saveBudgetChange(fields);if(!w){toast('Budget changes not applied');log.length=0}else undo.push(()=>write('app/settings',w==='now'?prev:{pending:null},true))}
+  const ret=sel.filter(r=>r.a.type==='retire.one');
+  if(ret.length){const prev=S.settings?.retire||null,nx={...retCfg()};for(const r of ret){nx[r.a.k]=r.a.v;log.push({label:r.label,from:r.now,to:r.after,fmt:'text'})}
+    try{await write('app/settings',{retire:nx},true);undo.push(()=>write('app/settings',{retire:prev},true))}catch(e){toast('Retirement changes not saved')}}
+  for(const r of sel){const a=r.a;if(a.type==='retire.one')continue;try{switch(a.type){
+    case 'debt.update':case 'goal.update':case 'holding.update':case 'esop.update':{const col={'debt.update':'debts','goal.update':'goals','holding.update':'holdings','esop.update':'esop'}[a.type];const {id,f,v}=a._one;
+      const cur=(col==='debts'?S.debts:col==='goals'?S.goals:col==='holdings'?S.holdings:S.esop).find(x=>x.id===id);const old=cur?cur[f]:null;await write(`${col}/${id}`,{[f]:v},true);undo.push(()=>write(`${col}/${id}`,{[f]:old??null},true));break}
+    case 'debt.payment':{const d=findBy(S.debts,a.id,a.name),amt=num(a.amount),pdate=a.date||todayStr(),before=+d.balance||0,after=Math.max(0,Math.round((before-amt)*100)/100),pid=uid();let txnId=null;
+      if(a.fromSpending){const k=mKey(pdate);txnId='p'+uid();await write('txns/'+k,{items:[...monthTx(k),{id:txnId,date:pdate,desc:'Extra payment: '+d.name,amt,cat:'Extra debt payment',acct:'Debt payment',who:who(),manual:true,keep:true}]});undo.push(()=>write('txns/'+k,{items:monthTx(k).filter(x=>x.id!==txnId)}))}
+      await write('payments/'+pid,{debtId:d.id,debtName:d.name,amount:amt,date:pdate,note:'Logged by Warren from chat',who:who(),balanceBefore:before,balanceAfter:after,at:Date.now(),fromSpend:!!a.fromSpending,txnId});await write('debts/'+d.id,{balance:after},true);
+      undo.push(async()=>{await db.doc('payments/'+pid).delete();await write('debts/'+d.id,{balance:before},true)});break}
+    case 'debt.add':{const id=uid(),data={name:String(a.name).slice(0,60),kind:['card','loc','loan','tax'].includes(a.kind)?a.kind:'loan',owner:a.owner||'Joint',balance:num(a.balance)||0,startBalance:num(a.balance)||0,rate:num(a.ratePct),payment:num(a.monthlyPayment)||0,group:a.kind==='card'||a.kind==='tax'?'attack':'later',order:50};await write('debts/'+id,data);undo.push(()=>db.doc('debts/'+id).delete());break}
+    case 'goal.add':{const id=uid();await write('goals/'+id,{name:String(a.name).slice(0,60),target:num(a.target)||0,current:num(a.current)||0,due:a.due||''});undo.push(()=>db.doc('goals/'+id).delete());break}
+    case 'holding.add':{const id=uid(),acct=ACCTS.includes(a.account)?a.account:'Non-registered';await write('holdings/'+id,{account:acct,ticker:String(a.ticker||'').toUpperCase().slice(0,12),units:num(a.units)||0,price:num(a.price)||0,cost:num(a.bookCost)||0,currency:'CAD',market:'TSX',cls:'Other'});undo.push(()=>db.doc('holdings/'+id).delete());break}
+    case 'contribution.add':{const id=uid();await write('contribs/'+id,{date:a.date||todayStr(),account:a.account,kind:a.kind==='withdrawal'?'withdrawal':'deposit',amount:num(a.amount)||0,note:'Logged by Warren from chat',who:who()});undo.push(()=>db.doc('contribs/'+id).delete());break}
+    case 'plan.choose':{const sx=STRATS.find(x=>x.key===a.key),am=strategyAmounts(sx);const names={attack:'Extra to cards & CRA',emergency:'Emergency fund top-up',house:'Home fund / FHSA',invest:'Investing (TFSA / RRSP / FHSA)'};
+      let plan=[...(S.settings.plan||[])];for(const k of Object.keys(names))if(!plan.some(p=>p.id===k))plan.push({id:k,name:names[k],amount:0});plan=plan.map(p=>names[p.id]?{...p,amount:am[p.id]}:p);
+      const prev=pickBudget(S.settings),w=await saveBudgetChange({plan},{strategy:{key:sx.key,method:curMethod(),at:Date.now()}});if(w)undo.push(()=>write('app/settings',w==='now'?prev:{pending:null},true));else continue;break}
+    case 'task.add':{const id=uid();await write('tasks/'+id,{title:String(a.title).slice(0,120),done:false,phase:9,order:Date.now()});undo.push(()=>db.doc('tasks/'+id).delete());break}
+    case 'task.done':{const t=findBy(S.tasks,a.id,a.title);await write('tasks/'+t.id,{done:true,doneBy:who()+' (via Warren)',doneAt:Date.now()},true);undo.push(()=>write('tasks/'+t.id,{done:false,doneBy:'',doneAt:0},true));break}
+    case 'debt.remove':case 'goal.remove':case 'holding.remove':case 'task.remove':{const col={'debt.remove':'debts','goal.remove':'goals','holding.remove':'holdings','task.remove':'tasks'}[a.type],list=col==='debts'?S.debts:col==='goals'?S.goals:col==='holdings'?S.holdings:S.tasks,x=findBy(list,a.id,a.name||a.title);if(!x)break;const {id,...data}=x;await db.doc(`${col}/${id}`).delete();undo.push(()=>write(`${col}/${id}`,data));break}
+    default:continue}
+    if(a.type!=='budget.one')log.push({label:r.label,from:r.now,to:r.after,fmt:'text'})}catch(err){toast('One update failed: '+r.label)}}
+  if(!log.length)return;
+  m.updState='applied';drawChat();notify('✏️ Tracker updated from a chat with Warren',`${who()} approved ${log.length} update${log.length===1?'':'s'}.`,log,'warren');logEntry(`applied ${log.length} update${log.length===1?'':'s'} suggested by Warren`);
+  offerUndo(`${log.length} update${log.length===1?'':'s'} applied`,async()=>{for(const u of undo.reverse())await u();m.updState=null;drawChat()})}
+document.addEventListener('click',e=>{const ap=e.target.closest('[data-wuapply]');if(ap){ap.disabled=true;applyUpdates(+ap.dataset.wuapply).finally(()=>{ap.disabled=false});return}
+  const no=e.target.closest('[data-wuno]');if(no){const m=chatMsgs[+no.dataset.wuno];if(m){m.updState='dismissed';drawChat()}}});
+document.addEventListener('change',async e=>{const c=e.target.closest?.('[data-warea]');if(!c)return;try{await write('app/settings',{warrenAreas:{...wAreas(),[c.dataset.warea]:c.checked}},true);toast('Saved')}catch(err){}});
+function renderWarrenAreas(){const el=$('#wAreas');if(!el)return;const A=wAreas();el.innerHTML=WAREAS.map(([k,l])=>`<label class="small" style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-warea="${k}" ${A[k]?'checked':''} style="width:18px;min-height:0">${esc(l)}</label>`).join('')}
+
+function drawChat(){$('#chat').innerHTML=chatMsgs.map((m,i)=>`<div class="msg ${m.role==='user'?'me':''}">${m.role==='user'?esc(m.content):mdLite(parseUpdates(m.content).clean)}${m.role!=='user'?updCardHTML(i):''}</div>`).join('')}
 $('#chatForm').addEventListener('submit',async e=>{e.preventDefault();const q=$('#chatIn').value.trim();if(!q||!sample)return;$('#chatIn').value='';
   chatMsgs.push({role:'user',content:q});chatMsgs.push({role:'assistant',content:'Thinking…'});drawChat();
-  const msgs=chatMsgs.slice(0,-1).map((m,i)=>i===0?{role:'user',content:SYS+'\n\nDATA:\n'+JSON.stringify(snapshot())+'\n\nQUESTION: '+m.content}:m);
-  try{const r=await sample(msgs,{cache:false,modelTier:'default',system:SYS+KID_STYLE+' If they ask for more detail, give it (up to 400 words).',maxTokens:1500,onText:({text})=>{chatMsgs[chatMsgs.length-1].content=text;drawChat()}});chatMsgs[chatMsgs.length-1].content=r.text||''}
+  const msgs=chatMsgs.slice(0,-1).map((m,i)=>({role:m.role,content:i===0?SYS+'\n\nDATA:\n'+JSON.stringify(snapshot())+'\n\nQUESTION: '+m.content:m.content}));
+  msgs[msgs.length-1]={role:'user',content:msgs[msgs.length-1].content+(msgs.length>1?'':'')+'\n\nTRACKER (ids and current values):\n'+JSON.stringify(warrenContext())};
+  try{const r=await sample(msgs,{cache:false,modelTier:'default',system:SYS+KID_STYLE+' If they ask for more detail, give it (up to 400 words).'+warrenUpdateRules(),maxTokens:2000,onText:({text})=>{chatMsgs[chatMsgs.length-1].content=text;drawChat()}});
+    const last=chatMsgs[chatMsgs.length-1];last.content=r.text||'';const P=parseUpdates(last.content);if(P.actions.length)last.rows=reviewUpdates(P.actions)}
   catch(err){chatMsgs[chatMsgs.length-1].content=err?.code==='rate_limited'?'Busy, try again in a minute.':'Could not answer right now: '+(err?.message||'unknown error')}
   drawChat()});
 $('#monthSel').addEventListener('change',e=>{spMonth=e.target.value;renderSpending()});
@@ -770,16 +904,29 @@ $('#txSearch').addEventListener('input',()=>renderSpending());
 $('#sugg').addEventListener('click',e=>{const q=e.target.dataset?.q;if(q){$('#chatIn').value=q;$('#chatForm').requestSubmit()}});
 
 /* statements → debt fields */
+const GENW=['visa','mastercard','mc','world','elite','infinite','rewards','cash','back','select','plus','gold','platinum'];
 function matchDebt(name){const words=String(name||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(w=>w.length>1&&!['card','credit','account','the','bank','of','statement'].includes(w));
-  let best=null,score=0;for(const d of S.debts.filter(d=>['card','loc','loan'].includes(d.kind))){const n=String(d.name).toLowerCase();const sc=words.filter(w=>n.includes(w)).length;if(sc>score){score=sc;best=d}}return best}
+  /* brand words (e.g. "Visa") only count when the debt's own name has nothing more specific, so "Scotia Visa" isn't matched to "TD Visa" */
+  let best=null,score=0;for(const d of S.debts.filter(d=>['card','loc','loan'].includes(d.kind))){const n=String(d.name).toLowerCase(),nw=n.replace(/[^a-z ]/g,' ').split(/\s+/).filter(w=>w.length>1);
+    const spec=words.filter(w=>!GENW.includes(w)&&n.includes(w)).length,gen=words.filter(w=>GENW.includes(w)&&n.includes(w)).length,onlyGen=nw.every(w=>GENW.includes(w)||['card','credit'].includes(w));
+    const unmatchedSpec=words.some(w=>!GENW.includes(w))&&!spec;const sc=spec?spec*10+gen:(onlyGen&&gen&&!unmatchedSpec)?gen:0;if(sc>score){score=sc;best=d}}return best}
 function matchAcct(name){const words=String(name||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(w=>w.length>1&&!['account','the','bank','of','statement'].includes(w));let best=null,score=0;for(const a of S.accounts){const n=(String(a.name)+' '+String(a.institution||'')).toLowerCase();const sc=words.filter(w=>n.includes(w)).length;if(sc>score){score=sc;best=a}}return best}
+let NEWDEBT=null;
+function showNewDebtOffer(){const el=$('#newDebtOffer');if(!el)return;if(!NEWDEBT){el.hidden=true;el.innerHTML='';return}const n=NEWDEBT;el.hidden=false;
+  el.innerHTML=`<div class="row"><div><b>Add "${esc(n.name)}" as a new debt?</b><div class="small muted">From the statement: ${$m(n.balance)}${n.rate?' at '+n.rate+'%':''}${n.payment?', minimum '+$m(n.payment):''}. You can check everything before saving.</div></div><span class="chips"><button type="button" class="go" id="ndAdd">Review &amp; add</button><button type="button" class="ghost" id="ndNo">Not mine</button></span></div>`}
+document.addEventListener('click',e=>{if(e.target.closest('#acctAddDebt')){openDebtDialog(null);return}
+  if(e.target.closest('#ndNo')){NEWDEBT=null;showNewDebtOffer();return}
+  if(e.target.closest('#ndAdd')&&NEWDEBT){const n=NEWDEBT;NEWDEBT=null;showNewDebtOffer();openDebtDialog(null);const f=$('#debtForm');f.dfName.value=n.name;f.dfCat.value=n.cat;f.dfBal.value=n.balance;f.dfRate.value=n.rate;f.dfPay.value=n.payment;f.dfLimit.value=n.limit}});
 function proposeFromStatement(acct){
   const sm=STMTSUM;STMTSUM=null;if(!sm)return;
   if(/chequing|checking|savings/i.test(sm.accountType||'')||(!matchDebt(acct+' '+(sm.accountName||''))&&matchAcct(acct+' '+(sm.accountName||'')))){const a=matchAcct(acct+' '+(sm.accountName||''));
     if(!a){notify(`Statement read: ${sm.accountName||acct}`,`Closing balance ${$m(sm.closingBalance)}. Add this account under Accounts to track it.`,[],'import');return}
     const items=[];if(sm.closingBalance!=null&&+sm.closingBalance!==+a.balance)items.push({path:'accounts/'+a.id,field:'balance',label:a.name+': balance (statement '+(sm.statementDate||'')+')',from:+a.balance,to:+sm.closingBalance});if(+sm.interestRate>0&&+sm.interestRate!==+a.rate)items.push({path:'accounts/'+a.id,field:'rate',label:a.name+': interest rate',from:a.rate,to:+sm.interestRate,fmt:'pct'});
     if(items.length)propose(`Update ${a.name} from its statement?`,'The statement shows newer figures than the app.',items,'import',()=>{write('accounts/'+a.id,{updated:sm.statementDate||todayStr()},true).catch(()=>{});if(a.linkGoal)setTimeout(()=>syncGoalFromAccounts(a.linkGoal),400)});return}
-  const d=matchDebt(acct+' '+(sm.accountName||''));if(!d){notify(`Statement read: ${sm.accountName||acct}`,`Closing balance ${$m(sm.closingBalance)}${sm.minimumPayment?', minimum '+$m(sm.minimumPayment):''}${sm.interestRate?', rate '+sm.interestRate+'%':''}. No matching debt found: add it under Debts & goals if it's yours.`,[],'import');return}
+  const d=matchDebt(acct+' '+(sm.accountName||''));if(!d){const nm=String(sm.accountName||acct||'New card').slice(0,60);
+    if(+sm.closingBalance>0){NEWDEBT={name:nm,cat:/line of credit|\bloc\b/i.test(nm)?'loc':/student|osap/i.test(nm)?'student':/car|auto|vehicle/i.test(nm)?'vehicle':/loan/i.test(nm)?'other':'card',balance:+sm.closingBalance,rate:+sm.interestRate||'',payment:+sm.minimumPayment||'',limit:+sm.creditLimit||''};
+      notify(`New card or loan found: ${nm}`,`Closing balance ${$m(sm.closingBalance)}${sm.minimumPayment?', minimum '+$m(sm.minimumPayment):''}${sm.interestRate?', rate '+sm.interestRate+'%':''}. It isn't in your debts yet: tap "Review & add" on the Add statements page.`,[],'import');showNewDebtOffer();return}
+    notify(`Statement read: ${nm}`,`Closing balance ${$m(sm.closingBalance)}. No matching debt found.`,[],'import');return}
   const items=[];const P='debts/'+d.id;
   if(+sm.closingBalance>=0&&sm.closingBalance!==''&&sm.closingBalance!=null&&+sm.closingBalance!==+d.balance)items.push({path:P,field:'balance',label:d.name+': balance (statement '+(sm.statementDate||'')+')',from:+d.balance,to:+sm.closingBalance});
   if(+sm.interestRate>0&&+sm.interestRate!==+d.rate)items.push({path:P,field:'rate',label:d.name+': interest rate',from:d.rate,to:+sm.interestRate,fmt:'pct'});
@@ -1359,7 +1506,7 @@ function idleCash(){
   const free=S.accounts.filter(a=>!a.linkGoal&&['bills','general'].includes(a.purpose||'general')&&(+a.rate||0)<1);
   const bal=free.reduce((s,a)=>s+(+a.balance||0),0);return {accounts:free,balance:bal,excess:Math.max(0,bal-cashBuffer())};
 }
-function netWorth(){const cash=cashTotal(),inv=typeof portfolio==='function'?portfolio().value:0,debt=totalDebt();return {cash,inv,debt,nw:cash+inv-debt}}
+function netWorth(){const cash=cashTotal(),inv=(typeof portfolio==='function'?portfolio().value:0)+(typeof polCash==='function'?polCash():0),debt=totalDebt();return {cash,inv,debt,nw:cash+inv-debt}}
 async function snapNW(){if(!db||!S.canWrite||!S.loaded)return;const n=netWorth(),d=todayStr(),cur=S.nwhist.find(v=>v.id===d),data={cash:Math.round(n.cash),inv:Math.round(n.inv),debt:Math.round(n.debt),nw:Math.round(n.nw)};
   if(cur&&cur.nw===data.nw&&cur.cash===data.cash)return;try{await write('nwhist/'+d,data)}catch(e){}}
 function nwChart(svg,small){
@@ -1474,8 +1621,8 @@ const X=(path,label)=>`<button type="button" class="x" data-del="${esc(path)}" a
 let undoFn=null,undoT=null;
 function offerUndo(text,fn){undoFn=fn;$('#undoTxt').textContent=text;$('#undo').classList.add('on');clearTimeout(undoT);undoT=setTimeout(()=>{$('#undo').classList.remove('on');undoFn=null},8000)}
 $('#undoBtn').addEventListener('click',async()=>{const f=undoFn;undoFn=null;$('#undo').classList.remove('on');if(f){try{await f();toast('Restored')}catch(e){}}});
-const DELCOL={checks:'checks',tasks:'tasks',log:'log',goals:'goals',holdings:'holdings',debts:'debts',contribs:'contribs',slips:'slips',payments:'payments',inbox:'inbox',accounts:'accounts'};
-const DELNAME={checks:'Check',tasks:'Task',log:'Update',goals:'Goal',holdings:'Holding',contribs:'Contribution',slips:'Slip',payments:'Payment',inbox:'Notification',accounts:'Account'};
+const DELCOL={policies:'policies',checks:'checks',tasks:'tasks',log:'log',goals:'goals',holdings:'holdings',debts:'debts',contribs:'contribs',slips:'slips',payments:'payments',inbox:'inbox',accounts:'accounts'};
+const DELNAME={policies:'Policy',checks:'Check',tasks:'Task',log:'Update',goals:'Goal',holdings:'Holding',contribs:'Contribution',slips:'Slip',payments:'Payment',inbox:'Notification',accounts:'Account'};
 function openDebtDel(item,data){
   const d=$('#delDlg');$('#delTitle').textContent='Delete '+item.name+'?';
   $('#delTxt').textContent=`Balance ${$m(item.balance)}. If it's paid off, the amount stays in your debt-free progress. If it was added by mistake, it's removed from your starting total too.`;
@@ -1890,6 +2037,155 @@ document.addEventListener('click',async e=>{
     setTimeout(()=>{const d=$('#txTable')?.closest('details');if(d)d.open=true;if(t)$('#txSearch').value=String(t.desc).slice(0,20);renderSpending();setTimeout(()=>{const r=$('#txTable tbody tr');if(r){r.scrollIntoView({behavior:'smooth',block:'center'});r.style.outline='3px solid var(--sun)'}},150)},250);return}
 });
 
+/* ---------- Retirement planner ----------
+   Yearly projection in today's dollars (inflation applied), two retirement dates, CPP/OAS, taxes, optional downsizing.
+   Defaults come from your data; every number is adjustable and saved for both of you. */
+const CPP_MAX65=1507.65,OAS_MAX65=762.50; /* monthly, Canada.ca: CPP Jan 2026, OAS Oct–Dec 2026 */
+function retDefaults(){const st=S.settings||{},inc=((+st.income?.TJ||0)+(+st.income?.Ola||0))*12,rp=riskProfile(),eq=rp?rp.equity:80;
+  const esopMo=(S.esop||[]).reduce((a,e)=>{const c=e.pct!==''&&e.pct!=null?esopCalc(e,+e.pct):null;return a+(c?(c.emp+c.match)/12:0)},0);
+  const inv=+((st.plan||[]).find(p=>p.id==='invest')?.amount||0);
+  return {tjAge:36,olaAge:31,tjRetire:55,olaRetire:55,lifeTo:95,mode:'income',income:Math.round(inc/1000)*1000,custom:null,
+    returnPct:Math.round((2.5+eq*0.045)*10)/10,inflation:2.5,taxPct:22,cppAge:65,oasAge:65,cppTJ:Math.round(CPP_MAX65*.75),cppOla:Math.round(CPP_MAX65*.65),oas:OAS_MAX65,
+    saveMonthly:Math.round(inv+esopMo),afterDebt:true,olaStaffYear:2029,olaStaffExtra:0,downsize:false,downAge:65,downAmount:300000}}
+const retCfg=()=>({...retDefaults(),...(S.settings?.retire||{})});
+function retLifestyle(){const b=budgetNums();return Math.round(((b.fixed||0)+baseSpend())*12/1000)*1000}
+function retTarget(c){return c.mode==='lifestyle'?retLifestyle():c.mode==='custom'&&c.custom?+c.custom:+c.income}
+function retSavingsNow(){let v=0;for(const h of S.holdings){if(/FHSA/i.test(h.account||''))continue;v+=hVal(h)}
+  if(!S.holdings.some(h=>String(h.id||'').startsWith('esop-')))for(const e of S.esop||[])v+=(+e.sharesTotal||0)*esopPrice(e);return Math.round(v)}
+function retDebtFreeYear(){try{const f=forecast(currentAmounts());const m=Math.max(f.cards??0,f.cra??0);return new Date().getFullYear()+Math.ceil(m/12)}catch(e){return new Date().getFullYear()+3}}
+/* one run: returns yearly points (today's $) and key results */
+function retSim(c,{rOff=0,extra=0,start=null}={}){const Y0=new Date().getFullYear(),r=(+c.returnPct+rOff)/100,i=+c.inflation/100,tax=Math.min(.6,+c.taxPct/100);
+  const tjRY=Y0+(+c.tjRetire-+c.tjAge),olRY=Y0+(+c.olaRetire-+c.olaAge),end=Math.max(Y0+(+c.lifeTo-+c.tjAge),Y0+(+c.lifeTo-+c.olaAge)),dfy=retDebtFreeYear();
+  const st=S.settings||{},inc=(+st.income?.TJ||0)+(+st.income?.Ola||0),olaShare=inc?(+st.income?.Ola||0)/inc:.4,attack=+((st.plan||[]).find(p=>p.id==='attack')?.amount||0);
+  const T=retTarget(c),adjC=a=>1+(a<65?-.072:.084)*Math.abs(a-65),adjO=a=>1+.072*Math.max(0,Math.min(70,a)-65);
+  let B=start!=null?start:retSavingsNow(),out=[],runOut=null,atRetire=null;
+  for(let y=Y0;y<=end;y++){const f=Math.pow(1+i,y-Y0),tjA=+c.tjAge+(y-Y0),olA=+c.olaAge+(y-Y0),tjW=y<tjRY,olW=y<olRY;
+    let contrib=0;if(start==null&&(tjW||olW)){let m=+c.saveMonthly+extra;if(c.afterDebt&&y>=dfy)m+=attack;if(y>=+c.olaStaffYear)m+=+c.olaStaffExtra;contrib=m*12*f*(tjW?1:olaShare)}
+    let need=0;if(!tjW||!olW){need=T;if(olW)need=Math.max(0,T-(+st.income?.Ola||0)*12);if(tjW)need=Math.max(0,T-(+st.income?.TJ||0)*12)}
+    let gov=0;if(tjA>=+c.cppAge)gov+=+c.cppTJ*12*adjC(+c.cppAge);if(olA>=+c.cppAge)gov+=+c.cppOla*12*adjC(+c.cppAge);if(tjA>=+c.oasAge)gov+=+c.oas*12*adjO(+c.oasAge);if(olA>=+c.oasAge)gov+=+c.oas*12*adjO(+c.oasAge);
+    const wd=Math.max(0,need-gov*(1-tax))/(1-tax);
+    if(c.downsize&&tjA===+c.downAge)B+=+c.downAmount*f;
+    B=B*(1+r)+contrib-wd*f;
+    if(y===tjRY-1||(y===Y0&&tjRY<=Y0))atRetire=B/f;
+    if(B<0&&runOut==null)runOut=tjA;
+    out.push({y,tjA,real:Math.max(0,B/f)})}
+  return {points:out,atRetire:atRetire??out[0]?.real??0,runOut,tjRY,olRY,dfy,T}}
+function retNeeded(c){/* smallest savings at TJ's retirement (today's $) that last to the end, base return */
+  let lo=0,hi=40e6;  /* run from the retirement year, in that year's (=today's) dollars */
+  const lasts=x=>{const cc={...c,tjAge:+c.tjRetire,olaAge:+c.olaAge+(+c.tjRetire-+c.tjAge)};return retSim({...cc,saveMonthly:0,olaStaffExtra:0,afterDebt:false},{start:x}).runOut==null};
+  for(let k=0;k<40;k++){const m=(lo+hi)/2;lasts(m)?hi=m:lo=m}return Math.round(hi/1000)*1000}
+function retExtraNeeded(c,need){if(retSim(c).atRetire>=need)return 0;let lo=0,hi=50000;for(let k=0;k<30;k++){const m=(lo+hi)/2;retSim(c,{extra:m}).atRetire>=need?hi=m:lo=m}return Math.ceil(hi/10)*10}
+function retWorkingAge(c){for(let a=+c.tjRetire;a<=72;a++){const cc={...c,tjRetire:a,olaRetire:+c.olaRetire+(a-+c.tjRetire)};if(retSim(cc).runOut==null)return a}return null}
+let retSaveT=null,retDraft=null;
+function retSet(k,v){retDraft={...(retDraft||retCfg()),[k]:v};renderRetire(true);clearTimeout(retSaveT);retSaveT=setTimeout(async()=>{const d=retDraft;retDraft=null;try{await write('app/settings',{retire:d},true)}catch(e){}},700)}
+function renderRetire(live){const el=$('#retBody');if(!el)return;if(!live&&$('#retTiles')&&document.activeElement?.closest?.('#retBody input'))live=true;const c=retDraft||retCfg(),base=retSim(c),lo=retSim(c,{rOff:-1.5}),hi=retSim(c,{rOff:1.5}),need=retNeeded(c),pct=need?Math.round(base.atRetire/need*100):100;
+  const extra=retExtraNeeded(c,need),age=base.runOut!=null?retWorkingAge(c):null,T=base.T;
+  $('#sumRet').textContent=`${Math.min(pct,999)}% on track · TJ ${c.tjRetire} in ${base.tjRY}`;
+  const tiles=[[pct>=100?'t3':pct>=75?'t2':'t4','On track',Math.min(pct,999)+'%',pct>=100?'you\'re on course':'of what you\'ll need'],['t1','Savings at '+c.tjRetire,$m(base.atRetire),'in today\'s dollars'],['t2','Needed at '+c.tjRetire,$m(need),`to pay ${$m(T)}/yr to age ${c.lifeTo}`],['t3','Money lasts',base.runOut!=null?'to age '+base.runOut:'past '+c.lifeTo,'TJ\'s age, expected returns']];
+  const tip=pct>=100?`You're on track. Keep saving ${$m(c.saveMonthly)}/month${c.afterDebt?', plus your debt payments once the cards and CRA are gone ('+base.dfy+')':''}.`:`To stay on track: save about <b>${$m(extra)}/month more</b>${age?`, or retire at <b>${age}</b> instead of ${c.tjRetire}`:''}${c.mode==='income'?', or switch the target to "same lifestyle"':''}.`;
+  const sl=(k,label,min,max,step,fmt)=>`<label class="small" style="display:block;margin:8px 0">${label}: <b data-rv="${k}">${fmt(c[k])}</b><input type="range" min="${min}" max="${max}" step="${step}" value="${c[k]}" data-rk="${k}" style="width:100%;min-height:28px"></label>`;
+  const money=v=>$m(v),yrs=v=>v,pctf2=v=>v+'%';
+  if(live&&$('#retTiles')){$('#retTiles').innerHTML=tiles.map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v" style="font-size:26px">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');$('#retTip').innerHTML=tip;Object.keys(c).forEach(k=>{const b=document.querySelector(`[data-rv="${k}"]`);if(b)b.textContent=({tjRetire:yrs,olaRetire:yrs,lifeTo:yrs,cppAge:yrs,oasAge:yrs,downAge:yrs,returnPct:pctf2,inflation:pctf2,taxPct:pctf2}[k]||money)(c[k])});retChart(lo,base,hi,need,c);return}
+  el.innerHTML=`<div class="grid g4" id="retTiles">${tiles.map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v" style="font-size:26px">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('')}</div>
+   <p style="margin:10px 0" id="retTip">${tip}</p>
+   <div class="fig" style="min-height:220px"><svg id="retChart" aria-label="Retirement savings by age"></svg></div>
+   <div class="chips small" style="margin:6px 0 12px"><span><span class="sw" style="display:inline-block;background:#3157ff;vertical-align:middle"></span> Expected</span><span><span class="sw" style="display:inline-block;background:#3fbf5f;vertical-align:middle"></span> Good years (+1.5%)</span><span><span class="sw" style="display:inline-block;background:#ff5d73;vertical-align:middle"></span> Poor years (−1.5%)</span><span><span class="sw" style="display:inline-block;background:#ffb703;vertical-align:middle"></span> Needed at ${c.tjRetire}</span></div>
+   <div class="seg" style="margin:0 0 6px">${[['income','Same income as now'],['lifestyle','Same lifestyle'],['custom','Custom']].map(([k,l])=>`<a href="#" data-rmode="${k}" class="${c.mode===k?'on':''}">${l}</a>`).join('')}</div>
+   <p class="small muted" style="margin:0 0 6px">${c.mode==='income'?`Your household take-home today, ${$m(c.income)}/yr after tax, kept up with inflation.`:c.mode==='lifestyle'?`What you spend today on bills and everyday life, ${$m(retLifestyle())}/yr (includes rent: once a home is paid off this drops).`:'Pick your own yearly amount (after tax, today\'s dollars).'}</p>
+   ${c.mode==='custom'?sl('custom','Yearly spending in retirement',40000,400000,5000,money):''}
+   <details class="acc" data-acck="retvars" ${openAcc.has('retvars')?'open':''} style="margin-top:8px"><summary><b>Adjust the numbers</b></summary><div class="grid g2" style="margin-top:6px"><div>
+     ${sl('tjRetire','TJ retires at',45,70,1,yrs)}${sl('olaRetire','Ola retires at',45,70,1,yrs)}${sl('lifeTo','Plan until age',85,100,1,yrs)}
+     ${sl('saveMonthly','Saving for retirement now, a month',0,15000,50,money)}${sl('olaStaffExtra',`Extra saving once Ola is staff (${c.olaStaffYear}), a month`,0,20000,100,money)}
+     <label class="small" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" data-rk="afterDebt" ${c.afterDebt?'checked':''} style="width:18px;min-height:0">Move today's debt payments to retirement saving once the cards and CRA are paid off (${base.dfy})</label>
+   </div><div>
+     ${sl('returnPct','Expected yearly return',2,9,0.1,pctf2)}${sl('inflation','Inflation',1,5,0.1,pctf2)}${sl('taxPct','Tax on withdrawals (average)',0,45,1,pctf2)}
+     ${sl('cppAge','CPP starts at',60,70,1,yrs)}${sl('oasAge','OAS starts at',65,70,1,yrs)}
+     ${sl('cppTJ','TJ\'s CPP at 65 (a month, today\'s $)',0,Math.round(CPP_MAX65),10,money)}${sl('cppOla','Ola\'s CPP at 65 (a month)',0,Math.round(CPP_MAX65),10,money)}
+     <label class="small" style="display:flex;gap:8px;align-items:center;margin:8px 0"><input type="checkbox" data-rk="downsize" ${c.downsize?'checked':''} style="width:18px;min-height:0">Downsize the home later</label>
+     ${c.downsize?sl('downAge','Downsize at TJ\'s age',55,85,1,yrs)+sl('downAmount','Money freed up (today\'s $)',0,1500000,25000,money):''}
+   </div></div>
+   <p class="small muted">CPP maximum at 65 is $${CPP_MAX65.toLocaleString('en-CA')}/month and OAS up to $${OAS_MAX65}/month (Canada.ca, 2026). CPP shrinks 7.2% a year if taken before 65 and grows 8.4% a year after; OAS grows 7.2% a year if delayed. With high retirement income, part of OAS may be clawed back. Estimates only, not advice.</p></details>
+   <div class="row" style="margin-top:10px"><button type="button" class="ghost" id="retWarren">🤖 Help me set my retirement goal</button><button type="button" class="ghost" id="retReset">Reset to my data</button></div>`;
+  retChart(lo,base,hi,need,c);retSyncGoal(need,c,base)}
+const shortM=v=>v>=1e6?'$'+(v/1e6).toFixed(v>=1e7?0:1)+'M':v>=1e3?'$'+Math.round(v/1e3)+'k':'$'+Math.round(v);
+function retChart(lo,base,hi,need,c){const s=$('#retChart');if(!s)return;const W=s.clientWidth||640,H=s.clientHeight||220,P={l:58,r:10,t:10,b:24};
+  const L=[[lo,'#ff5d73'],[hi,'#3fbf5f'],[base,'#3157ff']],n=base.points.length,mx=Math.max(need,...L.flatMap(([x])=>x.points.map(p=>p.real)),1);
+  const x=i=>P.l+i/Math.max(1,n-1)*(W-P.l-P.r),y=v=>P.t+(1-v/mx)*(H-P.t-P.b),ri=base.points.findIndex(p=>p.y===base.tjRY),oi=base.points.findIndex(p=>p.y===base.olRY);
+  s.innerHTML=[0,.5,1].map(f=>`<line x1="${P.l}" x2="${W-P.r}" y1="${y(mx*f)}" y2="${y(mx*f)}" stroke="currentColor" opacity=".1"/><text x="${P.l-6}" y="${y(mx*f)+4}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${esc(shortM(mx*f))}</text>`).join('')+
+   (ri>=0?`<line x1="${x(ri)}" x2="${x(ri)}" y1="${P.t}" y2="${H-P.b}" stroke="currentColor" opacity=".25" stroke-dasharray="4 4"/><text x="${x(ri)+4}" y="${P.t+12}" font-size="11" fill="currentColor" opacity=".7">TJ ${c.tjRetire}</text>`:'')+
+   (oi>=0&&oi!==ri?`<line x1="${x(oi)}" x2="${x(oi)}" y1="${P.t}" y2="${H-P.b}" stroke="currentColor" opacity=".18" stroke-dasharray="2 4"/><text x="${x(oi)+4}" y="${P.t+26}" font-size="11" fill="currentColor" opacity=".6">Ola ${c.olaRetire}</text>`:'')+
+   (ri>=0?`<circle cx="${x(ri)}" cy="${y(need)}" r="6" fill="#ffb703"/>`:'')+
+   L.map(([d,col])=>`<path d="${d.points.map((p,i)=>`${i?'L':'M'}${x(i).toFixed(1)},${y(p.real).toFixed(1)}`).join('')}" fill="none" stroke="${col}" stroke-width="${col==='#3157ff'?3:2}" ${col==='#3157ff'?'':'opacity=".75"'}/>`).join('')+
+   `<text x="${P.l}" y="${H-6}" font-size="11" fill="currentColor" opacity=".6">TJ ${base.points[0]?.tjA} (${base.points[0]?.y})</text><text x="${W-P.r}" y="${H-6}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">TJ ${base.points[n-1]?.tjA}</text>`}
+let retGoalT=null;
+function retSyncGoal(need,c,base){clearTimeout(retGoalT);retGoalT=setTimeout(async()=>{if(!S.canWrite||!db)return;const g=S.goals.find(x=>x.id==='retire'),now=retSavingsNow(),want={name:`Retirement (TJ ${c.tjRetire} in ${base.tjRY}, Ola ${c.olaRetire} in ${base.olRY})`,target:need,current:now,due:`${base.tjRY}-01-01`,kind:'retirement',note:'Target in today\'s dollars, from the retirement planner'};
+  if(g&&g.name===want.name&&Math.abs((+g.target||0)-need)<Math.max(1000,need*.01)&&Math.abs((+g.current||0)-now)<500)return;try{await write('goals/retire',want)}catch(e){}},1500)}
+document.addEventListener('input',e=>{const k=e.target.dataset?.rk;if(!k||e.target.type!=='range')return;retSet(k,+e.target.value)});
+document.addEventListener('change',e=>{const k=e.target.dataset?.rk;if(!k||e.target.type!=='checkbox')return;retSet(k,e.target.checked);setTimeout(()=>renderRetire(),20)});
+document.addEventListener('click',e=>{const m=e.target.closest('[data-rmode]');if(m){e.preventDefault();retSet('mode',m.dataset.rmode);if(m.dataset.rmode==='custom'&&!retCfg().custom)retSet('custom',retTarget(retCfg()));setTimeout(()=>renderRetire(),20);return}
+  if(e.target.closest('#retReset')){retDraft=null;write('app/settings',{retire:null},true).then(()=>{toast('Back to your own numbers');renderRetire()}).catch(()=>{});return}
+  if(e.target.closest('#retWarren')){location.hash='#coach';setTimeout(()=>{const i=$('#chatIn');if(i){i.value='Help me set our retirement goal: we both want to retire at 55 with the same income we have now. Ask me anything you need, then suggest the planner settings.';i.focus()}},300)}});
+
+/* ---------- Insurance: your policies, what you'd need, and strategies explained simply ---------- */
+S.policies=S.policies||[];
+const PTYPES=['Group life (through work)','Term life','Whole life (participating)','Universal life','Disability (through work)','Disability (personal)','Critical illness','Mortgage insurance','Other'];
+const POWN=['TJ','Ola','Joint','Employer','TJ\'s corporation','Ola\'s corporation (future)'];
+const isLife=p=>/life/i.test(p.type)&&!/disab/i.test(p.type),isDis=p=>/disab/i.test(p.type),isCI=p=>/critical/i.test(p.type),isPerm=p=>/whole|universal/i.test(p.type),isGroup=p=>/through work/i.test(p.type)||p.paidBy==='Employer';
+const polCash=()=>S.policies.reduce((a,p)=>a+(+p.cashValue||0),0);
+function insNeeds(){const st=S.settings||{},out={};const debts=totalDebt(),house=S.goals.find(g=>g.id==='house'),save=retSavingsNow()+cashTotal();
+  for(const who of ['TJ','Ola']){const takeYr=(+st.income?.[who]||0)*12,P=S.policies.filter(p=>p.insured===who);
+    const lifeNeed=Math.round((debts*.5+takeYr*10+25000-save*.5)/1000)*1000,lifeHave=P.filter(isLife).reduce((a,p)=>a+(+p.coverage||0),0);
+    const disNeed=Math.round(takeYr/12*.9/10)*10,disHave=P.filter(isDis).reduce((a,p)=>a+(+p.coverage||0),0);
+    const ciNeed=Math.round(takeYr/1000)*1000,ciHave=P.filter(isCI).reduce((a,p)=>a+(+p.coverage||0),0);
+    out[who]={takeYr,life:[Math.max(0,lifeNeed),lifeHave],dis:[disNeed,disHave],ci:[ciNeed,ciHave],groupOnly:P.length>0&&P.every(isGroup),none:!P.length}}
+  return out}
+function insStrategies(){const hi=S.debts.some(d=>['card','tax'].includes(d.kind)&&(+d.balance||0)>0),N=insNeeds(),olaStaff=+(retCfg().olaStaffYear||2029),y=new Date().getFullYear();
+  const st=(s,l)=>`<span class="pill ${s==='now'?'p-g':s==='later'?'p-y':'p-r'}">${l}</span>`;
+  return [
+   ['disola',st('now','Look at now'),'Disability insurance for Ola',`If Ola got sick or hurt and couldn't work, disability insurance pays part of her income (like a paycheque that keeps coming). For a doctor it's usually the most important insurance. Coverage bought during residency can lock in good terms for later, when her income is much higher. Check what her residency plan covers (OMA and PARO have options) and ask about "future insurability" (the right to buy more later without new medical tests).`,`Ola has ${$m(N.Ola.dis[1])}/mo of disability cover recorded; about ${$m(N.Ola.dis[0])}/mo would replace most of her take-home.`],
+   ['term',st('now','Look at now'),'Term life to cover your debts',`Term life is like renting insurance: cheap, simple, and it pays a set amount if one of you dies during the term (10, 20 or 30 years). It's the easy way to make sure the line of credit, CRA, cards and a future mortgage wouldn't fall on the other person. Work coverage usually ends when you leave the job.`,`Gap today: TJ ${$m(Math.max(0,N.TJ.life[0]-N.TJ.life[1]))}, Ola ${$m(Math.max(0,N.Ola.life[0]-N.Ola.life[1]))}.`],
+   ['ci',st('now','Consider'),'Critical illness',`Pays a lump sum if you're diagnosed with a serious illness like cancer or a heart attack and survive. You can use it for anything: bills, time off, treatment. Some policies give back premiums if you never claim ("return of premium") but cost more.`,`A rule of thumb is about one year of take-home: TJ ${$m(N.TJ.ci[0])}, Ola ${$m(N.Ola.ci[0])}.`],
+   ['perm',hi?st('no','Not a fit now'):st('later','Later'),'Permanent insurance (participating whole life)',`Permanent insurance lasts your whole life and builds a "cash value" (a savings account inside the policy that grows without yearly tax). It costs much more than term, and agents earn big commissions. The usual alternative is "buy term and invest the difference". It usually fits only after high-interest debt is gone and your RRSP, TFSA and FHSA are well used.`,hi?'You still have 20% card and CRA debt: paying that off beats any policy.':'Compare against investing the same money in your TFSA and RRSP.'],
+   ['irp',st('later','Later'),'Insured retirement program (IRP)',`With a well-funded permanent policy, in retirement you can borrow from a bank using the policy's cash value as security. The loan isn't taxed as income, and the insurance pays it back when you die. It can be a tax-efficient extra income stream, but it needs years of large premiums and carries interest-rate risk.`,`Most relevant once Ola is staff and incorporated (around ${olaStaff}).`],
+   ['corp',y>=olaStaff?st('now','Look at now'):st('later','From '+olaStaff),'Corporate-owned insurance (Ola\'s future corporation)',`When Ola is staff and has a medical professional corporation, the corporation can own and pay for a permanent policy with corporate dollars (often taxed less than personal income). The cash value grows sheltered from tax, and when she dies the payout goes into the corporation's "capital dividend account", so it can reach the family tax-free. It's a popular wealth tool for incorporated doctors, but it's complex: work with an independent advisor and her accountant.`,`Ola's practice is expected around ${olaStaff}. Nothing to buy before then.`],
+   ['tjcorp',st('no','Not a fit now'),'Insurance through TJ\'s consulting corporation',`The same corporate strategy only works when the corporation has steady profits to pay premiums. TJ's corporation has no cash and owes CRA, so it isn't a fit until the CRA balance is cleared and it earns income again.`,'Revisit if the corporation becomes active again.']]}
+function renderInsurance(){const el=$('#insBody');if(!el)return;const N=insNeeds(),P=[...S.policies].sort((a,b)=>(a.insured||'').localeCompare(b.insured||''));
+  const bar=(need,have)=>{const p=need?Math.min(100,have/need*100):100;return `<div class="meter" style="height:8px;margin-top:4px"><i style="width:${p.toFixed(0)}%;background:${p>=100?'#3fbf5f':p>=50?'#ffb703':'#ff5d73'}"></i></div>`};
+  const needRow=(lab,[need,have],unit)=>`<div style="margin:8px 0"><div class="kv"><span>${lab}</span><b>${$m(have)}${unit} of ~${$m(need)}${unit}</b></div>${bar(need,have)}${have<need?`<div class="small muted">Gap about ${$m(need-have)}${unit}</div>`:''}</div>`;
+  $('#sumIns').textContent=`${S.policies.length} polic${S.policies.length===1?'y':'ies'} · ${['TJ','Ola'].filter(w=>N[w].groupOnly||N[w].none).length?'work coverage only':'personal cover in place'}`;
+  el.innerHTML=`
+  <div class="card"><div class="row"><h3 style="margin:0">Your coverage</h3><button type="button" class="pri" id="polAdd">Add a policy</button></div>
+   ${P.length?P.map(p=>`<div class="drow" style="--k:${isLife(p)?'#3157ff':isDis(p)?'#00b8a9':isCI(p)?'#8b5cf6':'#868e96'}"><div class="drow-h"><div style="min-width:0"><b>${esc(p.type)}</b> · ${esc(p.insured||'')} <span class="muted small">${esc(p.provider||'')}</span>
+     <div class="small">${isDis(p)?`${$m(+p.coverage||0)}/month`:`${$m(+p.coverage||0)} coverage`} · ${+p.premium?`${$m(+p.premium)}/mo premium`:'premium not set'} · paid by ${esc(p.paidBy||'—')}${+p.cashValue?` · cash value ${$m(+p.cashValue)}`:''}</div>
+     <div class="small muted">${isGroup(p)?'Through work: usually ends if you leave the job. ':''}${p.owner?`Owner: ${esc(p.owner)}. `:''}${p.beneficiary?`Beneficiary: ${esc(p.beneficiary)}. `:''}${p.ends?`Ends ${esc(p.ends)}.`:''}</div></div>
+     <div class="chips"><button type="button" class="ghost" data-poledit="${esc(p.id)}" style="min-height:32px">✏️</button>${X('policies/'+p.id,'policy')}</div></div>
+     ${p.paidBy==='Personal'&&+p.premium&&!(S.settings?.fixed||[]).some(f=>f.name===p.type+' ('+p.insured+')')?`<button type="button" class="ghost small" data-poltobill="${esc(p.id)}" style="margin-top:6px;min-height:30px">Add premium to budget bills</button>`:''}</div>`).join(''):'<p class="muted small">No policies yet. Add your work coverage first: check your BMO benefits site, and Ola\'s residency benefits booklet.</p>'}</div>
+  <div class="card"><h3 style="margin:0 0 4px">What you'd need</h3><p class="small muted" style="margin:0 0 6px">Rules of thumb from your own numbers: life = half your shared debts + 10 years of your take-home + $25k − half your savings; disability = about 90% of take-home a month; critical illness = about one year of take-home.</p>
+   <div class="grid g2">${['TJ','Ola'].map(w=>`<div><b>${w}</b>${N[w].groupOnly?' <span class="pill p-y">work coverage only</span>':N[w].none?' <span class="pill p-r">nothing recorded</span>':''}${needRow('Life',N[w].life,'')}${needRow('Disability',N[w].dis,'/mo')}${needRow('Critical illness',N[w].ci,'')}</div>`).join('')}</div></div>
+  <div class="card"><h3 style="margin:0 0 4px">Strategies, explained simply</h3><p class="small muted" style="margin:0 0 6px">Education, not advice. Insurance products can carry high fees and sales commissions: before buying, talk to a licensed advisor, ideally fee-only, and Ola's accountant for anything corporate.</p>
+   ${insStrategies().map(([k,pill,t,body,yours])=>`<details class="rrow" data-acck="ins-${k}" ${openAcc.has('ins-'+k)?'open':''}><summary><span><b>${esc(t)}</b></span><span>${pill}</span></summary><p class="small" style="margin:6px 0">${esc(body)}</p><p class="small" style="margin:0 0 6px"><b>For you:</b> ${esc(yours)}</p>${sample?`<button type="button" class="ghost small" data-insmore="${k}" style="min-height:30px">🔍 Tell me more</button>`:''}<div data-insout="${k}"></div></details>`).join('')}</div>
+  ${sample?`<div class="card"><div class="row"><h3 style="margin:0">Ask Warren</h3><button type="button" class="ghost" id="insWarren">🤖 Review our insurance</button></div><div class="ai" id="insOut" style="margin-top:8px">${S.inscoach?.text?mdLite(S.inscoach.text):'<span class="muted">Warren checks your coverage against your debts, income and goals, and explains what to look at first.</span>'}</div></div>`:''}`}
+function insData(){return {today:todayStr(),household:snapshot().household,incomes:S.settings?.income,debts:S.debts.map(d=>({name:d.name,kind:d.kind,balance:d.balance})),goals:S.goals.map(g=>({name:g.name,current:g.current,target:g.target})),policies:S.policies.map(p=>({type:p.type,insured:p.insured,coverage:p.coverage,premium:p.premium,paidBy:p.paidBy,owner:p.owner,cashValue:p.cashValue,ends:p.ends})),needs:insNeeds(),olaStaffYear:retCfg().olaStaffYear}}
+let polEditing=null;
+function openPolicy(p){polEditing=p||null;const d=$('#polDlg');$('#polTitle').textContent=p?'Edit policy':'Add a policy';
+  const f=(id,v)=>{const e=$('#'+id);if(e)e.value=v??''};$('#pfType').innerHTML=PTYPES.map(t=>`<option ${p?.type===t?'selected':''}>${esc(t)}</option>`).join('');$('#pfOwner').innerHTML=POWN.map(t=>`<option ${p?.owner===t?'selected':''}>${esc(t)}</option>`).join('');
+  f('pfInsured',p?.insured||'TJ');f('pfProvider',p?.provider);f('pfCov',p?.coverage);f('pfPrem',p?.premium);f('pfPaid',p?.paidBy||'Employer');f('pfCash',p?.cashValue);f('pfBen',p?.beneficiary);f('pfEnds',p?.ends);f('pfNote',p?.note);d.showModal()}
+async function savePolicy(){const g=id=>$('#'+id).value.trim(),data={type:g('pfType'),insured:g('pfInsured'),provider:g('pfProvider'),coverage:+g('pfCov')||0,premium:+g('pfPrem')||0,paidBy:g('pfPaid'),owner:g('pfOwner'),cashValue:+g('pfCash')||0,beneficiary:g('pfBen'),ends:g('pfEnds'),note:g('pfNote'),by:who(),at:Date.now()};
+  try{if(polEditing)await write('policies/'+polEditing.id,data,true);else await write('policies/'+uid(),data);$('#polDlg').close();toast('Policy saved')}catch(e){toast('Could not save')}}
+document.addEventListener('click',async e=>{
+  if(e.target.closest('#polAdd')){openPolicy(null);return}
+  const pe=e.target.closest('[data-poledit]');if(pe){openPolicy(S.policies.find(p=>p.id===pe.dataset.poledit));return}
+  if(e.target.closest('#pfSave')){e.preventDefault();savePolicy();return}
+  if(e.target.closest('#pfCancel')){$('#polDlg').close();return}
+  const pb=e.target.closest('[data-poltobill]');if(pb){const p=S.policies.find(x=>x.id===pb.dataset.poltobill);if(!p||!S.settings)return;const fixed=[...(S.settings.fixed||[]),{id:uid(),name:p.type+' ('+p.insured+')',amount:+p.premium}];try{const w=await saveBudgetChange({fixed});if(w)toast('Premium added to bills')}catch(err){}return}
+  const im=e.target.closest('[data-insmore]');if(im&&sample){const k=im.dataset.insmore,s0=insStrategies().find(x=>x[0]===k),out=document.querySelector(`[data-insout="${k}"]`);im.disabled=true;im.textContent='Warren is thinking…';
+    try{const r=await sample(`Explain this insurance strategy for this Toronto household in more detail: "${s0[2]}". What it is, how it works step by step, costs and risks, who it suits, and whether it fits them now. Use current Canadian (Ontario) rules; use web search to check anything you're unsure of.\n\nTHEIR DATA:\n${JSON.stringify(insData())}`,{system:SYS+DETAIL_STYLE+' This is education, not advice; suggest a licensed fee-only advisor before buying.',web:true,maxSearches:3,maxTokens:2500});out.innerHTML=`<div class="ai" style="margin-top:6px">${mdLite(r.text)}</div>`;im.remove()}
+    catch(err){im.disabled=false;im.textContent='🔍 Tell me more';toast(err?.message||'Warren could not answer')}return}
+  if(e.target.closest('#insWarren')&&sample){const b=e.target.closest('#insWarren');b.disabled=true;b.textContent='Warren is reviewing…';$('#insOut').textContent='Checking your coverage and current Ontario options… this can take up to a minute.';
+    try{const r=await sample(`Review this household's insurance. What's covered, the biggest gaps first (especially disability for Ola, a surgical resident), what to look at now vs later (corporate-owned insurance once Ola is staff and incorporated), and what to ask a fee-only advisor. Use web search to check current Ontario options for residents and physicians.\n\nTHEIR DATA:\n${JSON.stringify(insData())}`,{system:SYS+KID_STYLE+' Education, not advice.',web:true,maxSearches:3,maxTokens:1200});
+      $('#insOut').innerHTML=mdLite(r.text);if(db&&S.canWrite)write('app/inscoach',{text:r.text,at:Date.now(),who:who()}).catch(()=>{})}catch(err){$('#insOut').textContent=err?.message||'Warren could not answer'}b.disabled=false;b.textContent='🤖 Review our insurance';return}
+});
+
 /* ---------- News for your money (free feeds, sorted and explained by rules, not AI) ---------- */
 const NEWS_TOPICS={rates:['🏦','Rates & debt'],invest:['📈','Your investments'],taxes:['🧾','Taxes'],housing:['🏠','Housing & real estate'],pay:['💼','Pay & benefits'],economy:['🌎','Economy'],interests:['⭐','Your interests']};
 const NEWS_KW={rates:/bank of canada|policy rate|overnight rate|interest rate|rate (cut|hike|hold)|prime rate|line of credit|credit card|debt|borrow/i,
@@ -2089,7 +2385,7 @@ function dataWarnings(s){const dc=docContext(),w=[],st=S.settings||{},inc=(+st.i
   const dep=s?.incomeDeposits;if(dep&&inc&&Math.abs(dep-inc)/inc>.1&&dc.statementsByAccount.some(a=>a.payDeposits>0))w.push(`Paycheques on your statements (${$m(dep)}/mo) don't match take-home pay in the budget (${$m(inc)}/mo). Check Monthly take-home pay.`);
   return w}
 let SUG=null;
-async function suggestBudget(){
+async function suggestBudget(){SUGED=new Set();SUGORIG={};
   const st=S.settings;if(!st){toast('Budget not set up yet');return}
   SUBCUT=new Set();const b=$('#sugGo');b.disabled=true;b.textContent='Analyzing…';const out=$('#sugOut');out.hidden=false;out.innerHTML='<p class="muted">Reading your statements, debts and goals…</p>';
   const s=txStats();
@@ -2289,12 +2585,21 @@ function subsRows(){const L=subscriptionList();if(!L.length)return'';const tot=L
   return `<tr><td></td><td colspan="3" style="padding-top:0"><details class="subs" ${L.length<=8?'open':''}><summary class="small muted">${L.length} subscription${L.length===1?'':'s'} · about ${esc($c(tot))}/mo${SUBCUT.size?` · cancelling ${SUBCUT.size} saves ${esc($c(L.filter(x=>SUBCUT.has(x.key)).reduce((a,x)=>a+x.monthly,0)))}/mo`:''}${(()=>{const lim=+SUG?.categories?.Subscriptions?.amount||0,keep=L.filter(x=>!x.ended&&!SUBCUT.has(x.key)).reduce((a,x)=>a+x.monthly,0);return lim&&keep>lim+1?` · <b style="color:var(--coral)">${esc($m(keep-lim))} more than the limit: tick ones to cancel, or raise it</b>`:''})()}</summary>
    <table class="chg" style="margin-top:4px"><thead><tr><th>Subscription</th><th class="n">A month</th><th class="n">Cancel?</th></tr></thead><tbody>${L.map(x=>`<tr${SUBCUT.has(x.key)?' style="opacity:.55;text-decoration:line-through"':''}><td>${esc(x.name)}<div class="small muted">${x.from?`💳 ${esc(x.from)} · `:''}${x.edited?'✏️ amount edited · ':''}${x.manual?'added by you':x.check?'⚠️ check: may not be a subscription':x.isNew?'new this month':x.ended?`not charged in ${esc(mLabel(txStats().months.slice(-1)[0]||''))}: may have ended`:x.seen<x.of?`seen ${x.seen} of ${x.of} months`:'every month'}${x.charges>x.seen?` · ${x.charges} charges`:''}${x.last?` · last ${esc($c(x.lastAmt))} on ${esc(x.last.slice(5))}`:''}</div></td><td class="n">${esc($c(x.monthly))}</td><td class="n"><input type="checkbox" data-subcut="${esc(x.key)}" ${SUBCUT.has(x.key)?'checked':''} aria-label="Plan to cancel ${esc(x.name)}" style="width:20px;min-height:0"></td></tr>`).join('')}</tbody></table>
    <p class="small muted" style="margin:4px 0 0">Tick any you'll cancel: the Subscriptions limit drops by that amount. Wrong item, or one missing? <a href="#spending" data-opensubs="1" style="color:var(--blue)">Review subscriptions</a>.</p></details></td></tr>`}
+let SUGED=new Set(),SUGORIG={};
+const svResetHTML=key=>SUGED.has(key)?`<a href="#" data-svreset="${esc(key)}" style="color:var(--blue)">↺ use ${esc($m(SUGORIG[key]))}</a>`:'';
+/* read or change the suggested amount behind a row key: f<i> bill, p<id> goal transfer, c<category> limit */
+function sugVal(key,v){const p=SUG;if(!p)return null;const k0=key[0],r=key.slice(1);
+  const tgt=k0==='f'?p.fixed[+r]:k0==='p'?p.plan.find(x=>x.id===r):k0==='c'?p.categories[r]:null;if(!tgt)return null;
+  if(v===undefined)return +tgt.amount||0;
+  if(!(key in SUGORIG))SUGORIG[key]=+tgt.amount||0;
+  if(k0==='c'&&r==='Subscriptions'&&tgt._base!=null){const cut=tgt._base-tgt.amount;tgt._base=v+cut}
+  tgt.amount=v;if(Math.abs(v-SUGORIG[key])<.5){SUGED.delete(key)}else SUGED.add(key);return v}
 function drawSuggestion(){
   const st=S.settings,p=SUG;if(!p)return;
   const fx=n=>(st.fixed||[]).find(f=>f.name.toLowerCase()===n.toLowerCase());
   const pn=id=>(st.plan||[]).find(x=>x.id===id);
-  const row=(key,name,cur,sug,why,off)=>`<tr><td><input type="checkbox" data-sk="${esc(key)}" ${off?'':'checked'} aria-label="Accept ${esc(name)}"></td><td><b>${esc(name)}</b><div class="why">${esc(why)}</div></td><td class="n">${cur==null?'<span class="pill p-t">new</span>':esc($m(cur))}</td><td class="n num" style="color:var(--blue)">${sug==='remove'?'<span class="pill p-r">remove</span>':esc($m(sug))}</td></tr>`;
-  const head='<thead><tr><th></th><th>Item</th><th class="n">Now</th><th class="n">Suggested</th></tr></thead>';
+  const row=(key,name,cur,sug,why,off)=>`<tr><td><input type="checkbox" data-sk="${esc(key)}" ${off?'':'checked'} aria-label="Accept ${esc(name)}"></td><td><b>${esc(name)}</b><div class="why">${esc(why)}</div></td><td class="n">${cur==null?'<span class="pill p-t">new</span>':esc($m(cur))}</td><td class="n num" style="color:var(--blue)">${sug==='remove'?'<span class="pill p-r">remove</span>':`<input type="number" inputmode="decimal" min="0" step="10" class="sugin" data-sv="${esc(key)}" value="${Math.round(+sug||0)}" aria-label="Suggested amount for ${esc(name)}"><div class="small" data-svr="${esc(key)}">${svResetHTML(key)}</div>`}</td></tr>`;
+  const head='<thead><tr><th></th><th>Item</th><th class="n">Now</th><th class="n">Suggested ✏️</th></tr></thead>';
   const W=(p.warnings||[]).filter(Boolean),T=(p.tips||[]).filter(Boolean);
   $('#sugOut').innerHTML=`<div class="sug"><p style="margin:0 0 8px;font-size:17px">${esc(p.summary||'')}</p>
   ${T.length?`<ul style="margin:0 0 8px;padding-left:20px">${T.map(t=>`<li>💡 ${esc(t)}</li>`).join('')}</ul>`:''}
@@ -2304,7 +2609,8 @@ function drawSuggestion(){
   <h4>Goal transfers</h4><div class="scroll"><table>${head}<tbody>${p.plan.map(x=>row('p'+x.id,pn(x.id)?.name||({invest:'Investing (TFSA / RRSP / FHSA)'}[x.id]||x.id),+(pn(x.id)?.amount||0),x.amount,x.reason)).join('')}</tbody></table></div>
   <h4>Spending limits</h4><div class="scroll"><table>${head}<tbody>${Object.entries(p.categories).map(([c,v])=>row('c'+c,c,st.catBudgets?.[c]??null,v.amount,v.reason)+(c==='Subscriptions'?subsRows():'')).join('')}</tbody></table></div>
   <div class="wi" style="margin-top:14px" id="sugTotal"></div>
-  <div class="row" style="margin-top:12px"><button class="ghost" id="sugCancel" type="button">Discard</button><button class="go" id="sugApply" type="button">Apply selected</button></div></div>`;
+  <div id="sugReview" hidden></div>
+  <div class="row" style="margin-top:12px" id="sugBtns"><button class="ghost" id="sugCancel" type="button">Discard</button><button class="go" id="sugCheck" type="button">Review goal impact</button></div></div>`;
   sugTotals();
 }
 function sugAccepted(p0,all){
@@ -2316,24 +2622,39 @@ function sugAccepted(p0,all){
   const catBudgets={...(st.catBudgets||{})};Object.entries(p.categories).forEach(([c,v])=>{if(ok('c'+c))catBudgets[c]=v.amount});
   return {fixed,plan,catBudgets};
 }
+let SUGIMPACT=null;
 function sugTotals(){
   const a=sugAccepted(),st=S.settings,inc=(+st.income?.TJ||0)+(+st.income?.Ola||0);
   const fx=a.fixed.reduce((s,f)=>s+(+f.amount||0),0),pl=a.plan.reduce((s,x)=>s+(+x.amount||0),0),flex=inc-fx-debtPayments()-pl,lim=Object.values(a.catBudgets).reduce((s,v)=>s+(+v||0),0);
   const days=new Date(new Date().getFullYear(),new Date().getMonth()+1,0).getDate();
   const amt=pl0=>{const g=id=>+(pl0.find(x=>x.id===id)?.amount||0);return {attack:g('attack'),emergency:g('emergency'),house:g('house'),invest:g('invest')}};
   const f0=forecast(amt(st.plan||[])),f1=forecast(amt(a.plan)),dd=(x,y)=>x==null||y==null||x===y?'':y<x?` <span class="pill p-g">${x-y} mo sooner</span>`:` <span class="pill p-r">${y-x} mo later</span>`;
-  const impact=`<h4 style="margin:14px 0 6px">How this changes your goals</h4><table class="chg"><thead><tr><th>Goal</th><th class="n">Current budget</th><th class="n">With these changes</th></tr></thead><tbody>${[['Cards paid off',f0.cards,f1.cards],['CRA cleared',f0.cra,f1.cra],['Emergency fund full',f0.emergency,f1.emergency],['Home fund ready',f0.home,f1.home]].map(r=>`<tr><td>${r[0]}</td><td class="n">${esc(when(r[1]))}</td><td class="n"><b>${esc(when(r[2]))}</b>${dd(r[1],r[2])}</td></tr>`).join('')}<tr><td>Interest paid on cards &amp; CRA</td><td class="n">${esc($m(f0.interest))}</td><td class="n"><b>${esc($m(f1.interest))}</b></td></tr></tbody></table>`;
+  const impact=`<h4 style="margin:14px 0 6px">How this changes your goals</h4><table class="chg"><thead><tr><th>Goal</th><th class="n">Current budget</th><th class="n">With these changes</th></tr></thead><tbody>${[['Cards paid off',f0.cards,f1.cards],['CRA cleared',f0.cra,f1.cra],['Emergency fund full',f0.emergency,f1.emergency],['Home fund ready',f0.home,f1.home]].map(r=>`<tr><td>${r[0]}</td><td class="n">${esc(when(r[1]))}</td><td class="n"><b>${esc(when(r[2]))}</b>${dd(r[1],r[2])}</td></tr>`).join('')}<tr><td>Interest paid on cards &amp; CRA</td><td class="n">${esc($m(f0.interest))}</td><td class="n"><b>${esc($m(f1.interest))}</b>${f1.interest<f0.interest-1?` <span class="pill p-g">saves ${esc($m(f0.interest-f1.interest))}</span>`:f1.interest>f0.interest+1?` <span class="pill p-r">${esc($m(f1.interest-f0.interest))} more</span>`:''}</td></tr>${(()=>{try{const c=retCfg(),need=retNeeded(c),pc=x=>need?Math.min(999,Math.round(x/need*100)):100,d=amt(a.plan).invest-amt(st.plan||[]).invest,r0=pc(retSim(c).atRetire),r1=pc(retSim(c,{extra:d}).atRetire);return `<tr><td>Retirement on track</td><td class="n">${r0}%</td><td class="n"><b>${r1}%</b>${r1>r0?` <span class="pill p-g">+${r1-r0}%</span>`:r1<r0?` <span class="pill p-r">${r1-r0}%</span>`:''}</td></tr>`}catch(e){return''}})()}</tbody></table>`;
+  SUGIMPACT={f0,f1,dd};
   $('#sugTotal').innerHTML=impact+`<div class="small muted">With the selected changes</div><div class="res">${esc($m(flex))}/month to spend</div><div class="small">About <b>${esc($m(flex/days))}</b> a day · category limits use ${esc($m(lim))}, leaving <b>${esc($m(flex-lim))}</b> unassigned for surprises (your buffer)${flex-lim<0?' <span class="pill p-r">limits are more than you have</span>':flex-lim<MINBUF?' <span class="pill p-r">aim for at least '+esc($m(MINBUF))+'</span>':''}</div>`;
 }
 $('#sugGo').addEventListener('click',suggestBudget);
-$('#sugOut').addEventListener('change',e=>{if(e.target.dataset.sk){sugTotals();return}
+$('#sugOut').addEventListener('input',e=>{const k=e.target.dataset.sv;if(!k)return;const v=Math.max(0,Math.round(+e.target.value||0));sugVal(k,v);
+  const cb=$(`#sugOut [data-sk="${CSS.escape(k)}"]`);if(cb&&!cb.checked)cb.checked=true;const rl=$(`#sugOut [data-svr="${CSS.escape(k)}"]`);if(rl)rl.innerHTML=svResetHTML(k);$('#sugReview').hidden=true;$('#sugBtns').hidden=false;sugTotals()});
+$('#sugOut').addEventListener('change',e=>{if(e.target.dataset.sk){$('#sugReview').hidden=true;$('#sugBtns').hidden=false;sugTotals();return}
   if(e.target.dataset.subcut&&SUG){const k=e.target.dataset.subcut;e.target.checked?SUBCUT.add(k):SUBCUT.delete(k);
     const c=SUG.categories.Subscriptions;if(c){if(c._base==null)c._base=c.amount;const L=subscriptionList(),cut=L.filter(x=>SUBCUT.has(x.key)).reduce((a,x)=>a+x.monthly,0);
       c.amount=Math.max(0,r10(c._base-cut));c.reason=(c._reason??=c.reason)+(cut?` · minus ${$m(cut)} you plan to cancel`:'')}
     const state=Object.fromEntries($$('#sugOut [data-sk]').map(i=>[i.dataset.sk,i.checked])),openD=$('#sugOut details.subs')?.open;drawSuggestion();
     Object.entries(state).forEach(([k,v])=>{const i=$(`#sugOut [data-sk="${CSS.escape(k)}"]`);if(i)i.checked=v});const d=$('#sugOut details.subs');if(d&&openD)d.open=true;sugTotals()}});
 $('#sugOut').addEventListener('click',async e=>{
-  if(e.target.id==='sugCancel'){SUG=null;$('#sugOut').hidden=true;return}
+  const rs=e.target.closest('[data-svreset]');if(rs){e.preventDefault();const k=rs.dataset.svreset;sugVal(k,SUGORIG[k]);const state=Object.fromEntries($$('#sugOut [data-sk]').map(i=>[i.dataset.sk,i.checked]));drawSuggestion();Object.entries(state).forEach(([k2,v])=>{const i=$(`#sugOut [data-sk="${CSS.escape(k2)}"]`);if(i)i.checked=v});sugTotals();return}
+  if(e.target.id==='sugCancel'){SUG=null;SUGED=new Set();SUGORIG={};$('#sugOut').hidden=true;return}
+  if(e.target.id==='sugBack'){$('#sugReview').hidden=true;$('#sugBtns').hidden=false;$('#sugOut details.subs')?.scrollIntoView({block:'nearest'});return}
+  if(e.target.id==='sugCheck'){sugTotals();const a=sugAccepted(),st=S.settings,I=SUGIMPACT,n=$$('#sugOut [data-sk]').filter(i=>i.checked).length;
+    const lines=[['Cards paid off',I.f0.cards,I.f1.cards],['CRA cleared',I.f0.cra,I.f1.cra],['Emergency fund full',I.f0.emergency,I.f1.emergency],['Home fund ready',I.f0.home,I.f1.home]];
+    const better=lines.filter(l=>l[2]!=null&&l[1]!=null&&l[2]<l[1]).length,worse=lines.filter(l=>l[2]!=null&&(l[1]==null||l[2]>l[1])).length;
+    const R=$('#sugReview');R.hidden=false;$('#sugBtns').hidden=true;
+    R.innerHTML=`<div class="card" style="margin:14px 0 0;border:2px solid var(--blue)"><b>Before you apply: ${n} change${n===1?'':'s'}${SUGED.size?`, ${SUGED.size} edited by you`:''}</b>
+      <p class="small" style="margin:6px 0">${worse?`⚠️ ${worse} goal${worse===1?'':'s'} would be reached later.`:better?`👍 ${better} goal${better===1?'':'s'} would be reached sooner, and none later.`:'Your goal dates stay the same.'}</p>
+      <table class="chg"><tbody>${lines.map(l=>`<tr><td>${l[0]}</td><td class="n"><b>${esc(when(l[2]))}</b>${I.dd(l[1],l[2])}</td></tr>`).join('')}</tbody></table>
+      <div class="row" style="margin-top:10px"><button class="ghost" id="sugBack" type="button">Keep editing</button><button class="go" id="sugApply" type="button">Apply these changes</button></div></div>`;
+    R.scrollIntoView({behavior:'smooth',block:'center'});return}
   if(e.target.id!=='sugApply')return;
   if(SUBCUT.size){const L=subscriptionList().filter(x=>SUBCUT.has(x.key));for(const x of L){const title=`Cancel ${x.name} (${$c(x.monthly)}/mo)`;if(!S.tasks.some(t=>t.title===title))write('tasks/'+uid(),{title,done:false,phase:9,order:Date.now()}).catch(()=>{})}if(L.length)toast(`Added ${L.length} "cancel" task${L.length===1?'':'s'} to your checklist`)}
   const prev={fixed:S.settings.fixed,plan:S.settings.plan,catBudgets:S.settings.catBudgets||{}},a=sugAccepted();
@@ -2386,6 +2707,7 @@ async function quarterReminder(){
 function smartSuggestions(){
   const out=[],add=(id,lvl,title,body,impact,hash,ask)=>out.push({id,lvl,title,body,impact:Math.round(impact||0),hash,ask:ask||title});
   {const qi=quarterInfo();if(qi.due){const todo=quarterChecklist(qi).filter(x=>!x.done);if(todo.length)add('qdocs-'+qi.key,'high',`${qi.label} ${qi.early?'ends soon':'is over'}: upload your documents`,`Still to upload: ${todo.map(x=>x.name).join(', ')}. Fresh statements keep your budget, debts and investments accurate.`,0,'#import')}}
+  try{const qi=quarterInfo();if(qi.due){const c=retCfg(),b=retSim(c),need=retNeeded(c),pct=need?Math.round(b.atRetire/need*100):100;if(pct<100)add('retire-'+qi.key,'med',`Retirement check-in: ${pct}% on track`,`At today's pace you'd have about ${$m(b.atRetire)} at ${c.tjRetire}; you need about ${$m(need)}. Saving ~${$m(retExtraNeeded(c,need))}/month more would close the gap.`,0,'#plan')}}catch(e){}
   const now=new Date(),cards=S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0),cardBal=cards.reduce((a,d)=>a+(+d.balance||0),0);
   // employee share plans
   for(const e of S.esop){const best=esopBest(e),has=e.pct!==''&&e.pct!=null,cur=has?esopCalc(e,+e.pct):null,ppy=+e.paysPerYear||26;
@@ -2454,6 +2776,8 @@ $('#smart').addEventListener('click',async e=>{
   db.collection('payments').onSnapshot(s=>{S.payments=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
   db.collection('inbox').orderBy('at','desc').limit(80).onSnapshot(s=>{S.inbox=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderBell();if($('#inboxDlg').open)renderInbox()}},()=>{});
   db.collection('stmtlog').onSnapshot(s=>{S.stmtlog=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&location.hash==='#budget')sugInfo()},()=>{});
+  db.collection('policies').onSnapshot(s=>{S.policies=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&location.hash==='#insurance')renderInsurance()},()=>{});
+  db.doc('app/inscoach').onSnapshot(s=>{S.inscoach=s.exists?s.data():null},()=>{});
   db.collection('checks').onSnapshot(s=>{S.checks=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&location.hash==='#invest')renderChecks()},()=>{});
   db.collection('files').onSnapshot(s=>{S.files=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderDocs();if(location.hash==='#taxes')render()}},()=>{});
   db.collection('budgets').onSnapshot(s=>{const m={};s.docs.forEach(d=>m[d.id]=d.data());S.budgets=m;if(S.loaded){syncBudgetSnap();if(location.hash==='#spending')renderSpending()}},()=>{});

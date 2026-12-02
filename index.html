@@ -8,10 +8,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Money Plan">
+<meta name="apple-mobile-web-app-title" content="MoBlessings">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#2340ff">
-<title>Our Money Plan</title>
+<title>MoMoneyMoBlessings</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -156,10 +156,38 @@ dialog::backdrop{background:rgba(10,14,40,.6);backdrop-filter:blur(3px)}
 
 .gate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#2340ff,#3157ff 40%,#00b8a9)}
 .gate[hidden]{display:none!important}
+/* navigation: 5 tabs + More */
+#nav button#moreBtn{flex:none;display:flex;align-items:center;gap:7px;color:#fff;font:600 14px Inter;padding:9px 14px;border-radius:999px;background:rgba(255,255,255,.14);border:0;cursor:pointer;min-height:0;box-shadow:none}
+#nav button#moreBtn.on{background:#fff;color:#2340ff}
+#nav svg{flex:none}
+#morePanel{position:absolute;right:max(4vw,16px);top:100%;z-index:40;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:18px;box-shadow:var(--sh);padding:8px;display:grid;gap:2px;min-width:230px}
+#morePanel a{display:flex;align-items:center;gap:12px;padding:11px 14px;border-radius:12px;color:var(--ink);text-decoration:none;font:600 15px Inter}
+#morePanel a:hover,#morePanel a.on{background:var(--soft)}#morePanel a.on{color:var(--blue)}
+#morePanel svg{width:20px;height:20px}
+#morePanel .themeBtn{margin:6px 0 0;background:var(--soft);color:var(--ink);justify-content:flex-start;padding:10px 14px;border-radius:12px}
+#morePanel .themeBtn span{display:inline!important}
+header.top{position:sticky}
+.seg{display:inline-flex;background:var(--soft);border-radius:999px;padding:4px;margin:0 0 12px;gap:2px}
+.seg a{padding:8px 16px;border-radius:999px;text-decoration:none;color:var(--mut);font:700 14px Inter}
+.seg a.on{background:var(--card);color:var(--blue);box-shadow:0 2px 8px rgba(0,0,0,.08)}
+@media (max-width:760px){
+ .dsk{display:none}
+ header .lvl,header .today{display:none!important}
+ #nav{position:fixed;left:0;right:0;bottom:0;z-index:45;display:grid;grid-template-columns:repeat(5,1fr);gap:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 20px -12px rgba(0,0,0,.25);-webkit-mask-image:none;mask-image:none;max-width:none;overflow:visible}
+ #nav a,#nav button#moreBtn{flex-direction:column;gap:3px;justify-content:center;background:transparent!important;color:var(--mut);font:600 11px Inter;padding:6px 2px;border-radius:12px;min-height:52px}
+ #nav a.on,#nav button#moreBtn.on{color:var(--blue)}
+ #nav svg{width:22px!important;height:22px!important}
+ body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
+ #morePanel{position:fixed;left:8px;right:8px;top:auto;bottom:calc(72px + env(safe-area-inset-bottom));grid-template-columns:1fr 1fr;border-radius:20px}
+ #morePanel .themeBtn{grid-column:1/-1}
+ #dirtyBar{bottom:calc(84px + env(safe-area-inset-bottom))!important}
+ .toast,#undo{bottom:calc(86px + env(safe-area-inset-bottom))!important}
+}
+
 .gatecard{background:var(--card);color:var(--ink);border-radius:26px;padding:26px;width:min(480px,100%);max-height:92vh;overflow:auto;box-shadow:0 30px 60px -20px rgba(0,0,0,.5)}
 .x{display:none;align-items:center;justify-content:center;gap:4px;min-height:38px;min-width:38px;padding:0 10px;border-radius:12px;background:rgba(255,93,115,.12);border:0;color:#e23c55;flex:none;box-shadow:none;font-size:13px;font-weight:700}
 .x:hover{background:#ff5d73;color:#fff;transform:none}
-.editing .x,#pvTable .x,#subsBody .x{display:inline-flex;animation:pop .2s ease}
+.editing .x,#pvTable .x,#subsBody .x,#insBody .x{display:inline-flex;animation:pop .2s ease}
 @keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
 .editing .task{cursor:default}
 .editBtn{min-height:34px;padding:4px 14px;border-radius:999px;font-size:13px;background:var(--soft);border:0;color:var(--blue)}
@@ -293,33 +321,37 @@ details.rrow>summary>span:last-child{max-width:55%}
 @media (max-width:600px){details.rrow>summary{flex-direction:column;gap:2px}details.rrow>summary>span:last-child{max-width:100%;text-align:left!important}}
 body{padding-bottom:env(safe-area-inset-bottom)}
 [hidden]{display:none!important}
+.sugin{width:92px;min-height:36px;padding:4px 8px;text-align:right;font-weight:700;color:var(--blue);display:inline-block}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<div id="gate" class="gate"><div class="gatecard" id="gateBody"><h2>Our Money Plan</h2><p class="muted">Loading…</p></div></div>
+<div id="gate" class="gate"><div class="gatecard" id="gateBody"><h2>MoMoneyMoBlessings</h2><p class="muted">Loading…</p></div></div>
 <header class="top">
   <div class="bar" style="position:relative">
     <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M3 20 L10 8 L14 14 L17 10 L21 20 Z" fill="#3157ff"/><path d="M17 10 L17 4 L21 5.5 L17 7" fill="#ffb703"/></svg></div>
-    <h1>Our Money Plan</h1>
+    <h1>MoMoneyMoBlessings</h1>
     <div class="lvl"><div class="t"><span id="lvlName">Level 1</span><b id="lvlXp">0 XP</b></div><div class="xp"><i id="xpBar" style="width:0"></i></div></div>
     <span class="today" id="todayDate"></span>
     <button type="button" class="themeBtn bell" id="inboxBtn" aria-label="Inbox: what changed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Inbox</span><b id="inboxCount" hidden>0</b></button>
-    <button type="button" class="themeBtn" id="themeBtn" aria-label="Theme"></button>
     <div class="who" role="group" aria-label="Who is using the app"><button data-who="TJ">TJ</button><button data-who="Ola">Ola</button></div>
   </div>
   <nav id="nav">
-    <a href="#today" data-v="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>Today</a>
-    <a href="#plan" data-v="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 20l6-11 4 6 3-4 5 9z"/></svg>Debts &amp; goals</a>
-    <a href="#accounts" data-v="accounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 10l9-6 9 6M5 10v9M19 10v9M9 10v9M15 10v9M3 20h18"/></svg>Accounts</a>
-    <a href="#spending" data-v="spending"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l7 5"/></svg>Spending</a>
-    <a href="#invest" data-v="invest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg>Invest</a>
-    <a href="#taxes" data-v="taxes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M7 3h8l4 4v14H7z"/><path d="M10 12h6M10 16h6M10 8h3"/></svg>Taxes</a>
-    <a href="#import" data-v="import"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Add statements</a>
-    <a href="#news" data-v="news"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 17h3"/></svg>News</a>
-    <a href="#coach" data-v="coach"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M12 3l2.2 5.6L20 9l-4.5 3.8L17 19l-5-3.2L7 19l1.5-6.2L4 9l5.8-.4z"/></svg>Warren</a>
-    <a href="#budget" data-v="budget"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3 10h18"/></svg>Budget setup</a>
+    <a href="#today" data-v="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Today</span></a>
+    <a href="#plan" data-v="plan"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20l6-11 4 6 3-4 5 9z"/></svg><span>Plan<span class="dsk"> · debts &amp; goals</span></span></a>
+    <a href="#spending" data-v="spending"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 3v9l7 5"/></svg><span><span class="dsk">Budget &amp; </span>Spending</span></a>
+    <a href="#invest" data-v="invest"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8M15 7h6v6"/></svg><span>Invest</span></a>
+    <button type="button" id="moreBtn" data-v="more" aria-haspopup="true" aria-expanded="false"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span>More</span></button>
   </nav>
+  <div id="morePanel" hidden role="menu">
+    <a href="#coach" data-v="coach" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 5.6L20 9l-4.5 3.8L17 19l-5-3.2L7 19l1.5-6.2L4 9l5.8-.4z"/></svg>Warren</a>
+    <a href="#news" data-v="news" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 17h3"/></svg>News</a>
+    <a href="#import" data-v="import" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Add statements</a>
+    <a href="#insurance" data-v="insurance" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Insurance</a>
+    <a href="#taxes" data-v="taxes" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h8l4 4v14H7z"/><path d="M10 12h6M10 16h6M10 8h3"/></svg>Taxes</a>
+    <a href="#accounts" data-v="accounts" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10l9-6 9 6M5 10v9M19 10v9M9 10v9M15 10v9M3 20h18"/></svg>Accounts</a>
+    <button type="button" class="themeBtn" id="themeBtn" aria-label="Theme"></button>
+  </div>
 </header>
 <script>
 {
@@ -443,6 +475,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
       <div class="small muted" id="hsSub"></div>
     </div></div></div></details>
     </div></details>
+  <details class="card acc" id="retCard"><summary><span>🏖️ Retirement</span><span class="acc-s" id="sumRet">plan for 55</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="retBody"></div></div></details>
   <details class="card acc"><summary><span>Goals</span><span class="acc-s" id="goalSum"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b"><div class="row" style="justify-content:flex-end;margin-top:-6px"><button type="button" class="editBtn" data-edit="goals" aria-pressed="false">Edit</button></div><div class="list" id="goals"></div></div></details>
   <details class="card acc"><summary><span>Checklist</span><span class="acc-s" id="taskCount"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
@@ -455,7 +488,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 
 <!-- ACCOUNTS -->
 <section class="view" id="v-accounts">
-  <div class="row"><h2 style="margin:0">Accounts &amp; net worth</h2><button class="pri" type="button" id="acctAdd">Add an account</button></div>
+  <div class="row"><h2 style="margin:0">Accounts &amp; net worth</h2><span class="chips"><button class="ghost" type="button" id="acctAddDebt">Add a debt</button><button class="pri" type="button" id="acctAdd">Add an account</button></span></div>
   <p class="muted" style="margin:4px 0 14px">Your chequing and savings accounts. Net worth is everything you own (cash and investments) minus everything you owe. Watch it climb.</p>
   <div class="grid g4" id="acTiles"></div>
   <div class="banner" id="idleBox" style="margin-top:14px"></div>
@@ -471,6 +504,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 
 <!-- SPENDING -->
 <section class="view" id="v-spending">
+  <div class="seg" role="tablist"><a href="#spending" class="on" role="tab" aria-selected="true">This month</a><a href="#budget" role="tab" aria-selected="false">Budget setup</a></div>
   <div class="row"><h2 id="spTitle">Spending</h2><select id="monthSel" style="width:auto"></select></div>
   <div class="card" id="xferCard" hidden style="border:2px solid var(--sun)"></div>
   <div class="card" id="dupCard" hidden style="border:2px solid var(--sun)"></div>
@@ -515,6 +549,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <!-- IMPORT -->
 <section class="view" id="v-import">
   <h2>Add statements</h2>
+  <div class="card" id="newDebtOffer" hidden style="border:2px solid var(--blue)"></div>
   <p class="muted" style="margin-top:0">CSV exports work best. PDF statements and screenshots work too: the AI reads them. +30 XP per statement.</p>
   <div class="card">
       <div class="form">
@@ -643,6 +678,12 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 </section>
 
 <!-- COACH -->
+<section class="view" id="v-insurance">
+  <h2>Insurance</h2>
+  <p class="muted" style="margin-top:0">What protects your family if something happens, and how insurance can build wealth later, personally or through a corporation. <span id="sumIns" class="small"></span></p>
+  <div id="insBody"></div>
+</section>
+
 <section class="view" id="v-news">
   <div class="row"><h2>News for your money</h2><button type="button" id="newsGo" class="ghost">↻ Refresh</button></div>
   <p class="muted" style="margin-top:0">Only news that touches your debts, taxes, home goal, pay or investments, explained simply. Free sources: Bank of Canada, Government of Canada (CRA, Finance), Google News and Yahoo Finance. Not advice.</p>
@@ -681,11 +722,14 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
     <form id="chatForm" class="form" style="grid-template-columns:minmax(0,1fr) auto">
       <input id="chatIn" placeholder="Ask about your money…"><button class="pri" type="submit">Ask</button>
     </form>
+    <p class="small muted" style="margin:6px 0 0">Tell Warren about a payment, a new balance or a goal change and it can suggest updating the tracker for you. Nothing changes until you approve it.</p>
+    <details style="margin-top:8px"><summary class="small"><b>What Warren may update</b></summary><div id="wAreas" style="margin-top:6px"></div><p class="small muted" style="margin:4px 0 0">Untick anything you'd rather keep doing yourself. Suggestions to remove things always start unticked.</p></details>
   </div>
 </section>
 
 <!-- BUDGET -->
 <section class="view" id="v-budget">
+  <div class="seg" role="tablist"><a href="#spending" role="tab" aria-selected="false">This month</a><a href="#budget" class="on" role="tab" aria-selected="true">Budget setup</a></div>
   <h2>Budget setup</h2>
   <p class="muted" style="margin-top:0">These numbers drive the daily amount. Replace the estimates with your real take-home pay and bills.</p>
   <div class="card" id="pendingCard" hidden style="border:2px dashed var(--blue)"></div>
@@ -720,7 +764,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <details class="card acc"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b></p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-01v</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-01y</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -791,6 +835,15 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <div class="row"><button type="button" class="ghost" id="ckCancel">Cancel</button><button class="go" type="submit">Save check-in · +100 XP</button></div>
 </form></dialog>
 <div class="undo" id="undo" role="status"><span id="undoTxt"></span><button id="undoBtn" type="button">Undo</button></div>
+<dialog id="polDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:24px" id="polTitle">Add a policy</h2>
+<div class="form" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
+<label style="grid-column:1/-1">Type<select id="pfType"></select></label>
+<label>Who is insured<select id="pfInsured"><option>TJ</option><option>Ola</option></select></label><label>Insurance company<input id="pfProvider" placeholder="e.g. Sun Life"></label>
+<label>Coverage $ (disability: per month)<input id="pfCov" type="number" inputmode="decimal" min="0"></label><label>Premium per month $<input id="pfPrem" type="number" inputmode="decimal" min="0" step="0.01"></label>
+<label>Paid by<select id="pfPaid"><option>Employer</option><option>Personal</option><option>Corporation</option></select></label><label>Owner<select id="pfOwner"></select></label>
+<label>Cash value $ (permanent only)<input id="pfCash" type="number" inputmode="decimal" min="0"></label><label>Ends (date or note)<input id="pfEnds" placeholder="e.g. 2046-06 or when leaving BMO"></label>
+<label style="grid-column:1/-1">Beneficiary<input id="pfBen"></label><label style="grid-column:1/-1">Notes<input id="pfNote"></label></div>
+<div class="row" style="margin-top:12px"><span style="flex:1"></span><button type="button" class="ghost" id="pfCancel">Cancel</button><button type="button" class="go" id="pfSave">Save</button></div></form></dialog>
 <dialog id="txDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:24px">Edit transaction</h2>
 <p class="small muted" id="teInfo" style="margin:0 0 8px"></p>
 <div class="form" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><label>Date<input type="date" id="teDate"></label><label>Amount<input type="number" inputmode="decimal" step="0.01" id="teAmt"></label>
@@ -813,8 +866,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-01v"></script>
-<script src="shim.js?v=2026-12-01v"></script>
-<script src="app.js?v=2026-12-01v"></script>
+<script src="config.js?v=2026-12-01y"></script>
+<script src="shim.js?v=2026-12-01y"></script>
+<script src="app.js?v=2026-12-01y"></script>
 </body>
 </html>
