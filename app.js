@@ -441,18 +441,37 @@ function renderPlan(){
   const ints=S.debts.reduce((a,d)=>a+dMath(d).int,0),pays=debtPayments(),sim=simulate(planExtra());
   $('#planTiles').innerHTML=[['t4','Total debt',$m(tot),`${S.debts.filter(d=>(+d.balance||0)>0).length} debts`],['t3','Your monthly payments',$m(pays),'required and minimums'],['t1','Interest cost',$m(ints)+'/mo','about '+$m(ints*12)+' a year'],[ 't2',CORP?'CRA & debt cleared':'Cards & CRA gone',sim.months?addMonths(sim.months):sim.months===0?'Done!':'—',sim.months?`at ${$m(planExtra())}/mo extra`:'add an extra payment']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
   $('#debtSum').textContent=`${$m(tot)} · ${$m(pays)}/mo`;
-  if(!(document.activeElement?.tagName==='INPUT'&&$('#debtCards').contains(document.activeElement)))
-  $('#debtCards').innerHTML=DCATS.map(([k,name,col])=>{const L=S.debts.filter(d=>dcat(d)===k).sort((a,b)=>(a.order??99)-(b.order??99));if(!L.length)return'';
+  const grpHTML=(D,px)=>DCATS.map(([k,name,col])=>{const L=D.filter(d=>dcat(d)===k).sort((a,b)=>(a.order??99)-(b.order??99));if(!L.length)return'';
     const bal=L.reduce((a,d)=>a+(+d.balance||0),0),pay=L.reduce((a,d)=>a+((+d.balance||0)>0?(+d.payment||0):0),0),st=L.reduce((a,d)=>a+(+d.startBalance||+d.balance||0),0),pct=st?Math.max(0,(st-bal)/st*100):0;
-    return `<details class="grp" data-grp="${k}" ${openGroups.has(k)?'open':''}><summary><span class="gdot" style="background:${col}"></span><span><b>${esc(name)}</b> <span class="muted small">${L.length}</span><span class="gbar"><i style="width:${Math.max(pct,1).toFixed(1)}%;background:${col}"></i></span></span><span class="right"><b class="num">${esc($m(bal))}</b><br><span class="small muted">${esc($m(pay))}/mo</span></span>${CHEV}</summary><div class="grp-b">${L.map(d=>debtRow(d,next&&next.id===d.id)).join('')}</div></details>`}).join('')||'<p class="muted">No debts. Add one with the button above.</p>';
+    return `<details class="grp" data-grp="${px}${k}" ${openGroups.has(px+k)?'open':''}><summary><span class="gdot" style="background:${col}"></span><span><b>${esc(name)}</b> <span class="muted small">${L.length}</span><span class="gbar"><i style="width:${Math.max(pct,1).toFixed(1)}%;background:${col}"></i></span></span><span class="right"><b class="num">${esc($m(bal))}</b><br><span class="small muted">${esc($m(pay))}/mo</span></span>${CHEV}</summary><div class="grp-b">${L.map(d=>debtRow(d,next&&next.id===d.id)).join('')}</div></details>`}).join('');
+  if(!(document.activeElement?.tagName==='INPUT'&&$('#debtCards').contains(document.activeElement))){
+  if(CORP||!S.debts.length)$('#debtCards').innerHTML=grpHTML(S.debts,'')||'<p class="muted">No debts. Add one with the button above.</p>';
+  else{const own=d=>d.owner==='TJ'||d.owner==='Ola'?d.owner:'Joint',col=p=>{const D=S.debts.filter(d=>own(d)===p),b=D.reduce((a,d)=>a+(+d.balance||0),0);return `<div class="dc-col"><div class="row" style="margin-bottom:4px"><h4 style="margin:0">${p}</h4><span class="small muted">${esc($m(b))}</span></div>${grpHTML(D,p+'-')||'<p class="small muted">Nothing in your name.</p>'}</div>`},J=S.debts.filter(d=>own(d)==='Joint');
+    $('#debtCards').innerHTML=`<div class="dc-cols">${col('TJ')}${col('Ola')}</div>${J.length?`<h4 style="margin:12px 0 6px">Shared</h4>${grpHTML(J,'J-')}`:''}`}}
   const gc=['#3fbf5f','#3157ff','#8b5cf6','#ffb703','#00b8a9'];
   const G=[...S.goals].sort((a,b)=>(a.order||0)-(b.order||0));
   $('#goalSum').textContent=`${G.filter(g=>(+g.current||0)>=(+g.target||1)).length} of ${G.length} reached`;
-  $('#goals').innerHTML=G.map((g,i)=>{const p=g.target?(+g.current||0)/g.target:0;return `<div class="goalc">${goalRing(p,gc[i%gc.length])}<div><div class="row" style="flex-wrap:nowrap"><b>${esc(g.name)}</b>${X('goals/'+g.id,'goal')}</div><div class="num">${esc($m(g.current))} <span class="muted" style="font-weight:500">of ${esc($m(g.target))}</span></div><div class="small muted">${p>=1?'Goal reached!':esc($m(Math.max(0,g.target-g.current)))+' to go'}${g.due?' · by '+esc(g.due):''}</div></div></div>`}).join('');
+  const gOwn=g=>{if(g.owner==='TJ'||g.owner==='Ola')return g.owner;const hT=/\bTJ\b/.test(g.name||''),hO=/\bOla\b/.test(g.name||'');if(hT&&!hO)return 'TJ';if(hO&&!hT)return 'Ola';if(hT&&hO)return 'Joint';const L=S.accounts.filter(a=>a.linkGoal===g.id).map(a=>a.owner);return L.length&&L.every(o=>o===L[0])&&(L[0]==='TJ'||L[0]==='Ola')?L[0]:'Joint'};
+  const goalHTML=(L)=>L.map(g=>{const i=G.indexOf(g);const p=g.target?(+g.current||0)/g.target:0;return `<div class="goalc">${goalRing(p,gc[i%gc.length])}<div><div class="row" style="flex-wrap:nowrap"><b>${esc(g.name)}</b>${X('goals/'+g.id,'goal')}</div><div class="num">${esc($m(g.current))} <span class="muted" style="font-weight:500">of ${esc($m(g.target))}</span></div><div class="small muted">${p>=1?'Goal reached!':esc($m(Math.max(0,g.target-g.current)))+' to go'}${g.due?' · by '+esc(g.due):''}</div></div></div>`}).join('');
+  if(CORP||!G.length)$('#goals').innerHTML=goalHTML(G);
+  else{const col=p=>{const L=G.filter(g=>gOwn(g)===p);return `<div class="dc-col"><h4 style="margin:0 0 6px">${p}</h4>${goalHTML(L)||'<p class="small muted">No goals in your name.</p>'}</div>`},J=G.filter(g=>gOwn(g)==='Joint');
+    $('#goals').innerHTML=`<div class="dc-cols">${col('TJ')}${col('Ola')}</div>${J.length?`<h4 style="margin:12px 0 6px">Shared</h4><div class="goals-shared">${goalHTML(J)}</div>`:''}`}
   const ph=phaseNow();$('#roadSum').textContent=`Phase ${ph} of 7: ${PHASES[ph-1].t}`;
-  $('#roadmap').innerHTML=PHASES.map(p=>`<div class="step ${p.n<ph?'done':p.n===ph?'now':''}"><div class="yr">${esc(p.yr)}</div><div class="dot"></div><div><b>${esc(p.t)}</b><div class="small muted">${esc(p.d)}</div></div></div>`).join('');
+  if(CORP)$('#roadmap').innerHTML=PHASES.map(p=>`<div class="step ${p.n<ph?'done':p.n===ph?'now':''}"><div class="yr">${esc(p.yr)}</div><div class="dot"></div><div><b>${esc(p.t)}</b><div class="small muted">${esc(p.d)}</div></div></div>`).join('');
+  else{const part=(p,w)=>{const mine=S.debts.filter(d=>d.owner===w),cards=mine.filter(d=>dcat(d)==='card'&&(+d.balance||0)>0),cra=mine.filter(d=>d.kind==='tax'&&(+d.balance||0)>0),sum=L=>$m(L.reduce((a,d)=>a+(+d.balance||0),0));
+      return ({1:w==='TJ'?'File your overdue personal returns and the corporation\'s T2s.':'File your overdue personal returns.',
+        2:cards.length?`Your cards: ${cards.map(d=>d.name).join(', ')} (${sum(cards)}).`:'No cards in your name. Help with the joint ones.',
+        3:cra.length?`Your CRA balance: ${sum(cra)}.`:'Nothing owing to CRA in your name.',
+        4:'Max your FHSA ($8,000 a year) and keep adding to the emergency fund.',
+        5:w==='Ola'?'Go staff, set up your medical corporation, then buy the home.':'Line up the mortgage broker; keep the household plan on track.',
+        6:w==='TJ'?'You reach 55: retire and draw your RRSP while your tax rate is low.':'Your income covers the household while TJ draws his RRSP.',
+        7:w==='Ola'?'You reach 55: both free.':'Ola reaches 55: both free.'})[p.n]};
+    const col=w=>`<div class="dc-col"><h4 style="margin:0 0 6px">${w}</h4>${PHASES.map(p=>`<div class="rstep ${p.n<ph?'done':p.n===ph?'now':''}"><div class="small muted">${p.n<ph?'✅ ':p.n===ph?'👉 ':''}${esc(p.yr)} · ${esc(p.t)}</div><div class="small">${esc(part(p,w))}</div></div>`).join('')}</div>`;
+    $('#roadmap').innerHTML=`<p class="small muted" style="margin:0 0 8px">Same 7 phases for both of you. Each column shows your part.</p><div class="dc-cols">${col('TJ')}${col('Ola')}</div>`}
   const tasks=[...S.tasks].sort(taskSort);
-  $('#tasks').innerHTML=tasks.map(taskRow).join('');
+  if(CORP)$('#tasks').innerHTML=tasks.map(taskRow).join('');
+  else{const tw=t=>{if(t.who==='TJ'||t.who==='Ola')return t.who;if(t.who==='Both')return 'Both';const x=t.title||'',hT=/\bTJ\b/.test(x),hO=/\bOla\b/.test(x);return hT&&!hO?'TJ':hO&&!hT?'Ola':'Both'},col=w=>{const L=tasks.filter(t=>tw(t)===w);return `<div class="dc-col"><div class="row" style="margin-bottom:4px"><h4 style="margin:0">${w}</h4><span class="small muted">${L.filter(t=>t.done).length} of ${L.length}</span></div>${L.map(taskRow).join('')||'<p class="small muted">Nothing assigned.</p>'}</div>`},B=tasks.filter(t=>tw(t)==='Both');
+    $('#tasks').innerHTML=`<div class="dc-cols">${col('TJ')}${col('Ola')}</div>${B.length?`<h4 style="margin:12px 0 6px">Together</h4>${B.map(taskRow).join('')}`:''}`}
   $('#taskCount').textContent=`${S.tasks.filter(t=>t.done).length} of ${S.tasks.length} done`;
 }
 $('#debtCards').addEventListener('toggle',e=>{const g=e.target.closest?.('[data-grp]');if(g){g.open?openGroups.add(g.dataset.grp):openGroups.delete(g.dataset.grp)}},true);
@@ -2862,12 +2881,12 @@ function newsRelevant(i){const t=(i.title+' '+(i.summary||'')).toLowerCase();
   if(i.source==='Canada Revenue Agency'||i.source==='Finance Canada')return !/collective bargaining|psac|union|staff|employee|appoint|minister .* (welcomes|meets|attends)|statement by the minister on/.test(t);
   return true}
 function newsImportant(i){const t=(i.title+' '+i.summary).toLowerCase();return (i.source==='Bank of Canada'&&/policy rate|overnight rate|rate announcement/.test(t))||((i.source==='Canada Revenue Agency'||i.source==='Finance Canada')&&/deadline|rrsp|tfsa|fhsa|benefit|limit/.test(t))}
-let newsTried=0;
+let newsTried=0,NEWS_AT=0;
 async function loadNews(force){if(newsBusy||!window.OMP?.news)return;const msg=$('#newsMsg');
-  try{const c=JSON.parse(localStorage.getItem('omp-news'+(CORP?'-'+PROFILE:''))||'null');if(!force&&c&&Date.now()-c.at<3*3600e3){NEWS=c.data;renderNews();return}}catch(e){}
+  try{const c=JSON.parse(localStorage.getItem('omp-news'+(CORP?'-'+PROFILE:''))||'null');if(c&&!NEWS){NEWS=c.data;NEWS_AT=c.at;renderNews()}if(!force&&c&&Date.now()-c.at<10*60e3){NEWS=c.data;NEWS_AT=c.at;renderNews();return}}catch(e){}
   if(!force&&Date.now()-newsTried<60e3)return;newsTried=Date.now();
-  newsBusy=true;msg.textContent='Getting the latest news…';
-  try{const d=await OMP.news(newsFollow());NEWS=d;try{localStorage.setItem('omp-news'+(CORP?'-'+PROFILE:''),JSON.stringify({at:Date.now(),data:d}))}catch(e){}renderNews();
+  newsBusy=true;msg.textContent='Getting the latest news…';if(NEWS)renderNews();
+  try{const d=await OMP.news(newsFollow());NEWS=d;NEWS_AT=Date.now();msg.textContent='';try{localStorage.setItem('omp-news'+(CORP?'-'+PROFILE:''),JSON.stringify({at:Date.now(),data:d}))}catch(e){}renderNews();
     const seen=S.settings?.newsNotified||{},imp=(d.items||[]).filter(i=>newsImportant(i)&&!seen[newsId(i)]&&Date.now()-Date.parse(i.date||0)<10*864e5);
     if(imp.length&&S.canWrite){const map={...seen};imp.forEach(i=>map[newsId(i)]=1);await write('app/settings',{newsNotified:map},true);
       imp.slice(0,3).forEach(i=>notify('📰 '+i.title.slice(0,90),newsMeaning({...i,topic:classify(i)}),[],'news'))}}
@@ -2878,16 +2897,17 @@ let newsWarren={};
 function renderNews(){const el=$('#newsList');if(!el)return;const hide=S.settings?.newsHide||{},saved=S.settings?.newsSaved||[],F=newsFollow();
   const ni=S.settings?.newsInterests||{};if(document.activeElement?.id!=='newsTick')$('#newsTick').value=(ni.tickers||[]).join(', ');if(document.activeElement?.id!=='newsWords')$('#newsWords').value=(ni.words||[]).join(', ');
   $('#sumNewsInt').textContent=`following ${F.tickers.map(t=>t.ticker).join(', ')||'no stocks yet'}${F.words.length?' + '+F.words.length+' topic'+(F.words.length===1?'':'s'):''}`;
-  if(!NEWS){el.innerHTML='<p class="muted">Tap Refresh to get today\'s news.</p>';return}
+  if(!NEWS){el.innerHTML=`<p class="muted">${newsBusy?'Getting the latest news…':'Tap Refresh to get today\'s news.'}</p>`;return}
   let items=(NEWS.items||[]).map(i=>({...i,topic:classify(i)})).filter(i=>!hide[newsId(i)]&&newsRelevant(i)).map(i=>({...i,score:newsScore(i,F)}));
   const counts={};items.forEach(i=>counts[i.topic]=(counts[i.topic]||0)+1);
   $('#newsTopics').innerHTML=[['all','All'],...Object.entries(NEWS_TOPICS).filter(([k])=>counts[k]).map(([k,[ic,l]])=>[k,`${ic} ${l}`]),['saved','⭐ Saved']].map(([k,l])=>`<button type="button" class="${k===newsTopic?'on pri':''}" data-ntopic="${k}">${esc(l)}${k!=='all'&&k!=='saved'?' · '+counts[k]:k==='saved'&&saved.length?' · '+saved.length:''}</button>`).join('');
   if(newsTopic==='saved')items=saved.map(x=>({...x,saved:true}));else if(newsTopic!=='all')items=items.filter(i=>i.topic===newsTopic);
-  items=items.sort((a,b)=>(b.score||0)-(a.score||0)).slice(0,40);
-  $('#newsMsg').textContent=NEWS.fetchedAt?`Updated ${new Date(NEWS.fetchedAt).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · ${(NEWS.items||[]).length} stories checked, ${items.length} shown`:'';
+  /* newest first; among stories from the same day, the most relevant first */
+  const dk=i=>String(i.date||'').slice(0,10);items=items.sort((a,b)=>dk(b).localeCompare(dk(a))||(b.score||0)-(a.score||0)).slice(0,40);
+  $('#newsMsg').textContent=NEWS.fetchedAt?`Updated ${new Date(NEWS.fetchedAt).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · ${(NEWS.items||[]).length} stories checked, ${items.length} shown, newest first${newsBusy?' · getting the latest…':''}`:(newsBusy?'Getting the latest news…':'');
   const fd=d=>d?new Date(d).toLocaleDateString('en-CA',{month:'short',day:'numeric'}):'';
   el.innerHTML=items.length?items.map(i=>{const id=newsId(i),[ic,lab]=NEWS_TOPICS[i.topic]||['📰','News'],isSaved=saved.some(x=>newsId(x)===id);
-    return `<div class="card" style="margin:0 0 10px;padding:14px"><div class="small muted">${ic} ${esc(lab)}${i.ticker?' · '+esc(i.ticker):''} · ${esc(i.source||'')} · ${esc(fd(i.date))}${newsImportant(i)?' · <b style="color:var(--coral)">important</b>':''}</div>
+    return `<div class="card" data-ndate="${esc(String(i.date||'').slice(0,10))}" style="margin:0 0 10px;padding:14px"><div class="small muted">${ic} ${esc(lab)}${i.ticker?' · '+esc(i.ticker):''} · ${esc(i.source||'')} · ${esc(fd(i.date))}${newsImportant(i)?' · <b style="color:var(--coral)">important</b>':''}</div>
       <a href="${esc(i.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><b style="font-size:17px;line-height:1.3">${esc(i.title)}</b></a>
       ${i.summary?`<p class="small" style="margin:6px 0 0"><b>What happened:</b> ${esc(i.summary.slice(0,220))}${i.summary.length>220?'…':''}</p>`:''}
       <p class="small" style="margin:6px 0 0"><b>What it means for you:</b> ${esc(newsMeaning(i))}</p>
