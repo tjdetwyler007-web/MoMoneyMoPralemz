@@ -343,6 +343,16 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .fhelp{margin:4px 0 8px;padding:8px 10px;border-radius:10px;background:var(--soft);line-height:1.5}
 details.opp>summary.opp-s{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer}details.opp>summary.opp-s::-webkit-details-marker{display:none}details.opp>summary .chev{flex:none;transition:transform .2s;opacity:.6}details.opp[open]>summary .chev{transform:rotate(180deg)}
 details.ofold>summary{cursor:pointer}details.ofold[open] .ofold-pre{display:none}.ofold-pre{margin-top:2px;line-height:1.45}
+body.corp .hh{display:none!important}body:not(.corp) .co{display:none!important}
+body.lite #v-today>*:not(#corpToday){display:none!important}body.lite #v-plan>*:not(.litekeep){display:none!important}
+body.lite #morePanel>*:not(#profSwitch){display:none!important}
+body.lite #nav a:not([data-v="today"]):not([data-v="plan"]){display:none!important}
+.ck{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line)}.ck input{width:18px;min-height:0;margin-top:2px;flex:none}
+.ctiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}@media(min-width:700px){.ctiles{grid-template-columns:repeat(3,minmax(0,1fr))}}.ctiles .tile .v{font-size:21px!important}
+.step .yr{white-space:normal;line-height:1.15}
+#oppBody .seg{display:flex;flex-wrap:wrap;border-radius:16px;max-width:100%}#oppBody .seg a{padding:7px 12px;font-size:13px}
+#oppBody .oppForm{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}#oppBody .oppForm label{font-size:14px}
+details.opp .fhelp{background:var(--card);border:1px solid var(--line)}details.opp>div,details.opp>details{margin-left:0}
 #profStrip{position:relative;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 14px;background:linear-gradient(90deg,#3157ff22,#8b5cf622);border-bottom:1px solid var(--line);font-size:14px}
 #profSwitch{display:grid;gap:4px;padding:4px 0 8px;border-bottom:1px solid var(--line);margin-bottom:6px;grid-column:1/-1}
 #profSwitch button{text-align:left;background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:10px;min-height:36px;padding:4px 10px;font-weight:600}
@@ -406,7 +416,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <div class="card" id="corpsHome"></div>
   <div class="grid g2">
     <div class="grid">
-      <div class="hero" id="hero">
+      <div class="hero hh" id="hero">
         <div>
           <div class="lbl" id="heroLbl">You can spend today</div>
           <div class="big" id="todayLeft">$0</div>
@@ -414,9 +424,9 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
         </div>
         <svg class="ring" viewBox="0 0 200 200" id="ring" aria-label="Month spending used"></svg>
       </div>
-      <div class="grid g4" id="tiles"></div>
-      <div class="card" id="setupHint" hidden></div>
-      <details class="card acc"><summary><span>Log a spend</span><span class="acc-s" id="sumQuick">add a purchase as it happens</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+      <div class="grid g4 hh" id="tiles"></div>
+      <div class="card hh" id="setupHint" hidden></div>
+      <details class="card acc"><summary><span id="qaTitle">Log a spend</span><span class="acc-s" id="sumQuick">add a purchase as it happens</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
         
         <form class="form" id="quickAdd">
           <label>Amount<input id="qaAmt" type="number" inputmode="decimal" step="0.01" min="0" required placeholder="0.00"></label>
@@ -436,23 +446,25 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
       
     </div>
     <div class="grid">
-      <div class="card">
+      <div class="card co" id="corpBooks"></div>
+      <div class="card co" id="corpMiles"></div>
+      <div class="card hh">
         <div class="row"><h3 style="margin:0">Climb the debt mountain</h3><span class="pill p-g" id="paidPill"></span></div>
         <svg class="mtn" id="mtn" viewBox="0 0 400 210" aria-label="Debt paid off progress"></svg>
         <div class="row"><div><div class="num" style="font-size:28px" id="debtNow">$0</div><div class="muted small" id="debtSub"></div></div><span class="pill p-v" id="phasePill"></span></div>
         <p class="small" style="margin:10px 0 0" id="phaseTxt"></p>
       </div>
-      <a class="card nwcard" href="#accounts" style="text-decoration:none;color:inherit;display:block">
+      <a class="card nwcard hh" href="#accounts" style="text-decoration:none;color:inherit;display:block">
         <div class="row"><h3 style="margin:0">Net worth</h3><span class="small" style="color:var(--blue);font-weight:700">Accounts</span></div>
         <div class="num" style="font-size:28px" id="nwToday">$0</div><div class="small muted" id="nwTodaySub"></div>
         <svg id="nwSpark" style="width:100%;height:70px;display:block;margin-top:6px" aria-label="Net worth trend"></svg>
       </a>
-      <div class="card">
+      <div class="card hh">
         <div class="row"><h3 style="margin:0">Weekly check-in</h3><span class="pill p-y" id="streak"></span></div>
         <p class="muted small" id="lastCheck" style="margin:6px 0 12px"></p>
         <button class="go" id="openCheckin" style="width:100%">Start our check-in · +100 XP</button>
       </div>
-      <details class="card acc" id="watchCard" hidden><summary><span>Category limits</span><span class="acc-s" id="sumWatch"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="row"><a href="#spending" class="small" style="color:var(--blue);font-weight:700">Details</a></div><div class="list" id="watch" style="margin-top:10px"></div></div></details>
+      <details class="card acc hh" id="watchCard" hidden><summary><span>Category limits</span><span class="acc-s" id="sumWatch"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="row"><a href="#spending" class="small" style="color:var(--blue);font-weight:700">Details</a></div><div class="list" id="watch" style="margin-top:10px"></div></div></details>
       <details class="card acc"><summary><span>Next up</span><span class="acc-s" id="sumNext"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
         <div class="row"><span class="chips" style="align-items:center"><a href="#plan" class="small" style="color:var(--blue);font-weight:700">See all</a><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button></span></div>
         <div id="nextTasks"></div>
@@ -461,7 +473,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
         <div class="row" style="margin-bottom:6px"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button></div>
         <div class="feed" id="feed"></div>
       </div></details>
-      <details class="card acc"><summary><span>Badges</span><span class="acc-s" id="sumBadges"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+      <details class="card acc hh"><summary><span>Badges</span><span class="acc-s" id="sumBadges"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
         <div class="row"><span class="pill p-y" id="badgeCount"></span></div>
         <div class="badges" id="badges" style="margin-top:12px"></div>
       </div></details>
@@ -474,9 +486,11 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <div class="row"><h2 style="margin:0">Debts &amp; goals</h2><button class="pri" type="button" id="debtAddBtn">Add a debt</button></div>
   <p class="muted" style="margin:4px 0 14px">Grouped by type. Tap a group to open it, type a new balance any time, or tap Details to change rates and payments.</p>
   <div class="grid g4" id="planTiles"></div>
+  <details class="card acc litekeep" id="oppCard" hidden data-acck="opps"><summary><span>🚀 Business opportunities</span><span class="acc-s" id="sumOpp">ranked by capital, effort and timing</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="oppBody"></div></div></details>
   <details class="card acc"><summary><span>Debts</span><span class="acc-s" id="debtSum"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b"><div class="row" style="justify-content:flex-end;margin-top:-6px"><button type="button" class="editBtn" data-edit="debtCards" aria-pressed="false">Edit</button></div><div id="debtCards"></div></div></details>
-  <details class="card acc"><summary><span>Debt payoff plans</span><span class="acc-s">compare, choose, see the future</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
+  <div class="card co" id="corpFlow"></div>
+  <details class="card acc hh"><summary><span>Debt payoff plans</span><span class="acc-s">compare, choose, see the future</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b">
       <p class="small" style="margin:0 0 10px">Three ways to use the money left after bills and minimum payments. Each shows what you'd spend, where the rest goes, and when you'd hit each goal.</p>
       <div class="chips" id="stratMethod" style="margin-bottom:12px"></div>
@@ -505,7 +519,6 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
       <div class="small muted" id="hsSub"></div>
     </div></div></div></details>
     </div></details>
-  <details class="card acc" id="oppCard" hidden data-acck="opps"><summary><span>🚀 Business opportunities</span><span class="acc-s" id="sumOpp">ranked by capital, effort and timing</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="oppBody"></div></div></details>
   <details class="card acc" id="retCard"><summary><span>🏖️ Retirement</span><span class="acc-s" id="sumRet">plan for 55</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="retBody"></div></div></details>
   <details class="card acc"><summary><span>Goals</span><span class="acc-s" id="goalSum"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b"><div class="row" style="justify-content:flex-end;margin-top:-6px"><button type="button" class="editBtn" data-edit="goals" aria-pressed="false">Edit</button></div><div class="list" id="goals"></div></div></details>
@@ -513,7 +526,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
     <div class="acc-b"><div class="row" style="justify-content:flex-end;margin-top:-6px"><button type="button" class="editBtn" data-edit="tasks" aria-pressed="false">Edit</button></div>
     <div id="tasks"></div>
     <form class="form" id="addTask" style="margin-top:10px;grid-template-columns:minmax(0,1fr) auto"><input id="newTask" placeholder="Add a to-do"><button type="submit">Add</button></form></div></details>
-  <details class="card acc"><summary><span>Roadmap to freedom</span><span class="acc-s" id="roadSum"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
+  <details class="card acc litekeep" id="roadCard"><summary><span id="roadTitle">Roadmap to freedom</span><span class="acc-s" id="roadSum"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b"><div class="steps" id="roadmap"></div></div></details>
 </section>
 
@@ -523,6 +536,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <p class="muted" style="margin:4px 0 14px">Your chequing and savings accounts. Net worth is everything you own (cash and investments) minus everything you owe. Watch it climb.</p>
   <div class="grid g4" id="acTiles"></div>
   <div class="banner" id="idleBox" style="margin-top:14px"></div>
+  <div class="card co" id="corpSHL"></div>
   <details class="card acc"><summary><span>Your accounts</span><span class="acc-s" id="sumAcctList"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b"><div class="row" style="justify-content:flex-end;margin-top:-6px"><button type="button" class="editBtn" data-edit="acctList" aria-pressed="false">Edit</button></div><div id="acctList"></div>
     <p class="small muted" style="margin:10px 0 0">Balances update when you upload a statement for the account, or type a new number any time. An account marked as your emergency or home fund keeps that goal up to date automatically.</p></div></details>
@@ -540,6 +554,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <div class="card" id="xferCard" hidden style="border:2px solid var(--sun)"></div>
   <div class="card" id="dupCard" hidden style="border:2px solid var(--sun)"></div>
   <div class="grid g3" id="spStats" style="margin:8px 0 16px"></div>
+  <div class="card co" id="corpPL"></div>
   <div class="card"><h3>Where it went</h3><div class="donutWrap"><svg class="donut" viewBox="0 0 200 200" id="donut"></svg><div class="leg" id="cats"></div></div></div>
   <details class="card acc" id="subsCard"><summary><span>🔁 Subscriptions</span><span class="acc-s" id="sumSubs">reviewed from your statements</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="subsBody"></div></div></details>
   <details class="card acc"><summary><span>Top merchants</span><span class="acc-s" id="sumMerch"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="list" id="merch"></div></div></details>
@@ -595,7 +610,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <div class="card">
       <div class="form">
         <label>Account<input id="impAcct" placeholder="e.g. TD Visa, Amex"></label>
-        <label>Whose<select id="impWho"><option>TJ</option><option>Ola</option><option>Joint</option></select></label>
+        <label class="hh">Whose<select id="impWho"><option>TJ</option><option>Ola</option><option>Joint</option></select></label>
       </div>
       <div class="drop" id="drop" style="margin-top:12px">
         <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#3157ff" stroke-width="2"><path d="M12 15V4M7 9l5-5 5 5"/><rect x="3" y="15" width="18" height="6" rx="2" fill="rgba(0,184,169,.2)" stroke="#00b8a9"/></svg>
@@ -647,13 +662,13 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
     <div class="chips small" style="margin-top:6px"><span><span class="sw" style="display:inline-block;background:#00b8a9;vertical-align:middle"></span> What it's worth</span><span><span class="sw" style="display:inline-block;background:#8b5cf6;vertical-align:middle"></span> Money you put in</span></div>
     <div class="grid g2" style="margin-top:14px"><div><h3>By account (where it's kept)</h3><div id="gAccts"></div></div><div><h3>What it could grow to</h3><div id="gProj"></div></div></div>
   </div>
-  <details class="card acc" id="esopCard"><summary><span>Employee share plans</span><span class="acc-s" id="sumEsop"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+  <details class="card acc hh" id="esopCard"><summary><span>Employee share plans</span><span class="acc-s" id="sumEsop"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <div class="row"><div class="chips" id="esopWho"><button type="button" data-ew="TJ">TJ</button><button type="button" data-ew="Ola">Ola</button></div></div>
     <p class="small muted" style="margin:4px 0 12px">When you buy BMO shares through work, BMO adds free money on top. This shows how much you get, when the free shares become yours to keep, and the best % to choose.</p>
     <div id="esopBody"></div>
   </div></details>
   <details class="card acc"><summary><span>Our holdings</span><span class="acc-s" id="sumHold"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
-    <div class="row"><div class="chips"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button><button id="hAdd" type="button">Add holding</button><select id="hImpWho" aria-label="Whose statement" style="width:auto;min-height:44px"><option>TJ</option><option>Ola</option></select><label class="btn pri" style="cursor:pointer">Import from statement<input type="file" id="hImpIn" accept=".pdf,.csv,.txt,image/*" multiple hidden></label></div></div>
+    <div class="row"><div class="chips"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button><button id="hAdd" type="button">Add holding</button><select id="hImpWho" class="hh" aria-label="Whose statement" style="width:auto;min-height:44px"><option>TJ</option><option>Ola</option></select><label class="btn pri" style="cursor:pointer">Import from statement<input type="file" id="hImpIn" accept=".pdf,.csv,.txt,image/*" multiple hidden></label></div></div>
     <p class="small muted" style="margin:4px 0 0">Each row is one thing you own. The ticker is its short name (like XEQT). Units are how many you have, and book cost is what you paid in total. Easiest: tap Import from statement and we fill it in for you. For GICs or savings, pick "Cash / GIC / HISA" and type the balance as units.</p>
     <div class="grid g2" style="margin-top:12px;align-items:center"><div class="donutWrap"><svg class="donut" id="hDonut" viewBox="0 0 200 200"></svg><div class="leg" id="hLeg"></div></div><div id="hStats"></div></div>
     <p class="small muted" id="hImpMsg"></p><div id="hImpOut" hidden></div><div class="scroll" style="margin-top:12px"><table class="stack" id="hTable"></table></div>
@@ -679,7 +694,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
       <label>Market<select id="chkMkt"><option value="">Find it for me</option><option value="TSX">Canada (TSX)</option><option value="US">US</option></select></label>
       <label>This money is for<select id="chkGoal"><option value="long">Retirement / 5+ years</option><option value="mid">Something in 3–5 years</option><option value="house">The house (within ~3 years)</option></select></label>
       <label>Amount (optional)<input id="chkAmt" type="number" inputmode="decimal" min="0" placeholder="$"></label>
-      <label>Whose<select id="chkWho"><option>TJ</option><option>Ola</option><option>Joint</option></select></label>
+      <label class="hh">Whose<select id="chkWho"><option>TJ</option><option>Ola</option><option>Joint</option></select></label>
     </div>
     <div id="ckExtra" style="margin-top:8px"></div>
     <div class="row" style="margin-top:10px"><button class="go" id="chkGo" type="button">Check it</button></div>
@@ -777,7 +792,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <h2>Budget setup</h2>
   <p class="muted" style="margin-top:0">These numbers drive the daily amount. Replace the estimates with your real take-home pay and bills.</p>
   <div class="card" id="pendingCard" hidden style="border:2px dashed var(--blue)"></div>
-  <div class="card" id="sugCard" style="background:linear-gradient(135deg,rgba(49,87,255,.10),rgba(0,184,169,.12))">
+  <div class="card co" id="corpPL2"></div>
+  <div class="card hh" id="sugCard" style="background:linear-gradient(135deg,rgba(49,87,255,.10),rgba(0,184,169,.12))">
     <div class="row"><div style="flex:1;min-width:220px"><h3 style="margin:0">Suggest our budget</h3><p class="small muted" style="margin:4px 0 0" id="sugInfo">Reads your statements, debts and goals, then proposes bills, goal transfers and spending limits.</p></div><button class="pri" id="sugGo" type="button">Suggest our budget</button></div>
     <div id="sugOut" hidden style="margin-top:14px"></div>
   </div>
@@ -795,8 +811,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
       
       <p class="small muted" style="margin-top:0">Set aside first, before daily spending.</p>
       <div id="planList" class="list"></div>
-      <h3 style="margin-top:18px">How today's number is worked out</h3>
-      <table id="mathTable"></table>
+      <h3 class="hh" style="margin-top:18px">How today's number is worked out</h3>
+      <table id="mathTable" class="hh"></table>
       <button class="pri" id="saveBudget" style="margin-top:14px;width:100%">Save budget</button>
     </div></details>
   <details class="card acc"><summary><span>Spending limits by category</span><span class="acc-s" id="sumCats"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
@@ -805,10 +821,11 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
     <div class="list" id="catList"></div>
     <button class="pri" id="saveCats" type="button" style="margin-top:12px">Save limits</button>
   </div></details>
-  <details class="card acc"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+  <div class="card co small muted">Shared sign-in, partner invite and app password are managed in the 🏠 Household profile.</div>
+  <details class="card acc hh"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b></p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-02p</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-02r</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -923,8 +940,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-02p"></script>
-<script src="shim.js?v=2026-12-02p"></script>
-<script src="app.js?v=2026-12-02p"></script>
+<script src="config.js?v=2026-12-02r"></script>
+<script src="shim.js?v=2026-12-02r"></script>
+<script src="app.js?v=2026-12-02r"></script>
 </body>
 </html>

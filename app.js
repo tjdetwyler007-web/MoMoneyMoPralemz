@@ -15,6 +15,7 @@ const PROFILE=(()=>{try{const p=localStorage.getItem('omp-profile');return ['hom
 const FLEXCATS=CORP?['Software & subscriptions','Office & supplies','Phone & internet','Vehicle & travel','Meals (50% deductible)','Professional fees','Marketing','Insurance','Bank fees','Training & dues','Equipment','Contractors','Rent & home office','Other','Extra debt payment']:['Groceries','Eating out','Food delivery','Transport','Gas & car','Shopping','Subscriptions','Entertainment','Personal care','Health','Travel','Family','Giving','Other','Extra debt payment'];
 const CATS=[...FLEXCATS,'Rent & housing','Bills & utilities','Phone & internet','Insurance','Debt payments','Fees & interest','Transfers','Income'];
 const FLEX=new Set(FLEXCATS);
+const CTYPES_=['Professional liability (E&O)','General liability','Key-person life','Corporate-owned life (permanent)','Business overhead expense','Cyber','Office contents & equipment','Other'];
 const EXCL=new Set(['Transfers','Income']);
 const CCOL={'Groceries':'#3fbf5f','Eating out':'#ff8a3d','Transport':'#3157ff','Gas & car':'#5c7cfa','Shopping':'#c2255c','Subscriptions':'#7048e8','Entertainment':'#f08c00','Personal care':'#d6336c','Health':'#099268','Travel':'#1098ad','Family':'#a61e4d','Giving':'#e64980','Food delivery':'#f76707','Extra debt payment':'#2b8a3e','Other':'#868e96','Rent & housing':'#364fc7','Bills & utilities':'#3b5bdb','Phone & internet':'#4263eb','Insurance':'#495057','Debt payments':'#2b8a3e','Fees & interest':'#d9452b','Transfers':'#adb5bd','Income':'#2f9e44'};
 const RULES=[
@@ -188,16 +189,17 @@ function render(){
   applyPendingIfDue();syncBudgetSnap();quarterReminder();autoTickTasks();taskReminders();esopAutoLog();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
   renderLevel();try{renderProfileUI();syncStanding()}catch(e){console.warn(e)}
   const v=(location.hash.slice(1))||'today';
+  if(LITE&&!['today','plan'].includes(v)){location.hash='#today';return}
   if(v==='today'||!VIEWS.includes(v)) {renderToday();try{CORP?renderCorpToday():renderCorpsHome()}catch(e){console.warn(e)}}
-  else if(v==='plan') {renderPlan();try{CORP?renderOpps():renderRetire()}catch(e){console.warn(e)}}
-  else if(v==='spending') renderSpending();
+  else if(v==='plan') {renderPlan();try{if(CORP){renderOpps();renderCorpFlow();renderCorpRoad()}else renderRetire()}catch(e){console.warn(e)}}
+  else if(v==='spending') {renderSpending();if(CORP)try{renderCorpPL()}catch(e){console.warn(e)}}
   else if(v==='coach') {renderCoach();renderWarrenAreas()}
   else if(v==='news') renderNewsView();
   else if(v==='insurance') renderInsurance();
-  else if(v==='invest') {renderInvest();try{renderCorpPassive()}catch(e){console.warn(e)}}
+  else if(v==='invest') {renderInvest();try{renderCorpPassive();if(CORP){const g=$('#gProj');if(g)g.innerHTML=corpGrowthHTML()}}catch(e){console.warn(e)}}
   else if(v==='taxes') {renderTaxes();try{renderCorpTax()}catch(e){console.warn(e)}}
-  else if(v==='accounts') renderAccounts();
-  else if(v==='budget') renderBudget();
+  else if(v==='accounts') {renderAccounts();if(CORP)try{renderCorpSHL()}catch(e){console.warn(e)}}
+  else if(v==='budget') {renderBudget();if(CORP)try{renderCorpPL()}catch(e){console.warn(e)}}
   accSums();renderBell();if(!acctSeeded)seedAccounts();
 }
 function ringSvg(used){
@@ -304,7 +306,7 @@ function taskCheck(t){
     if(names.length){const old=names.filter(n=>{const d=acctLatest(n);return !d||Date.now()-Date.parse(d)>45*864e5});
       return old.length?{done:false,note:`No recent statement yet for ${old.join(', ')}`}:{done:true,note:'Recent statement uploaded'}}}
   return null}
-function renderDocChecklist(){const el=$('#docChk');if(!el)return;
+function renderDocChecklist(){const el=$('#docChk');if(!el)return;if(CORP){renderCorpDocChecklist();return}
   const ok=(b,t)=>`<div style="display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span>${b?'✅':'⬜'}</span><div style="flex:1"><div>${t[0]}</div><div class="small muted">${t[1]}</div></div></div>`;
   const fd=d=>d?new Date(d).toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'}):'';
   // statements
@@ -419,7 +421,7 @@ function renderPlan(){
   renderWhatIf();
   const next=attackDebts().sort(byAvalanche)[0],tot=totalDebt();
   const ints=S.debts.reduce((a,d)=>a+dMath(d).int,0),pays=debtPayments(),sim=simulate(planExtra());
-  $('#planTiles').innerHTML=[['t4','Total debt',$m(tot),`${S.debts.filter(d=>(+d.balance||0)>0).length} debts`],['t3','Your monthly payments',$m(pays),'required and minimums'],['t1','Interest cost',$m(ints)+'/mo','about '+$m(ints*12)+' a year'],['t2','Cards & CRA gone',sim.months?addMonths(sim.months):sim.months===0?'Done!':'—',sim.months?`at ${$m(planExtra())}/mo extra`:'add an extra payment']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
+  $('#planTiles').innerHTML=[['t4','Total debt',$m(tot),`${S.debts.filter(d=>(+d.balance||0)>0).length} debts`],['t3','Your monthly payments',$m(pays),'required and minimums'],['t1','Interest cost',$m(ints)+'/mo','about '+$m(ints*12)+' a year'],[ 't2',CORP?'CRA & debt cleared':'Cards & CRA gone',sim.months?addMonths(sim.months):sim.months===0?'Done!':'—',sim.months?`at ${$m(planExtra())}/mo extra`:'add an extra payment']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
   $('#debtSum').textContent=`${$m(tot)} · ${$m(pays)}/mo`;
   if(!(document.activeElement?.tagName==='INPUT'&&$('#debtCards').contains(document.activeElement)))
   $('#debtCards').innerHTML=DCATS.map(([k,name,col])=>{const L=S.debts.filter(d=>dcat(d)===k).sort((a,b)=>(a.order??99)-(b.order??99));if(!L.length)return'';
@@ -470,7 +472,7 @@ function renderSpending(){try{renderSubs()}catch(e){console.warn(e)}{const x=$('
   const fees=tx.filter(t=>t.cat==='Fees & interest').reduce((a,t)=>a+(+t.amt||0),0);
   const b=budgetNums();
   $('#spTitle').textContent='Spending · '+mLabel(spMonth);
-  $('#spStats').innerHTML=[['t3','Everyday spending',$m(flex),(()=>{const bm=budgetFor(spMonth);return spMonth===curMonth()?`of ${$m(b.flexBudget)} budget`:bm?`of ${$m(flexOf(bm))} budget that month`:'no budget saved for that month'})()],['t2','Bills & debt payments',$m(fixed),'from statements'],['t4','Fees & interest',$m(fees),fees>0?'money lost to fees and interest':'none, nice']].map(s=>`<div class="tile ${s[0]}"><div class="k">${esc(s[1])}</div><div class="v" style="font-size:30px">${esc(s[2])}</div><div class="k" style="font-weight:500">${esc(s[3])}</div></div>`).join('');
+  $('#spStats').innerHTML=[['t3',CORP?'Business expenses':'Everyday spending',$m(flex),(()=>{const bm=budgetFor(spMonth);return spMonth===curMonth()?`of ${$m(b.flexBudget)} budget`:bm?`of ${$m(flexOf(bm))} budget that month`:'no budget saved for that month'})()],['t2','Bills & debt payments',$m(fixed),'from statements'],['t4','Fees & interest',$m(fees),fees>0?'money lost to fees and interest':'none, nice']].map(s=>`<div class="tile ${s[0]}"><div class="k">${esc(s[1])}</div><div class="v" style="font-size:30px">${esc(s[2])}</div><div class="k" style="font-weight:500">${esc(s[3])}</div></div>`).join('');
   const byCat={};tx.forEach(t=>{if(EXCL.has(t.cat))return;byCat[t.cat]=(byCat[t.cat]||0)+(+t.amt||0)});
   const cats=Object.entries(byCat).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]),tot=cats.reduce((a,c)=>a+c[1],0);
   let acc=0;const r=70,C=2*Math.PI*r;
@@ -784,6 +786,7 @@ function snapshot(){
   const ms=monthsAvail().slice(0,3);
   const spend=ms.map(m=>{const c={};monthTx(m).forEach(t=>{if(!EXCL.has(t.cat))c[t.cat]=Math.round((c[t.cat]||0)+(+t.amt||0))});return {month:m,byCategory:c}});
   const merch={};monthTx(ms[1]||k).concat(monthTx(k)).forEach(t=>{if(!FLEX.has(t.cat))return;const n=normMerchant(t.desc);merch[n]=(merch[n]||0)+(+t.amt||0)});
+  if(CORP)return {today:todayStr(),...corpSnapshot(),fixedCosts:S.settings?.fixed,monthlyPlan:S.settings?.plan,debts:S.debts.map(d=>({name:d.name,kind:d.kind,balance:d.balance,ratePct:d.rate,monthlyPayment:d.payment})),goals:S.goals.map(g=>({name:g.name,current:g.current,target:g.target})),openTasks:S.tasks.filter(t=>!t.done).map(t=>t.title),expensesLast3Months:spend,cashAccounts:S.accounts.map(a=>({name:a.name,balance:a.balance})),holdings:S.holdings.map(h=>({ticker:h.ticker,units:h.units,price:h.price}))};
   return {today:todayStr(),household:'TJ (36, IT business analyst at a bank, owns an incorporated consulting company with no cash) and Ola (31, OB/GYN surgical resident, PGY3 of 5, likely staff ~mid-2029). Toronto, Ontario. Goals: clear cards and CRA debt, first home ~$1M in Toronto (timing flexible to Ola\'s staff job city), each retire at 55 (TJ 2045, Ola 2050), cut taxes, possible future business income.',
    monthlyIncomeAfterTax:S.settings?.income,fixedBills:S.settings?.fixed,goalTransfers:S.settings?.plan,spendingLimits:S.settings?.catBudgets||{},
    scheduledBudgetChange:S.settings?.pending?{startsOn:S.settings.pending.from,...pickBudget(S.settings.pending)}:null,chosenDebtStrategy:S.settings?.strategy||null,
@@ -800,7 +803,7 @@ function snapshot(){
 const KID_STYLE='\n\nHOW TO WRITE (most important): Write so a smart 11-year-old understands. At most about 120 words, or 5 short bullets with "- ". Short sentences, one idea per bullet, everyday words. The first time you use a money word, explain it in brackets, e.g. "interest rate (the price of borrowing money)". Use a simple everyday comparison for tricky ideas like markets, interest or taxes. Round numbers. No tables. Always end with two lines: "**What this means for you:** ..." (one line about their own money) and "**What to do:** ..." (1-3 actions, or "Nothing to do right now.").';
 const DETAIL_STYLE='\n\nHOW TO WRITE: They tapped "Tell me more", so give the detailed version: up to 400 words, short headings and bullets, still in plain words a teenager understands, explaining any money word in brackets. End with "**What this means for you:**" and "**What to do:**" lines.';
 const styleFor=d=>d?DETAIL_STYLE:KID_STYLE;
-const SYS='You are Warren, a warm, direct family finance coach for a Canadian (Ontario) household. Use their live data below. Be specific with dollar amounts and dates. Never invent numbers not in the data; say what data is missing. You are not a licensed advisor: flag tax/legal moves to confirm with their CPA in one short line at the end.';
+const SYS=(CORP?'You are Warren, a warm, direct small-business finance coach for a Canadian (Ontario) owner-managed corporation. The DATA describes the corporation, plus a short summary of the owners\' household, which limits what the corporation can take on. Use it.':'You are Warren, a warm, direct family finance coach for a Canadian (Ontario) household. Use their live data below.')+' Be specific with dollar amounts and dates. Never invent numbers not in the data; say what data is missing. You are not a licensed advisor: flag tax/legal moves to confirm with their CPA in one short line at the end.';
 const PROMPTS={
   strategy:['Which debt plan fits us','Compare the debt payoff plans in DATA.debtStrategies (aggressive, balanced, gentle, plus our current plan). For each: what our month would look like, when each goal is reached, total interest, and the risks (too tight to stick to? emergency fund too thin?). Recommend one for us with reasons, and say what would make us switch. Then describe what our finances look like in 1 year and in 3 years on the plan you recommend.'],
   review:['Weekly review','Give this week\'s review: 1) Wins (be encouraging), 2) Where money leaked this month, 3) Exactly 3 actions for the next 7 days with dollar amounts, 4) One sentence on whether today\'s daily allowance is on track.'],
@@ -809,6 +812,13 @@ const PROMPTS={
   debt:['Fastest debt plan','Build the fastest realistic plan to clear the credit cards and CRA balances: order, monthly amounts, month-by-month milestones and the month each is gone. Note missing interest rates. Then what happens to the freed cash.'],
   house:['Home-buying readiness','Assess readiness to buy a ~$1M first home in Toronto: down payment and closing cost targets, how the line of credit and student loans affect mortgage qualification, timing around Ola finishing residency, and a savings schedule. Give a readiness score out of 10 with what moves it up.']
 };
+Object.assign(PROMPTS,{
+  c_review:['Monthly business review','Review the corporation: 1) how last month and this month went (revenue, costs, profit, runway), 2) what to watch, 3) exactly 3 actions for the next 30 days with dollar amounts.'],
+  c_pay:['Salary or dividend this year','How should the owner be paid from the corporation this year: salary, dividends or a mix? Use DATA (profit, cash, the owner\'s take-home, payouts so far). Explain the trade-offs (CPP, RRSP room, corporate deduction, personal tax) simply and suggest a plan with rough amounts.'],
+  c_afford:['Can we afford it?','For each shortlisted opportunity in DATA: can the corporation afford it, and when? Consider the CRA balance, the operating reserve, the household summary (household debt first), and the opportunity\'s money, time and profit. Give a clear yes / not yet / no with the month it becomes realistic.'],
+  c_deduct:['What can the corporation deduct?','List business expenses an Ontario IT consulting corporation like this can usually deduct (home office, phone, software, professional fees, training, travel, meals at 50%, vehicle). Point out any that DATA suggests they are missing, and which records CRA expects.'],
+  c_yearend:['Year-end checklist','Give a plain year-end checklist for this corporation before its books close: records to gather, payouts to decide (salary or dividend before year-end), HST, T4/T5 slips, shareholder loan repayments, and what the accountant needs. Use dates from DATA.'],
+  c_cra:['Clear CRA fastest','Build the fastest realistic plan to clear the corporation\'s CRA balance: monthly amounts, whether to ask CRA for a payment arrangement, how to stop new penalties (file overdue returns), and the month it is gone.']});
 async function runCoach(key,detail){
   if(!sample){$('#coachOut').textContent='Warren is not available in this view.';return}
   if(coachBusy)return;
@@ -936,7 +946,7 @@ async function applyUpdates(mi){const m=chatMsgs[mi];if(!m?.rows)return;const se
       undo.push(async()=>{await db.doc('payments/'+pid).delete();await write('debts/'+d.id,{balance:before},true)});break}
     case 'debt.add':{const id=uid(),data={name:String(a.name).slice(0,60),kind:['card','loc','loan','tax'].includes(a.kind)?a.kind:'loan',owner:a.owner||'Joint',balance:num(a.balance)||0,startBalance:num(a.balance)||0,rate:num(a.ratePct),payment:num(a.monthlyPayment)||0,group:a.kind==='card'||a.kind==='tax'?'attack':'later',order:50};await write('debts/'+id,data);undo.push(()=>db.doc('debts/'+id).delete());break}
     case 'goal.add':{const id=uid();await write('goals/'+id,{name:String(a.name).slice(0,60),target:num(a.target)||0,current:num(a.current)||0,due:a.due||''});undo.push(()=>db.doc('goals/'+id).delete());break}
-    case 'holding.add':{const id=uid(),acct=ACCTS.includes(a.account)?a.account:'Non-registered';await write('holdings/'+id,{account:acct,ticker:String(a.ticker||'').toUpperCase().slice(0,12),units:num(a.units)||0,price:num(a.price)||0,cost:num(a.bookCost)||0,currency:'CAD',market:'TSX',cls:'Other'});undo.push(()=>db.doc('holdings/'+id).delete());break}
+    case 'holding.add':{const id=uid(),acct=ACCTS.includes(a.account)?a.account:(CORP?ACCTS[0]:'Non-registered');await write('holdings/'+id,{account:acct,ticker:String(a.ticker||'').toUpperCase().slice(0,12),units:num(a.units)||0,price:num(a.price)||0,cost:num(a.bookCost)||0,currency:'CAD',market:'TSX',cls:'Other'});undo.push(()=>db.doc('holdings/'+id).delete());break}
     case 'contribution.add':{const id=uid();await write('contribs/'+id,{date:a.date||todayStr(),account:a.account,kind:a.kind==='withdrawal'?'withdrawal':'deposit',amount:num(a.amount)||0,note:'Logged by Warren from chat',who:who()});undo.push(()=>db.doc('contribs/'+id).delete());break}
     case 'plan.choose':{const sx=STRATS.find(x=>x.key===a.key),am=strategyAmounts(sx);const names={attack:'Extra to cards & CRA',emergency:'Emergency fund top-up',house:'Home fund / FHSA',invest:'Investing (TFSA / RRSP / FHSA)'};
       let plan=[...(S.settings.plan||[])];for(const k of Object.keys(names))if(!plan.some(p=>p.id===k))plan.push({id:k,name:names[k],amount:0});plan=plan.map(p=>names[p.id]?{...p,amount:am[p.id]}:p);
@@ -1006,7 +1016,7 @@ function proposeFromStatement(acct){
 S.holdings=S.holdings||[];S.invest=S.invest||{};
 const ACLS=['All-in-one ETF','Canadian stocks','US stocks','International stocks','Bonds','Cash / GIC / HISA','Other'];
 const ACOL={'All-in-one ETF':'#3157ff','Canadian stocks':'#ff5d73','US stocks':'#8b5cf6','International stocks':'#00b8a9','Bonds':'#ffb703','Cash / GIC / HISA':'#3fbf5f','Other':'#868e96'};
-const ACCTS=['TJ FHSA','Ola FHSA','TJ TFSA','Ola TFSA','TJ RRSP','Ola RRSP','TJ ESOP','TJ ESOP (unvested)','Ola ESOP','Ola ESOP (unvested)','Non-registered','Corporation','Savings (HISA)'];
+const ACCTS=CORP?['Corp investment account','Corp GIC / HISA','Corp-owned insurance (cash value)']:['TJ FHSA','Ola FHSA','TJ TFSA','Ola TFSA','TJ RRSP','Ola RRSP','TJ ESOP','TJ ESOP (unvested)','Ola ESOP','Ola ESOP (unvested)','Non-registered','Corporation','Savings (HISA)'];
 const QUIZ=[
  ['q1','If our long-term investments fell 30% in a year, we would…',['Sell to stop the losses','Hold and wait','Invest more while prices are low']],
  ['q2','Our investing experience',['None yet','Some (RRSP/TFSA funds)','Experienced']],
@@ -1284,7 +1294,7 @@ const SLIPTYPES=['T4','T4A','T5','T3','T5008','T2202','RRSP receipt','FHSA (T4FH
 const KEYBOX={T4:{'14':'Employment income','22':'Income tax deducted','16':'CPP contributions','18':'EI premiums','20':'RPP contributions','44':'Union / professional dues','52':'Pension adjustment'},T2202:{'23':'Tuition (eligible)','24':'Months part-time','25':'Months full-time'},T5:{'13':'Interest','24':'Eligible dividends','18':'Capital gains dividends'},'RRSP receipt':{amount:'Contribution'},'FHSA (T4FHSA)':{amount:'Contribution'}};
 const EXPECTED={TJ:[['T4','T4 from BMO (and any other employer)'],['RRSP receipt','RRSP receipts, including ESOP RRSP contributions'],['T5','T5 for bank interest or dividends over $50'],['FHSA (T4FHSA)','FHSA slip, from the year you open one'],['Donation receipt','Donation receipts (optional)']],
  Ola:[['T4','T4 from the hospital / residency program'],['T2202','T2202 tuition slips from medical school (unused credits carry forward)'],['Student loan interest','Interest paid on government student loans (NSLSC / OSAP)'],['Professional dues receipt','CPSO, OMA/PARO or CMPA receipts not already on the T4 (box 44)'],['FHSA (T4FHSA)','FHSA slip, from the year she opens one']],
- Corporation:[['Other','Bank statements, invoices and expenses for each fiscal year'],['Other','Any HST filings or registration letters']]};
+ Corporation:[['Financial statements','Financial statements from your accountant (year-end)'],['T2','T2 corporate return and schedules'],['HST return','HST returns, if registered'],['T4/T5 summary','T4 or T5 summary for what the corporation paid you'],['CRA notice','CRA notices of assessment and letters'],['Other','Bank statements, invoices and receipts for the fiscal year']]};
 let taxWho='TJ',taxYear='2025';
 const slipKey=(w,y)=>w+'-'+y;
 function renderTaxes(){
@@ -1292,7 +1302,7 @@ function renderTaxes(){
   $('#taxYear').innerHTML=TAXYEARS.map(y=>`<option ${y===taxYear?'selected':''}>${y}</option>`).join('');
   // status matrix
   const due={TJ:'Apr 30 (Jun 15 if self-employed; balance due Apr 30)',Ola:'Apr 30',Corporation:'6 months after year-end'};
-  $('#taxMatrix').innerHTML=`<table class="stack"><thead><tr><th>Who</th>${TAXYEARS.slice(0,3).map(y=>`<th>${y}</th>`).join('')}<th>Deadline</th></tr></thead><tbody>${TAXWHO.map(w=>`<tr><td><b>${esc(w)}</b></td>${TAXYEARS.slice(0,3).map(y=>{const k=slipKey(w,y),v=S.taxstatus[k]||(w==='TJ'&&y==='2023'?'Filed':'Not started'),c=/Filed|Assessed|Not required/.test(v)?'#3fbf5f':/CPA|Gathering/.test(v)?'#ffb703':'#ff5d73';return `<td><select data-ts="${esc(k)}" style="border-left:5px solid ${c};font-size:14px;min-height:38px">${TSTAT.map(s=>`<option ${s===v?'selected':''}>${esc(s)}</option>`).join('')}</select></td>`}).join('')}<td class="small muted">${esc(due[w])}</td></tr>`).join('')}</tbody></table>`;
+  $('#taxMatrix').innerHTML=`<table class="stack"><thead><tr><th>Who</th>${TAXYEARS.slice(0,3).map(y=>`<th>${y}</th>`).join('')}<th>Deadline</th></tr></thead><tbody>${(CORP?['Corporation']:TAXWHO).map(w=>`<tr><td><b>${esc(w)}</b></td>${TAXYEARS.slice(0,3).map(y=>{const k=slipKey(w,y),v=S.taxstatus[k]||(w==='TJ'&&y==='2023'?'Filed':'Not started'),c=/Filed|Assessed|Not required/.test(v)?'#3fbf5f':/CPA|Gathering/.test(v)?'#ffb703':'#ff5d73';return `<td><select data-ts="${esc(k)}" style="border-left:5px solid ${c};font-size:14px;min-height:38px">${TSTAT.map(s=>`<option ${s===v?'selected':''}>${esc(s)}</option>`).join('')}</select></td>`}).join('')}<td class="small muted">${esc(due[w])}</td></tr>`).join('')}</tbody></table>`;
   // slips for selected person/year
   const L=S.slips.filter(s=>s.person===taxWho&&String(s.year)===taxYear);
   const cp=Object.values(S.corpPayouts||{}).flat().filter(p=>String(p.date).startsWith(taxYear)),own=id=>id==='tjcorp'?'TJ':'Ola',fromCorp=Object.entries(S.corpPayouts||{}).flatMap(([id,L])=>own(id)===taxWho?L.filter(p=>String(p.date).startsWith(taxYear)):[]);
@@ -1439,7 +1449,7 @@ function accSums(){const set=(id,t)=>{const e=document.getElementById(id);if(e&&
     if(typeof ladder==='function'){const L=ladder(),i=L.findIndex(x=>!x[2]);set('sumLadder',i<0?'all done':`Step ${i+1}: ${L[i][0]}`)}
     if(typeof riskProfile==='function'){const p=riskProfile();set('sumProfile',p?p.name+' · '+p.equity+'% stocks long-term':'take the 4-question quiz')}
     if(typeof REVIEW!=='undefined'){const r=Object.values(S.invest?.reviewed||{}).filter(Boolean).length,n=REVIEW.reduce((a,x)=>a+x[1].length,0);set('sumReview',`${r} of ${n} checked`)}
-    set('sumIncome',`${$m(b.income)}/mo take-home · ${$m(b.fixed)} bills`);
+    set('sumIncome',CORP?`${$m(b.income)}/mo revenue · ${$m(b.fixed)} costs`:`${$m(b.income)}/mo take-home · ${$m(b.fixed)} bills`);
     set('sumTransfers',`${$m(b.plan)}/mo · today ${$m(b.dailyStart)}`);
     set('sumCats',Object.keys(cb).length?`${Object.keys(cb).length} limits set`:'none set');
     set('sumHH',$('#hhEmail')?.textContent||'');
@@ -1637,7 +1647,7 @@ async function snapNW(){if(!db||!S.canWrite||!S.loaded)return;const n=netWorth()
   if(cur&&cur.nw===data.nw&&cur.cash===data.cash)return;try{await write('nwhist/'+d,data)}catch(e){}}
 function nwChart(svg,small){
   const pts=[...S.nwhist].sort((a,b)=>a.id<b.id?-1:1).slice(-365);if(!svg)return;
-  if(pts.length<2){svg.innerHTML=`<text x="50%" y="55%" text-anchor="middle" fill="currentColor" opacity=".55" font-size="13">${small?'History starts tomorrow':'Your net worth line starts after your second day.'}</text>`;return}
+  if(pts.length<2){svg.innerHTML=`<text x="50%" y="55%" text-anchor="middle" fill="currentColor" opacity=".55" font-size="13">${small?'History starts tomorrow':(CORP?'Your corp equity line starts after your second day.':'Your net worth line starts after your second day.')}</text>`;return}
   const W=svg.clientWidth||600,H=svg.clientHeight||(small?70:220),P=small?{l:4,r:4,t:6,b:6}:{l:70,r:12,t:12,b:24};
   const v=pts.map(p=>+p.nw||0),mx=Math.max(...v),mn=Math.min(...v),pad=(mx-mn)*.15||1000,lo=mn-pad,hi=mx+pad;
   const x=i=>P.l+i/(pts.length-1)*(W-P.l-P.r),y=val=>P.t+(1-(val-lo)/(hi-lo))*(H-P.t-P.b);
@@ -1657,7 +1667,7 @@ function acctRow(a){
 }
 function renderAccounts(){
   const n=netWorth(),pts=[...S.nwhist].sort((a,b)=>a.id<b.id?-1:1),first=pts[0],ch=first?n.nw-(+first.nw||0):0;
-  $('#acTiles').innerHTML=[[n.nw>=0?'t2':'t4','Net worth',(n.nw<0?'−':'')+$m(Math.abs(n.nw)),first&&pts.length>1?`${ch>=0?'up':'down'} ${$m(Math.abs(ch))} since ${first.id}`:'what you own minus what you owe'],['t3','Cash in accounts',$m(n.cash),`${S.accounts.length} account${S.accounts.length===1?'':'s'}`],['t1','Investments',$m(n.inv),n.unvested?`+ ${$m(n.unvested)} unvested shares, not counted until they vest`:'from the Invest page'],['t4','Debts',$m(n.debt),'from Debts & goals']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
+  const ceq=CORP?corpEquity().eq:n.nw;$('#acTiles').innerHTML=[[ceq>=0?'t2':'t4',CORP?'Corp equity':'Net worth',(ceq<0?'−':'')+$m(Math.abs(ceq)),CORP?'owns minus owes, incl. shareholder loan':first&&pts.length>1?`${ch>=0?'up':'down'} ${$m(Math.abs(ch))} since ${first.id}`:'what you own minus what you owe'],['t3','Cash in accounts',$m(n.cash),`${S.accounts.length} account${S.accounts.length===1?'':'s'}`],['t1','Investments',$m(n.inv),n.unvested?`+ ${$m(n.unvested)} unvested shares, not counted until they vest`:'from the Invest page'],['t4','Debts',$m(n.debt),'from Debts & goals']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
   nwChart($('#nwChart'));nwro.observe($('#nwChart'));
   const ic=idleCash(),buf=cashBuffer(),cards=S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0).sort(byAvalanche),cardBal=cards.reduce((s,d)=>s+(+d.balance||0),0);
   $('#idleBox').innerHTML=ic.excess>100?`<b>${esc($m(ic.excess))} is sitting idle</b> above your ${esc($m(buf))} buffer in accounts that pay little or no interest.<br>${cardBal?`Putting it on ${esc(cards[0].name)} (~${esc(String(estRate(cards[0])))}%) would save about <b>${esc($m(Math.min(ic.excess,cardBal)*estRate(cards[0])/100))} a year</b> in interest.`:`Moving it to a high-interest savings account (~2.5%) would earn about <b>${esc($m(ic.excess*.025))} a year</b>.`}`:`<b>Nice:</b> your spending accounts hold about your ${esc($m(buf))} buffer, so no money is sitting idle.`;
@@ -1747,7 +1757,7 @@ const X=(path,label)=>`<button type="button" class="x" data-del="${esc(path)}" a
 let undoFn=null,undoT=null;
 function offerUndo(text,fn){undoFn=fn;$('#undoTxt').textContent=text;$('#undo').classList.add('on');clearTimeout(undoT);undoT=setTimeout(()=>{$('#undo').classList.remove('on');undoFn=null},8000)}
 $('#undoBtn').addEventListener('click',async()=>{const f=undoFn;undoFn=null;$('#undo').classList.remove('on');if(f){try{await f();toast('Restored')}catch(e){}}});
-const DELCOL={policies:'policies',checks:'checks',tasks:'tasks',log:'log',goals:'goals',holdings:'holdings',debts:'debts',contribs:'contribs',slips:'slips',payments:'payments',inbox:'inbox',accounts:'accounts'};
+const DELCOL={revenue:'revenue',shloans:'shloans',policies:'policies',checks:'checks',tasks:'tasks',log:'log',goals:'goals',holdings:'holdings',debts:'debts',contribs:'contribs',slips:'slips',payments:'payments',inbox:'inbox',accounts:'accounts'};
 const DELNAME={policies:'Policy',checks:'Check',tasks:'Task',log:'Update',goals:'Goal',holdings:'Holding',contribs:'Contribution',slips:'Slip',payments:'Payment',inbox:'Notification',accounts:'Account'};
 function openDebtDel(item,data){
   const d=$('#delDlg');$('#delTitle').textContent='Delete '+item.name+'?';
@@ -1828,7 +1838,8 @@ function fitRules(ctx){
   else if(goal==='mid'&&equity)out.push(rule('fit','Timeline','caution','Needed in 3–5 years','Stocks need 5+ years to ride out a downturn. Use a balanced or bond-heavy mix for this money.'));
   else out.push(rule('fit','Timeline','pass',goal==='long'?'5+ years (retirement)':'Short-term money, low-risk product','The timeline suits this kind of product.'));
   const usListed=ctx.currency==='USD';
-  out.push(rule('fit','Best account','pass',goal==='house'?'FHSA':usListed?'RRSP':'TFSA, then RRSP',
+  if(CORP)out.push(rule('fit','Best account','pass','Inside the corporation','Held in the corporation there is no TFSA or RRSP. Interest is taxed at about 50% and counts toward the $50,000 passive-income limit; Canadian dividends and capital gains are taxed more gently, so broad stock ETFs usually beat bonds and GICs for long-term corporate money.'));
+  else out.push(rule('fit','Best account','pass',goal==='house'?'FHSA':usListed?'RRSP':'TFSA, then RRSP',
     goal==='house'?'The FHSA gives a tax deduction now and tax-free withdrawal for a first home.':usListed?'US-listed products in an RRSP avoid the 15% US tax on dividends that a TFSA can\'t recover. Your RRSP room depends on your returns being filed.':'Growth is tax-free in a TFSA. Use the RRSP when you need the tax deduction (TJ\'s bracket is high).'+(()=>{const y=new Date().getFullYear(),L=['TJ','Ola'].map(w=>{const e=retEsopFor(w,y);return e.total?`${w}'s share plan already puts about ${$m(e.tf)}/yr into the TFSA and ${$m(e.rr)}/yr into the RRSP`:''}).filter(Boolean);return L.length?' '+L.join('; ')+': leave room for it (check room in My CRA).':''})()));
   const rp=riskProfile();
   if(!rp)out.push(rule('fit','Matches your risk profile','caution','Quiz not taken','Take the investor quiz on this page so the app can check this.'));
@@ -2657,7 +2668,7 @@ document.addEventListener('change',async e=>{const k=e.target.dataset?.pk;if(k){
 
 /* ---------- Insurance: your policies, what you'd need, and strategies explained simply ---------- */
 S.policies=S.policies||[];
-const PTYPES=['Group life (through work)','Term life','Whole life (participating)','Universal life','Disability (through work)','Disability (personal)','Critical illness','Mortgage insurance','Other'];
+const PTYPES=CORP?CTYPES_:['Group life (through work)','Term life','Whole life (participating)','Universal life','Disability (through work)','Disability (personal)','Critical illness','Mortgage insurance','Other'];
 const POWN=['TJ','Ola','Joint','Employer','TJ\'s corporation','Ola\'s corporation (future)'];
 const isLife=p=>/life/i.test(p.type)&&!/disab/i.test(p.type),isDis=p=>/disab/i.test(p.type),isCI=p=>/critical/i.test(p.type),isPerm=p=>/whole|universal/i.test(p.type),isGroup=p=>/through work/i.test(p.type)||p.paidBy==='Employer';
 const polCash=()=>S.policies.reduce((a,p)=>a+(+p.cashValue||0),0);
@@ -2678,7 +2689,7 @@ function insStrategies(){const hi=S.debts.some(d=>['card','tax'].includes(d.kind
    ['irp',st('later','Later'),'Insured retirement program (IRP)',`With a well-funded permanent policy, in retirement you can borrow from a bank using the policy's cash value as security. The loan isn't taxed as income, and the insurance pays it back when you die. It can be a tax-efficient extra income stream, but it needs years of large premiums and carries interest-rate risk.`,`Most relevant once Ola is staff and incorporated (around ${olaStaff}).`],
    ['corp',y>=olaStaff?st('now','Look at now'):st('later','From '+olaStaff),'Corporate-owned insurance (Ola\'s future corporation)',`When Ola is staff and has a medical professional corporation, the corporation can own and pay for a permanent policy with corporate dollars (often taxed less than personal income). The cash value grows sheltered from tax, and when she dies the payout goes into the corporation's "capital dividend account", so it can reach the family tax-free. It's a popular wealth tool for incorporated doctors, but it's complex: work with an independent advisor and her accountant.`,`Ola's practice is expected around ${olaStaff}. Nothing to buy before then.`],
    ['tjcorp',st('no','Not a fit now'),'Insurance through TJ\'s consulting corporation',`The same corporate strategy only works when the corporation has steady profits to pay premiums. TJ's corporation has no cash and owes CRA, so it isn't a fit until the CRA balance is cleared and it earns income again.`,'Revisit if the corporation becomes active again.']]}
-function renderInsurance(){const el=$('#insBody');if(!el)return;const N=insNeeds(),P=[...S.policies].sort((a,b)=>(a.insured||'').localeCompare(b.insured||''));
+function renderInsurance(){const el=$('#insBody');if(!el)return;if(CORP){renderCorpInsurance();return}const N=insNeeds(),P=[...S.policies].sort((a,b)=>(a.insured||'').localeCompare(b.insured||''));
   const bar=(need,have)=>{const p=need?Math.min(100,have/need*100):100;return `<div class="meter" style="height:8px;margin-top:4px"><i style="width:${p.toFixed(0)}%;background:${p>=100?'#3fbf5f':p>=50?'#ffb703':'#ff5d73'}"></i></div>`};
   const needRow=(lab,[need,have],unit)=>`<div style="margin:8px 0"><div class="kv"><span>${lab}</span><b>${$m(have)}${unit} of ~${$m(need)}${unit}</b></div>${bar(need,have)}${have<need?`<div class="small muted">Gap about ${$m(need-have)}${unit}</div>`:''}</div>`;
   $('#sumIns').textContent=`${S.policies.length} polic${S.policies.length===1?'y':'ies'} · ${['TJ','Ola'].filter(w=>N[w].groupOnly||N[w].none).length?'work coverage only':'personal cover in place'}`;
@@ -2727,9 +2738,10 @@ function newsFollow(){const own=new Map();
   (S.esop||[]).forEach(e=>{const t=String(e.ticker||'').toUpperCase();if(t)own.set(t,{ticker:t,market:e.market==='US'?'US':'TSX',name:e.employer||''})});
   (S.checks||[]).forEach(c=>{if(!own.has(c.ticker))own.set(c.ticker,{ticker:c.ticker,market:c.currency==='USD'?'US':'TSX',name:c.name||''})});
   const ni=S.settings?.newsInterests||{};(ni.tickers||[]).forEach(t=>{t=String(t).toUpperCase().trim();if(t&&!own.has(t))own.set(t,{ticker:t,market:'',name:''})});
+  if(CORP){const w=[...new Set([...(ni.words||[]),'Canada small business tax','Ontario HST','CRA corporation',...(S.opps||[]).filter(o=>o.star&&!o.hidden).map(o=>o.sector).filter(Boolean)])].slice(0,5);return {tickers:[...own.values()].filter(t=>S.holdings.some(h=>String(h.ticker||'').toUpperCase()===t.ticker)||(S.checks||[]).some(c=>c.ticker===t.ticker)).slice(0,10),words:w}}
   return {tickers:[...own.values()].slice(0,10),words:(ni.words||[]).slice(0,5)}}
 /* why it matters to *you*, from your own numbers */
-function newsMeaning(i){const t=(i.title+' '+i.summary).toLowerCase(),loc=S.debts.find(d=>d.kind==='loc'&&(+d.balance||0)>0),house=S.goals.find(g=>g.id==='house'),cards=S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0);
+function newsMeaning(i){if(CORP&&!(i.topic==='invest'||i.ticker))return corpNewsMeaning(i);const t=(i.title+' '+i.summary).toLowerCase(),loc=S.debts.find(d=>d.kind==='loc'&&(+d.balance||0)>0),house=S.goals.find(g=>g.id==='house'),cards=S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0);
   if(i.topic==='invest'||i.ticker){const tk=i.ticker||'',v=tk?holdingValue(tk):0,emp=(S.esop||[]).some(e=>(e.ticker||'').toUpperCase()===tk);
     return `${emp?`This is ${tk}, your employer and your ESOP shares`:v>0?`You own ${tk} (about ${$m(v)})`:`You follow ${tk||'this'}`}. One day's news rarely matters for long-term money: no need to act unless your plan changes.`}
   if(i.topic==='rates'){if(/rate|bank of canada|prime/.test(t)&&loc){const per=loc.balance*0.0025/12;return `Your line of credit (${$m(loc.balance)} at ${loc.rate??'?'}%) usually moves with the prime rate. Each 0.25% change is about ${$m(per)} a month in interest.${cards.length?' Your card rates don\'t change.':''}`}
@@ -2753,10 +2765,10 @@ function newsRelevant(i){const t=(i.title+' '+(i.summary||'')).toLowerCase();
 function newsImportant(i){const t=(i.title+' '+i.summary).toLowerCase();return (i.source==='Bank of Canada'&&/policy rate|overnight rate|rate announcement/.test(t))||((i.source==='Canada Revenue Agency'||i.source==='Finance Canada')&&/deadline|rrsp|tfsa|fhsa|benefit|limit/.test(t))}
 let newsTried=0;
 async function loadNews(force){if(newsBusy||!window.OMP?.news)return;const msg=$('#newsMsg');
-  try{const c=JSON.parse(localStorage.getItem('omp-news')||'null');if(!force&&c&&Date.now()-c.at<3*3600e3){NEWS=c.data;renderNews();return}}catch(e){}
+  try{const c=JSON.parse(localStorage.getItem('omp-news'+(CORP?'-'+PROFILE:''))||'null');if(!force&&c&&Date.now()-c.at<3*3600e3){NEWS=c.data;renderNews();return}}catch(e){}
   if(!force&&Date.now()-newsTried<60e3)return;newsTried=Date.now();
   newsBusy=true;msg.textContent='Getting the latest news…';
-  try{const d=await OMP.news(newsFollow());NEWS=d;try{localStorage.setItem('omp-news',JSON.stringify({at:Date.now(),data:d}))}catch(e){}renderNews();
+  try{const d=await OMP.news(newsFollow());NEWS=d;try{localStorage.setItem('omp-news'+(CORP?'-'+PROFILE:''),JSON.stringify({at:Date.now(),data:d}))}catch(e){}renderNews();
     const seen=S.settings?.newsNotified||{},imp=(d.items||[]).filter(i=>newsImportant(i)&&!seen[newsId(i)]&&Date.now()-Date.parse(i.date||0)<10*864e5);
     if(imp.length&&S.canWrite){const map={...seen};imp.forEach(i=>map[newsId(i)]=1);await write('app/settings',{newsNotified:map},true);
       imp.slice(0,3).forEach(i=>notify('📰 '+i.title.slice(0,90),newsMeaning({...i,topic:classify(i)}),[],'news'))}}
@@ -3309,7 +3321,7 @@ async function corpSetup(){if(!CORP||!S.canWrite)return;if(!S.settings){await wr
     await write('goals/emergency',{name:'Operating reserve (3–6 months of costs)',target:0,current:0,kind:'emergency'});await write('goals/house',{name:'Opportunity fund',target:0,current:0,kind:'opportunity'})}
   if(!(S.profiles||{})[PROFILE])await write('app/profiles',{[PROFILE]:{name:PROFS[PROFILE].name,owner:PROFS[PROFILE].owner,kind:PROFS[PROFILE].kind,status:PROFILE==='olacorp'?'planned':'inactive',yearEnd:'12-31',startYear:PROFILE==='olacorp'?2029:null,hst:'none'}},true)}
 /* header strip + More-menu switcher */
-function renderProfileUI(){const P=profMeta(PROFILE);document.body.classList.toggle('corp',CORP);
+function renderProfileUI(){const P=profMeta(PROFILE);document.body.classList.toggle('corp',CORP);document.body.classList.toggle('lite',LITE);applyCorpText();
   let strip=$('#profStrip');if(!strip){strip=document.createElement('div');strip.id='profStrip';document.querySelector('header')?.after(strip)}
   strip.hidden=!CORP;if(CORP)strip.innerHTML=`<span>${P.icon} <b>${esc(P.name)}</b> <span class="muted small">${esc({inactive:'inactive',planned:'planned'+(P.startYear?' for '+P.startYear:''),active:'active'}[P.status]||'')}</span></span><button type="button" class="ghost" data-prof="home" style="min-height:30px;padding:2px 12px">🏠 Back to Household</button>`;
   let box=$('#profSwitch');if(!box){box=document.createElement('div');box.id='profSwitch';$('#morePanel')?.prepend(box)}
@@ -3351,12 +3363,6 @@ function corpDeadlines(meta){const ye=(meta.yearEnd||'12-31').split('-').map(Num
 function corpPassive(){const inv=portfolio(),val=inv.value+inv.unvested,est=Math.round(val*.05),cut=Math.max(0,(est-CORPTAX.passiveThr)*5),limit=Math.max(0,CORPTAX.sbdLimit-cut);return {val,est,cut,limit,extraTax:Math.round(Math.min(cut,CORPTAX.sbdLimit)*(CORPTAX.gen-CORPTAX.sbr))}}
 
 /* ---------- Today: corporate snapshot (corp) / your corporations (household) ---------- */
-function renderCorpToday(){const el=$('#corpToday');if(!el||!CORP)return;const P=profMeta(PROFILE),n=netWorth(),cra=S.debts.filter(d=>d.kind==='tax').reduce((a,d)=>a+(+d.balance||0),0),dl=corpDeadlines(P).slice(0,3),pa=corpPassive();
-  el.innerHTML=`<div class="row"><h3 style="margin:0">${P.icon} ${esc(P.name)}</h3><span class="pill">${esc(P.status||'')}</span></div>
-   <div class="grid g3" style="margin-top:8px"><div class="tile t1"><div class="k">Cash in the corp</div><div class="v" style="font-size:24px">${$m(n.cash)}</div></div><div class="tile ${cra?'t4':'t3'}"><div class="k">Owed to CRA</div><div class="v" style="font-size:24px">${$m(cra)}</div></div><div class="tile t2"><div class="k">Corp investments</div><div class="v" style="font-size:24px">${$m(pa.val)}</div></div></div>
-   <h4 style="margin:12px 0 4px">Coming up</h4>${dl.map(d=>`<div class="kv small"><span>${esc(d.text)}</span><b>${esc(d.date)}${d.days<=30?` <span class="pill p-y">${d.days} days</span>`:''}</b></div>`).join('')||'<p class="small muted">Set the year-end under Taxes.</p>'}
-   ${PROFILE==='olacorp'?`<p class="small muted" style="margin:10px 0 0">A medical professional corporation can practise medicine and invest its spare money, but it can't run unrelated businesses. Those need a separate company (often owned by a holding company).</p>`:''}
-   ${PROFILE==='tjcorp'&&cra?`<p class="small" style="margin:10px 0 0">First job: clear the CRA balance. Interest on it isn't deductible and keeps growing daily.</p>`:''}`}
 let corpsT=0;
 async function renderCorpsHome(){const el=$('#corpsHome');if(!el||CORP||!RAWDB)return;if(Date.now()-corpsT<4000&&el.dataset.done)return;corpsT=Date.now();
   const read=async p=>{try{const s=await RAWDB.collection(p).get();return s.docs.map(d=>({id:d.id,...d.data()}))}catch(e){return[]}};
@@ -3447,13 +3453,15 @@ function renderOpps(){const el=$('#oppBody');if(!el||!CORP)return;const pr=oppPr
        <div style="margin-top:4px">${(o.sources||[]).filter(s=>/^https:\/\//.test(s.url||'')).slice(0,4).map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="pill" style="margin:2px 4px 0 0;text-decoration:none">${esc(String(s.title||s.url).slice(0,40))}</a>`).join('')}</div>
        <div class="muted" style="margin-top:4px">Found ${esc(o.found||'')}. Score (each counts equally): money ${Math.round(o._s.capF*100)}%, effort ${Math.round(o._s.effF*100)}%, risk ${Math.round(o._s.risk*100)}%, payback ${Math.round(o._s.pbF*100)}%, skills ${Math.round(o._s.sk*100)}%, profit ${o._s.profF==null?'not added yet':Math.round(o._s.profF*100)+'%'}.</div></div></details>
      ${o.more?`<details class="ofold" data-ofold="${esc(o.id)}" style="margin-top:8px" ${oppFold.has(o.id)?'open':''}><summary class="small"><b>🔍 Warren's deeper look</b> <span class="muted">${esc(o.moreAt||'')}</span><div class="muted ofold-pre">${esc(String(o.more).replace(/[#*_>`-]+/g,' ').replace(/\s+/g,' ').slice(0,220))}… <u>Read full answer</u></div></summary><div class="ai" style="margin-top:6px">${mdLite(o.more)}</div><button type="button" class="ghost small" data-ofoldhide="${esc(o.id)}" style="min-height:30px;margin-top:6px">▲ Hide Warren's answer</button></details>`:''}
-     <div class="chips" style="margin-top:6px"><button type="button" class="ghost small" data-ostar="${esc(o.id)}" style="min-height:30px">${o.star?'★ Shortlisted':'☆ Shortlist'}</button>${sample?`<button type="button" class="ghost small" data-omore="${esc(o.id)}" style="min-height:30px">🔍 ${o.more?'Ask again':'Tell me more'}</button>`:''}<button type="button" class="ghost small" data-ohide="${esc(o.id)}" style="min-height:30px">✕ Not for us</button><button type="button" class="ghost small" data-oclose="${esc(o.id)}" style="min-height:30px">▲ Collapse</button></div><div data-oout="${esc(o.id)}"></div></details>`};
+     <div class="chips" style="margin-top:6px"><button type="button" class="ghost small" data-ostar="${esc(o.id)}" style="min-height:30px">${o.star?'★ Shortlisted':'☆ Shortlist'}</button>${sample?`<button type="button" class="ghost small" data-omore="${esc(o.id)}" style="min-height:30px">🔍 ${o.more?'Ask again':'Tell me more'}</button>`:''}<button type="button" class="ghost small" data-ohide="${esc(o.id)}" style="min-height:30px">✕ Not for us</button><button type="button" class="ghost small" data-oclose="${esc(o.id)}" style="min-height:30px">▲ Collapse</button><button type="button" class="ghost small" data-odel="${esc(o.id)}" style="min-height:30px;color:#e23c55" aria-label="Delete this idea">🗑 Delete</button></div><div data-oout="${esc(o.id)}"></div></details>`};
   el.innerHTML=`<p class="small muted" style="margin:0 0 8px">Warren searches current opportunities in every sector, with sources. The app ranks them equally on money needed, effort, risk, payback, skills fit and profit, and works out the best time to start from your household's finances${st?` (as of ${new Date(st.at).toLocaleDateString('en-CA')})`:' (open the Household profile once so it can read them)'}. Earnings are estimates to research, not promises or advice.</p>
-   <div class="form"><label>Most you'd put in: <b>${$m(pr.maxCapital)}</b><input type="range" min="0" max="500000" step="5000" value="${pr.maxCapital}" data-op="maxCapital"></label><label>Hours a week you could give: <b>${pr.hours}</b><input type="range" min="0" max="40" step="1" value="${pr.hours}" data-op="hours"></label><label>Monthly profit that would make it worth it: <b>${$m(pr.profitTarget)}</b><input type="range" min="500" max="20000" step="500" value="${pr.profitTarget}" data-op="profitTarget"></label></div>
+   <div class="form oppForm"><label>Most you'd put in: <b>${$m(pr.maxCapital)}</b><input type="range" min="0" max="500000" step="5000" value="${pr.maxCapital}" data-op="maxCapital"></label><label>Hours a week you could give: <b>${pr.hours}</b><input type="range" min="0" max="40" step="1" value="${pr.hours}" data-op="hours"></label><label>Monthly profit that would make it worth it: <b>${$m(pr.profitTarget)}</b><input type="range" min="500" max="20000" step="500" value="${pr.profitTarget}" data-op="profitTarget"></label></div>
    <details id="oppSecs" style="margin:6px 0" ${oppSecsOpen?'open':''}><summary class="small"><b id="oppSecN">Sectors (${pr.sectors.length} of ${SECTORS.length})</b></summary><div class="chips" style="margin-top:6px">${SECTORS.map(x=>`<label class="pill" style="cursor:pointer"><input type="checkbox" data-osec="${esc(x)}" ${pr.sectors.includes(x)?'checked':''} style="width:14px;min-height:0;margin-right:4px">${esc(x)}</label>`).join('')}</div></details>
    <div class="row" style="margin:8px 0;flex-wrap:wrap;gap:6px"><button type="button" class="go" id="oppFind" ${oppBusy?'disabled':''}>🔎 ${L.length?'Find more ideas':'Find opportunities'}</button>${missing?`<button type="button" class="ghost" id="oppEarn" ${oppBusy?'disabled':''}>💵 Add earnings to saved ideas (${missing} missing)</button>`:''}<span class="small muted" id="oppMsg" style="flex-basis:100%">${esc(oppMsgText)}</span></div>
    ${L.length?`<div class="seg" style="margin:4px 0 8px">${[['best','Best'],['profit','Profit'],['capital','Cheapest'],['effort','Easiest'],['soonest','Soonest']].map(([k,l])=>`<a href="#" data-osort="${k}" class="${oppSort===k?'on':''}">${l}</a>`).join('')}</div><div class="row" style="margin:0 0 6px"><span class="small muted">Tap an idea to open it.</span><button type="button" class="ghost small" id="oppCollapse" style="min-height:30px">Collapse all</button></div>`:''}
-   ${L.map(card).join('')}`}
+   ${L.map(card).join('')}
+   ${(()=>{const H=(S.opps||[]).filter(o=>o.hidden);return H.length?`<details class="grp" style="margin-top:10px"><summary class="small"><b>Hidden ideas (${H.length})</b></summary>${H.map(o=>`<div class="kv small"><span>${esc(o.name)}</span><span class="chips"><button type="button" class="ghost small" data-ounhide="${esc(o.id)}" style="min-height:28px">Bring back</button><button type="button" class="ghost small" data-odel="${esc(o.id)}" style="min-height:28px;color:#e23c55">🗑 Delete</button></span></div>`).join('')}</details>`:''})()}
+   ${(S.opps||[]).some(o=>!o.star)?`<div class="row" style="margin-top:10px;justify-content:flex-end"><button type="button" class="ghost small" id="oppClear" style="color:#e23c55;min-height:30px">Clear all except shortlisted</button></div>`:''}`}
 function oppContext(){const P=profMeta(PROFILE),st=S.standing||{};return {profile:P.name,owner:P.owner,corpKind:P.kind==='mpc'?'Ontario medical professional corporation (MPC): may only practise medicine plus related activities and passive investing':'Ontario consulting corporation (IT business analysis), currently '+(P.status||'inactive'),
   ownerBackground:P.owner==='TJ'?'IT business analyst at a large bank (BMO), former independent BA contractor':'Obstetrics & gynaecology surgical resident, expected staff physician ~'+(st.olaStaffYear||2029),household:{cash:st.cash,investments:st.investments,highInterestDebt:st.highDebt,debtFree:st.debtFree,emergencyFull:st.emergencyFull,monthlyToDebtNow:st.attackMonthly},
   maxCapital:oppPrefs().maxCapital,hoursPerWeek:oppPrefs().hours,location:'Toronto, Ontario, Canada'}}
@@ -3511,11 +3519,195 @@ document.addEventListener('click',async e=>{if(e.target.closest('#oppFind')){fin
   const fh=e.target.closest('[data-ofoldhide]');if(fh){const d=fh.closest('details.ofold');if(d)d.open=false;oppFold.delete(fh.dataset.ofoldhide);d?.closest('details.opp')?.scrollIntoView({behavior:'smooth',block:'nearest'});return}
   const oc=e.target.closest('[data-oclose]');if(oc){const d=oc.closest('details.opp');if(d)d.open=false;oppOpen.delete(oc.dataset.oclose);oppSaveOpen();d?.scrollIntoView({behavior:'smooth',block:'nearest'});return}
   if(e.target.closest('#oppCollapse')){$$('#oppBody details.opp').forEach(d=>d.open=false);oppOpen.clear();oppFold.clear();oppSaveOpen();return}
-  if(e.target.closest('#oppEarn')){fillEarnings();return}});
+  if(e.target.closest('#oppEarn')){fillEarnings();return}
+  const od=e.target.closest('[data-odel]');if(od){if(!S.canWrite)return;const o=S.opps.find(x=>x.id===od.dataset.odel);if(!o)return;const {id,...d}=o;try{await db.doc('opps/'+id).delete();oppOpen.delete(id);offerUndo('Deleted '+o.name,()=>write('opps/'+id,d))}catch(err){toast('Could not delete')}return}
+  const ou=e.target.closest('[data-ounhide]');if(ou){write('opps/'+ou.dataset.ounhide,{hidden:false},true).catch(()=>{});return}
+  if(e.target.closest('#oppClear')){if(!S.canWrite)return;const all=(S.opps||[]).filter(o=>!o.star);if(!all.length||!confirm(`Delete ${all.length} idea${all.length===1?'':'s'} that aren't shortlisted? You'll have a few seconds to undo.`))return;
+    for(const o of all){try{await db.doc('opps/'+o.id).delete()}catch(err){}}offerUndo(`${all.length} ideas deleted`,async()=>{for(const {id,...d} of all)await write('opps/'+id,d)});return}});
 document.addEventListener('toggle',e=>{const d=e.target;if(!d.matches)return;if(d.matches('details.opp')){d.open?oppOpen.add(d.dataset.oid):oppOpen.delete(d.dataset.oid);oppSaveOpen()}else if(d.matches('details.ofold')){d.open?oppFold.add(d.dataset.ofold):oppFold.delete(d.dataset.ofold)}},true);
 document.addEventListener('input',e=>{const k=e.target.dataset?.op;if(!k)return;const v=+e.target.value;const lab=e.target.closest('label')?.querySelector('b');if(lab)lab.textContent=k==='hours'?v:$m(v);clearTimeout(window.__opT);window.__opT=setTimeout(()=>write('app/oppprefs',{...oppPrefs(),[k]:v}).then(renderOpps).catch(()=>{}),500)});
 let oppSecsOpen=false;document.addEventListener('toggle',e=>{if(e.target.id==='oppSecs')oppSecsOpen=e.target.open},true);
 document.addEventListener('change',e=>{const x=e.target.dataset?.osec;if(!x)return;oppSecsOpen=true;const pr=oppPrefs(),set=new Set(pr.sectors);e.target.checked?set.add(x):set.delete(x);const n=$('#oppSecN');if(n)n.textContent=`Sectors (${set.size} of ${SECTORS.length})`;write('app/oppprefs',{...pr,sectors:SECTORS.filter(s=>set.has(s))}).catch(()=>{})});
+
+/* ===================== CORPORATE PROFILES: business versions of every page ===================== */
+const LITE=PROFILE==='olacorp';
+const corpHst=()=>{const m=profMeta(PROFILE);return m.hst&&m.hst!=='none'};
+const ymPrev=k=>{const [y,m]=k.split('-').map(Number),d=new Date(y,m-2,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
+const ymName=k=>{const [y,m]=k.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('en-CA',{month:'long',year:'numeric'})};
+/* profit and loss for one month: revenue you logged (or bank deposits) minus business expenses */
+function corpMonth(k){k=k||todayStr().slice(0,7);const rev=(S.revenue||[]).filter(r=>String(r.date||'').startsWith(k)),logged=rev.reduce((a,r)=>a+(+r.amount||0),0),hst=rev.reduce((a,r)=>a+(+r.hst||0),0);
+  let deposits=0,exp=0;for(const t of monthTx(k)){const a=+t.amt||0;if(t.cat==='Income'){if(a<0)deposits+=-a;continue}if(EXCL.has(t.cat)||NODBL.has(t.cat))continue;if(a>0)exp+=a}
+  const revenue=rev.length?logged:deposits,profit=revenue-exp,taxAside=Math.max(0,profit)*CORPTAX.sbr,paid=(S.payouts||[]).filter(p=>String(p.date||'').startsWith(k)).reduce((a,p)=>a+(+p.amount||0),0);
+  return {k,revenue,fromLog:rev.length>0,exp,profit,taxAside,hst,paid,left:profit-taxAside-paid,rev}}
+/* typical monthly costs: last 3 full months of expenses, or the fixed costs in Budget setup */
+function corpMonthlyCosts(){const cur=todayStr().slice(0,7),ks=Object.keys(S.months||{}).filter(k=>k<cur).sort().slice(-3);let t=0,n=0;for(const k of ks){const e=corpMonth(k).exp;if(e>0){t+=e;n++}}
+  const fixed=(S.settings?.fixed||[]).reduce((a,f)=>a+(+f.amount||0),0)+debtPayments();return Math.round(Math.max(n?t/n:0,fixed))}
+function corpRunway(){const n=netWorth(),c=corpMonthlyCosts();return {cash:n.cash,costs:c,months:c>0?n.cash/c:null}}
+/* shareholder loan: money between you and the corporation. Repayments clear the oldest withdrawals first. */
+function corpYearEndFor(dateStr){const [mm,dd]=String(profMeta(PROFILE).yearEnd||'12-31').split('-').map(Number),d=new Date(dateStr+'T12:00');let ye=new Date(d.getFullYear(),mm-1,dd);if(d>ye)ye=new Date(d.getFullYear()+1,mm-1,dd);return ye}
+function shlStatus(){const L=[...(S.shloans||[])].sort((a,b)=>String(a.date).localeCompare(String(b.date)));const open=[];let owedToYou=0;
+  for(const l of L){let a=+l.amount||0;if(l.dir==='fromCorp'){if(owedToYou>0){const u=Math.min(owedToYou,a);owedToYou-=u;a-=u}if(a>0)open.push({date:l.date,amount:a,note:l.note||''})}
+    else{while(a>0&&open.length){const o=open[0],u=Math.min(o.amount,a);o.amount-=u;a-=u;if(o.amount<=.005)open.shift()}owedToYou+=a}}
+  const now=new Date();open.forEach(o=>{const ye=corpYearEndFor(o.date),dl=new Date(ye.getFullYear()+1,ye.getMonth(),ye.getDate());o.deadline=dl.toISOString().slice(0,10);o.days=Math.round((dl-now)/864e5)});
+  const youOwe=open.reduce((a,o)=>a+o.amount,0);return {owedToYou:Math.round(owedToYou*100)/100,youOwe:Math.round(youOwe*100)/100,open}}
+function corpEquity(){const n=netWorth(),sh=shlStatus();return {eq:n.nw-sh.owedToYou+sh.youOwe,cash:n.cash,inv:n.inv,debt:n.debt,sh}}
+/* where spare money goes, in order: CRA & business debt → operating reserve → opportunity fund → corporate investing */
+function corpFlowSim(monthly){const debts=attackDebts().map(d=>({b:+d.balance||0,r:estRate(d)/1200,m:+d.payment||0}));const costs=corpMonthlyCosts(),res=S.goals.find(g=>g.id==='emergency'),opp=S.goals.find(g=>g.id==='house');
+  const resTarget=+res?.target||costs*3,star=(S.opps||[]).filter(o=>o.star&&!o.hidden).sort((a,b)=>(+a.capitalLow||0)-(+b.capitalLow||0))[0],oppTarget=+opp?.target||+star?.capitalLow||0;
+  let r=+res?.current||0,o=+opp?.current||0,m=0,debtM=debts.some(d=>d.b>.5)?null:0,resM=r>=resTarget?0:null,oppM=!oppTarget||o>=oppTarget?(oppTarget?0:null):null,interest=0;
+  while(m<120&&(debtM==null||resM==null||(oppTarget&&oppM==null))){m++;let cash=Math.max(0,monthly);
+    for(const d of debts){if(d.b<=.5)continue;const i=d.b*d.r;interest+=i;d.b+=i;const pay=Math.min(d.b,d.m);d.b-=pay}
+    for(const d of debts.filter(d=>d.b>.5).sort((a,b)=>b.r-a.r)){const pay=Math.min(d.b,cash);d.b-=pay;cash-=pay}
+    if(debtM==null&&!debts.some(d=>d.b>.5))debtM=m;
+    if(debtM!=null&&cash>0&&r<resTarget){const x=Math.min(resTarget-r,cash);r+=x;cash-=x}if(resM==null&&r>=resTarget-.5)resM=m;
+    if(resM!=null&&cash>0&&oppTarget&&o<oppTarget){const x=Math.min(oppTarget-o,cash);o+=x;cash-=x}if(oppTarget&&oppM==null&&o>=oppTarget-.5)oppM=m}
+  return {monthly,debtM,resM,oppM,resTarget,oppTarget,star,interest:Math.round(interest)}}
+function corpFlowDefault(){const st=S.settings||{},rev=+st.income?.TJ||0,fixed=(st.fixed||[]).reduce((a,f)=>a+(+f.amount||0),0),dp=debtPayments(),pl=(st.plan||[]).reduce((a,p)=>a+(+p.amount||0),0);
+  if(pl>0)return Math.round(pl);const pre=rev-fixed-dp;return Math.max(0,Math.round(pre-Math.max(0,pre)*CORPTAX.sbr))}
+const corpWhen=m=>m==null?'not within 10 years':m===0?'done':addMonths(m),roadWhen=m=>m==null?'Later':m===0?'Done':addMonths(m);
+/* the roadmaps */
+function corpRoadmap(){const y=new Date().getFullYear();
+  if(PROFILE==='olacorp'){const Y=+(S.standing?.olaStaffYear||profMeta('olacorp').startYear||2029),now=y;
+    const L=[['Now','Residency: no corporation yet','Residents are paid as employees, so there is nothing to incorporate. The household plan does the work for now.',now<Y],
+      [`${Y}`,'Line up the team','An accountant and a lawyer who set up medical corporations. Ask about CPSO rules and how OHIP will pay you.',false],
+      [`${Y}`,'Insurance before you incorporate','Keep CMPA (malpractice) and get personal disability insurance while you are still healthy and newly staff. It is cheaper to buy early.',false],
+      [`${Y}`,'Incorporate the medical corporation','Ontario articles, a CPSO certificate of authorization, a corporate bank account, then tell OHIP to pay the corporation.',false],
+      [`${Y+1}`,'Pay yourself on purpose','Each year pick salary, dividends or a mix (the calculator under Taxes). Leave spare money in the corporation: it is taxed at only 11.2% while it stays there.',false],
+      [`${Y+2}`,'Invest what you leave in','Invest the corporation\'s spare money and watch the $50,000 passive-income limit.',false],
+      ['Later','Other businesses go in a separate company','A medical corporation can\'t run unrelated businesses. New ventures need their own company, often owned by a holding company.',false]];
+    const nowI=Math.max(0,L.findIndex(x=>x[3]));return {title:'Roadmap',sum:`Starts ~${Y}: ${L[1][1]}`,steps:L.map((x,i)=>({yr:x[0],t:x[1],d:x[2],st:i<nowI?'done':i===nowI?'now':''}))}}
+  const f=corpFlowSim(corpFlowDefault()),cra=S.debts.filter(d=>d.kind==='tax'&&(+d.balance||0)>0),filed=['2023','2024','2025'].every(yr=>/Filed|Assessed|Not required/.test(S.taxstatus?.[slipKey('Corporation',yr)]||''));
+  const L=[['Now','Get current with CRA filings','File any overdue T2 returns (and HST if registered) with one accountant. Penalties stop growing once you file.',filed],
+    [cra.length?roadWhen(f.debtM):'Done','Clear the CRA balance','CRA interest is not deductible and compounds daily, so it comes first.',!cra.length],
+    [roadWhen(f.resM),'Build the operating reserve',`${$m(f.resTarget)} (about 3 months of costs) so a slow month never means borrowing.`,f.resM===0],
+    [f.oppTarget?roadWhen(f.oppM):'Later','Fund your first opportunity',f.star?`Shortlisted: ${f.star.name} (needs about ${$m(f.star.capitalLow||0)}).`:'Shortlist an idea under Business opportunities and the app works out when you can afford it.',false],
+    ['Every year','Pay yourself on purpose','Pick salary, dividends or a mix each year with the calculator under Taxes, and log what you pay.',(S.payouts||[]).length>0],
+    ['Later','Invest retained earnings','Invest spare money in the corporation and watch the $50,000 passive-income limit.',false]];
+  const nowI=L.findIndex(x=>!x[3]);return {title:'Corporate roadmap',sum:nowI<0?'All steps done':`Step ${nowI+1} of ${L.length}: ${L[nowI][1]}`,steps:L.map((x,i)=>({yr:x[0],t:x[1],d:x[2],st:x[3]?'done':i===nowI?'now':''}))}}
+const roadHTML=R=>R.steps.map(p=>`<div class="step ${p.st}"><div class="yr">${esc(p.yr)}</div><div class="dot"></div><div><b>${esc(p.t)}</b><div class="small muted">${esc(p.d)}</div></div></div>`).join('');
+function renderCorpRoad(){if(!CORP)return;const R=corpRoadmap();const t=$('#roadTitle');if(t)t.textContent=R.title;const s=$('#roadSum');if(s)s.textContent=R.sum;const el=$('#roadmap');if(el)el.innerHTML=roadHTML(R)}
+/* milestones and monthly bookkeeping */
+function corpMilestones(){const cra=S.debts.filter(d=>d.kind==='tax'&&(+d.balance||0)>0).length,res=S.goals.find(g=>g.id==='emergency'),f=corpFlowSim(corpFlowDefault());
+  const y=String(new Date().getFullYear()-1),t2=/Filed|Assessed/.test(S.taxstatus?.[slipKey('Corporation',y)]||'');
+  return [['Overdue returns filed',['2023','2024','2025'].every(yr=>/Filed|Assessed|Not required/.test(S.taxstatus?.[slipKey('Corporation',yr)]||''))],['CRA balance cleared',!cra],['First revenue logged',(S.revenue||[]).length>0],['Paying yourself on purpose',(S.payouts||[]).length>0],
+    [`Reserve full (${$m(f.resTarget)})`,f.resM===0&&f.resTarget>0],[`${y} T2 filed`,t2],['An opportunity funded',f.oppTarget>0&&f.oppM===0],['Books done 3 months in a row',(()=>{let k=ymPrev(todayStr().slice(0,7)),n=0;for(let i=0;i<3;i++){if(booksDone(k))n++;k=ymPrev(k)}return n===3})()]]}
+const BOOKS=[['receipts','Receipts saved for every business expense'],['statements','Bank and card statements added'],['reconcile','Statements checked against your books'],['revenue','Revenue logged and invoices sent'],['hst','HST set aside (if registered)'],['tax','Tax set aside moved to savings'],['pay','Pay to yourself logged']];
+function booksAuto(k){const a={};const st=S.stmtlog||[];a.statements=st.some(l=>String(l.to||'').slice(0,7)>=k)||Object.values(S.months?.[k]?.items||[]).some(t=>!t.manual);a.revenue=(S.revenue||[]).some(r=>String(r.date).startsWith(k));a.pay=(S.payouts||[]).some(p=>String(p.date).startsWith(k));if(!corpHst())a.hst=true;return a}
+const booksState=k=>({...booksAuto(k),...((S.books||{})[k]||{})});
+const booksDone=k=>{const s=booksState(k);return BOOKS.every(([id])=>s[id])};
+function renderCorpBooks(){const el=$('#corpBooks');if(!el||!CORP||LITE)return;const k=ymPrev(todayStr().slice(0,7)),s=booksState(k),auto=booksAuto(k),n=BOOKS.filter(([id])=>s[id]).length;
+  el.innerHTML=`<div class="row"><h3 style="margin:0">📒 Monthly books: ${esc(ymName(k))}</h3><span class="pill ${n===BOOKS.length?'p-g':'p-y'}">${n} of ${BOOKS.length}</span></div><p class="small muted" style="margin:4px 0 6px">Ten minutes a month keeps year-end cheap. Some boxes tick themselves from what you've added.</p>
+   ${BOOKS.map(([id,l])=>`<label class="ck"><input type="checkbox" data-book="${id}" data-bk="${k}" ${s[id]?'checked':''} ${auto[id]?'disabled':''}><span>${esc(l)}${auto[id]?' <span class="small muted">(done automatically)</span>':''}</span></label>`).join('')}`}
+function renderCorpMiles(){const el=$('#corpMiles');if(!el||!CORP||LITE)return;const M=corpMilestones(),got=M.filter(m=>m[1]).length,next=M.find(m=>!m[1]);
+  el.innerHTML=`<div class="row"><h3 style="margin:0">🏁 Business milestones</h3><span class="pill p-v">${got} of ${M.length}</span></div>${next?`<p class="small" style="margin:6px 0">Next: <b>${esc(next[0])}</b></p>`:''}<div class="badges" style="margin-top:8px">${M.map(([n,ok])=>`<div class="badge ${ok?'':'lock'}">${ok?'✅':'⬜'} ${esc(n)}</div>`).join('')}</div>`}
+document.addEventListener('change',e=>{const b=e.target.dataset?.book;if(!b)return;const k=e.target.dataset.bk;write('books/'+k,{[b]:e.target.checked},true).catch(()=>{})});
+/* Today */
+function renderCorpToday(){const el=$('#corpToday');if(!el||!CORP)return;const P=profMeta(PROFILE);
+  if(LITE){const R=corpRoadmap();el.innerHTML=`<div class="row"><h3 style="margin:0">${P.icon} ${esc(P.name)}</h3><span class="pill">planned for ~${esc(String(S.standing?.olaStaffYear||P.startYear||2029))}</span></div><p class="small muted" style="margin:6px 0 10px">Nothing to run yet: residents are paid as employees. This is the plan for when Ola is staff. More pages switch on when the corporation is set up.</p><div class="steps">${roadHTML(R)}</div><p class="small" style="margin:10px 0 0"><a href="#plan">Business ideas for later →</a></p>`;return}
+  const n=netWorth(),cra=S.debts.filter(d=>d.kind==='tax').reduce((a,d)=>a+(+d.balance||0),0),dl=corpDeadlines(P).slice(0,3),rw=corpRunway(),m=corpMonth(),eq=corpEquity();
+  el.innerHTML=`<div class="row"><h3 style="margin:0">${P.icon} ${esc(P.name)}</h3><span class="pill">${esc(P.status||'')}</span></div>
+   <div class="ctiles" style="margin-top:8px"><div class="tile t1"><div class="k">Cash in the corp</div><div class="v" style="font-size:24px">${$m(n.cash)}</div></div><div class="tile ${rw.months==null?'t3':rw.months>=3?'t2':'t4'}"><div class="k">Cash runway</div><div class="v" style="font-size:24px">${rw.months==null?'—':rw.months>=99?'99+ mo':rw.months.toFixed(1)+' mo'}</div><div class="k">${rw.costs?`of costs (${$m(rw.costs)}/mo)`:'add monthly costs in Budget setup'}</div></div><div class="tile ${cra?'t4':'t3'}"><div class="k">Owed to CRA</div><div class="v" style="font-size:24px">${$m(cra)}</div></div>
+   <div class="tile t2"><div class="k">Profit this month</div><div class="v" style="font-size:22px">${m.profit<0?'−':''}${$m(Math.abs(m.profit))}</div><div class="k">${$m(m.revenue)} in − ${$m(m.exp)} out</div></div><div class="tile t3"><div class="k">Left this month</div><div class="v" style="font-size:22px">${m.left<0?'−':''}${$m(Math.abs(m.left))}</div><div class="k">after tax set-aside${m.paid?' and paying you':''}</div></div><div class="tile t1"><div class="k">Corp equity</div><div class="v" style="font-size:22px">${eq.eq<0?'−':''}${$m(Math.abs(eq.eq))}</div><div class="k">owns minus owes</div></div></div>
+   <h4 style="margin:12px 0 4px">Coming up</h4>${dl.map(d=>`<div class="kv small"><span>${esc(d.text)}</span><b>${esc(d.date)}${d.days<=30?` <span class="pill p-y">${d.days} days</span>`:''}</b></div>`).join('')||'<p class="small muted">Set the year-end under Taxes.</p>'}
+   ${eq.sh.youOwe?`<div class="banner" style="margin-top:10px">You owe the corporation ${$m(eq.sh.youOwe)} (shareholder loan). <a href="#accounts">See the repay-by date</a>.</div>`:''}
+   ${cra?`<p class="small" style="margin:10px 0 0">First job: clear the CRA balance. Interest on it isn't deductible and keeps growing daily.</p>`:''}`;
+  renderCorpBooks();renderCorpMiles()}
+/* Plan: where spare money goes */
+let corpFlowAmt=null;
+function renderCorpFlow(){const el=$('#corpFlow');if(!el||!CORP||LITE)return;const def=corpFlowDefault(),amt=corpFlowAmt??def,f=corpFlowSim(amt),cra=attackDebts().reduce((a,d)=>a+(+d.balance||0),0);
+  el.innerHTML=`<div class="row"><h3 style="margin:0">Where spare money goes</h3><span class="small muted">in this order</span></div>
+   <p class="small muted" style="margin:4px 0 8px">Profit left after costs and tax set-aside goes to CRA and business debt first, then the operating reserve, then the opportunity fund.</p>
+   <label>Money to put to work each month: <b id="cfAmt">${$m(amt)}</b><input type="range" id="cfRange" min="0" max="20000" step="250" value="${amt}"></label>
+   <div class="small muted" style="margin-bottom:6px">${def?`Your plan today: ${$m(def)}/mo.`:'Add expected revenue and costs in Budget setup to start from your real numbers.'}</div>
+   ${[['🧾','CRA & business debt cleared',cra?corpWhen(f.debtM):'done',cra?`${$m(cra)} to clear · about ${$m(f.interest)} interest on the way`:'nothing owing'],['🛟','Operating reserve full',corpWhen(f.resM),`${$m(f.resTarget)} target (about 3 months of costs)`],['🚀','Opportunity fund ready',f.oppTarget?corpWhen(f.oppM):'shortlist an idea',f.star?`${f.star.name}: about ${$m(f.oppTarget)}`:f.oppTarget?`${$m(f.oppTarget)} target`:'Shortlist an idea under Business opportunities to see when you can afford it']].map(([ic,t,w,d])=>`<div class="kv"><span>${ic} ${esc(t)}<div class="small muted">${esc(d)}</div></span><b>${esc(w)}</b></div>`).join('')}
+   ${corpFlowAmt!=null&&corpFlowAmt!==def?`<button type="button" class="pri" id="cfSave" style="margin-top:10px">Make ${$m(amt)}/mo our plan</button>`:''}`}
+document.addEventListener('input',e=>{if(e.target.id!=='cfRange')return;corpFlowAmt=+e.target.value;const b=$('#cfAmt');if(b)b.textContent=$m(corpFlowAmt);clearTimeout(window.__cfT);window.__cfT=setTimeout(renderCorpFlow,250)});
+document.addEventListener('click',async e=>{if(e.target.id!=='cfSave')return;const amt=corpFlowAmt||0,pl=(S.settings?.plan||[]).map(p=>({...p}));const f=corpFlowSim(amt),cra=attackDebts().length&&f.debtM!==0;
+  pl.forEach(p=>p.amount=0);const put=id=>{const x=pl.find(p=>p.id===id);if(x)x.amount=amt};put(cra?'attack':f.resM!==0?'emergency':'house');
+  try{await write('app/settings',{plan:pl},true);corpFlowAmt=null;toast('Saved to your monthly plan')}catch(err){}});
+/* Spending + Budget: profit and loss */
+function renderCorpPL(){for(const id of ['#corpPL','#corpPL2']){const el=$(id);if(!el||!CORP||LITE)continue;const k=id==='#corpPL'&&typeof spMonth!=='undefined'&&spMonth?spMonth:todayStr().slice(0,7),m=corpMonth(k),hst=corpHst();
+  el.innerHTML=`<div class="row"><h3 style="margin:0">Profit & loss · ${esc(ymName(k))}</h3>${m.fromLog?'':'<span class="small muted">revenue from bank deposits until you log it</span>'}</div>
+   <div class="kv"><span>Revenue${hst?' (before HST)':''}</span><b>${$m(m.revenue)}</b></div><div class="kv"><span>− Business expenses</span><b>${$m(m.exp)}</b></div><div class="kv"><span><b>= Profit</b></span><b>${m.profit<0?'−':''}${$m(Math.abs(m.profit))}</b></div>
+   <div class="kv small"><span>Set aside for corporate tax (11.2%)</span><b>${$m(m.taxAside)}</b></div>${hst?`<div class="kv small"><span>HST collected: not yours, set it aside</span><b>${$m(m.hst)}</b></div>`:''}<div class="kv small"><span>Paid to you this month</span><b>${$m(m.paid)}</b></div><div class="kv"><span>Left in the business</span><b>${m.left<0?'−':''}${$m(Math.abs(m.left))}</b></div>
+   <h4 style="margin:12px 0 4px">Log revenue</h4><form class="form" data-revform="${esc(id)}" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))"><label>Amount${hst?' before HST':''} $<input type="number" inputmode="decimal" step="0.01" min="0" name="amt" required></label>${hst?'<label>HST $<input type="number" inputmode="decimal" step="0.01" min="0" name="hst" placeholder="13% if blank"></label>':''}<label>Client / note<input name="note" placeholder="e.g. Invoice 12"></label><label>Date<input type="date" name="date" value="${todayStr()}"></label><button type="submit" class="pri">Log it</button></form>
+   ${m.rev.length?`<div style="margin-top:6px">${m.rev.map(r=>`<div class="kv small"><span>${esc(r.date)} · ${esc(r.note||'Revenue')}</span><span>${$m(r.amount)}${r.hst?` + HST ${$m(r.hst)}`:''} ${X('revenue/'+r.id,'revenue')}</span></div>`).join('')}</div>`:''}`}}
+document.addEventListener('submit',async e=>{const f=e.target.closest('[data-revform]');if(!f)return;e.preventDefault();const fd=new FormData(f),amt=+fd.get('amt')||0;if(amt<=0)return;
+  const h=fd.get('hst'),hst=corpHst()?(h!==null&&h!==''?+h:Math.round(amt*13)/100):0;try{await write('revenue/'+uid(),{amount:amt,hst,note:String(fd.get('note')||'').slice(0,80),date:fd.get('date')||todayStr(),by:who()});toast('Revenue logged')}catch(err){}});
+/* Accounts: shareholder loan */
+function renderCorpSHL(){const el=$('#corpSHL');if(!el||!CORP||LITE)return;const s=shlStatus(),L=[...(S.shloans||[])].sort((a,b)=>String(b.date).localeCompare(String(a.date)));
+  el.innerHTML=`<div class="row"><h3 style="margin:0">🤝 Shareholder loan</h3><span class="pill ${s.youOwe?'p-r':'p-g'}">${s.youOwe?`you owe ${$m(s.youOwe)}`:s.owedToYou?`corp owes you ${$m(s.owedToYou)}`:'all square'}</span></div>
+   <p class="small muted" style="margin:4px 0 8px">Money that moves between you and the corporation that isn't salary or dividends. If you put money in, the corp can pay it back tax-free. If you take money out, CRA says repay it within one year after the end of the corp's tax year, or it becomes taxable income for you.</p>
+   ${s.open.map(o=>`<div class="banner" style="margin:6px 0;border-left-color:${o.days<90?'#ff5d73':'#ffb703'}">${$m(o.amount)} taken ${esc(o.date)}${o.note?` (${esc(o.note)})`:''}: repay by <b>${esc(o.deadline)}</b>${o.days<0?' (late: talk to your accountant)':` · ${o.days} days left`}</div>`).join('')}
+   <form class="form" id="shlForm" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))"><label>What happened<select name="dir"><option value="toCorp">I put money in (or paid a corp bill personally)</option><option value="fromCorp">I took money out (not salary or dividend)</option></select></label><label>Amount $<input type="number" inputmode="decimal" step="0.01" min="0" name="amt" required></label><label>Date<input type="date" name="date" value="${todayStr()}"></label><label>Note<input name="note" placeholder="optional"></label><button type="submit" class="pri">Log it</button></form>
+   ${L.length?`<div style="margin-top:6px">${L.slice(0,12).map(l=>`<div class="kv small"><span>${esc(l.date)} · ${l.dir==='toCorp'?'you → corp':'corp → you'}${l.note?' · '+esc(l.note):''}</span><span>${$m(l.amount)} ${X('shloans/'+l.id,'entry')}</span></div>`).join('')}</div>`:''}`}
+document.addEventListener('submit',async e=>{if(e.target.id!=='shlForm')return;e.preventDefault();const fd=new FormData(e.target),amt=+fd.get('amt')||0;if(amt<=0)return;
+  try{await write('shloans/'+uid(),{dir:fd.get('dir')==='fromCorp'?'fromCorp':'toCorp',amount:amt,date:fd.get('date')||todayStr(),note:String(fd.get('note')||'').slice(0,80),by:who()});toast('Logged')}catch(err){}});
+/* Invest: corp growth vs the passive-income limit */
+function corpGrowthHTML(){const inv=portfolio(),start=inv.value+inv.unvested,mo=+((S.settings?.plan||[]).find(p=>p.id==='invest')?.amount||0);let yrHit=null;
+  for(let y=0;y<=40;y++){const v=project(start,mo,.05,y);if(v*.05>CORPTAX.passiveThr){yrHit=y;break}}
+  return `<p class="small" style="margin-top:0">Starting from ${$m(start)} and adding ${$m(mo)} a month (set it under Budget setup → Corporate investing), growing ~5% a year:</p>
+   ${[5,10,20].map(y=>{const v=project(start,mo,.05,y);return `<div class="kv"><span>In ${y} years</span><b>${$m(v)} <span class="small muted">· ~${$m(v*.05)}/yr income</span></b></div>`}).join('')}
+   <p class="small muted">${yrHit==null?'At this pace the corporation stays under the $50,000-a-year passive-income limit for 40+ years.':yrHit===0?'Investment income is already over the $50,000 limit: talk to your accountant about corp-owned insurance, eligible dividends or paying more out.':`Investment income would pass the $50,000 limit in about ${yrHit} years (${new Date().getFullYear()+yrHit}). Before then, look at corp-owned insurance or paying more out.`}</p>`}
+/* Insurance */
+const CTYPES=['Professional liability (E&O)','General liability','Key-person life','Corporate-owned life (permanent)','Business overhead expense','Cyber','Office contents & equipment','Other'];
+const CNEEDS=[['Professional liability (E&O)','Look at now','Pays if a client says your advice or work cost them money. Most consulting clients ask for $1–2 million before they sign.'],
+  ['General liability','When you meet clients','Pays if someone is hurt or their property is damaged because of your business, like a slip at your office or a client site.'],
+  ['Cyber','If you hold client data','Covers the cost of a hack or data leak: fixing systems, telling clients, and lawsuits.'],
+  ['Business overhead expense','When there is rent or staff','Pays the business\'s bills (rent, staff, software) if you can\'t work because of illness or injury.'],
+  ['Key-person life','When others depend on the business','Pays the corporation if the person it depends on dies, so debts and staff can be handled.'],
+  ['Corporate-owned life (permanent)','Later','The corporation owns a life policy and pays with low-taxed corporate money. When you die, the part of the payout above the policy\'s cost goes into the capital dividend account, which can be paid to your family tax-free. Worth it only when the corp has steady extra money it won\'t need for 15+ years and your personal cover is already in place.']];
+function renderCorpInsurance(){const el=$('#insBody');if(!el)return;const P=[...S.policies];const si=$('#sumIns');if(si)si.textContent=`${P.length} polic${P.length===1?'y':'ies'}`;
+  el.innerHTML=`<div class="card"><div class="row"><h3 style="margin:0">The corporation's coverage</h3><button type="button" class="pri" id="polAdd">Add a policy</button></div>
+   ${P.length?P.map(p=>`<div class="drow" style="--k:#3157ff"><div class="drow-h"><div style="min-width:0"><b>${esc(p.type)}</b> <span class="muted small">${esc(p.provider||'')}</span><div class="small muted">${p.amount?$m(p.amount)+' cover · ':''}${p.premium?$m(p.premium)+'/mo':''}</div></div><div class="chips"><button type="button" data-poledit="${esc(p.id)}">Edit</button>${X('policies/'+p.id,'policy')}</div></div></div>`).join(''):'<p class="small muted">No business policies recorded yet.</p>'}</div>
+   <div class="card"><h3 style="margin:0 0 4px">What a business like this usually needs</h3><p class="small muted" style="margin:0 0 6px">Education, not advice. Get quotes from a commercial insurance broker.</p>
+   ${CNEEDS.map(([t,when,d])=>{const has=P.some(p=>p.type===t);return `<div style="padding:8px 0;border-top:1px solid var(--line)"><div class="row"><b>${has?'✅':'⬜'} ${esc(t)}</b><span class="pill ${when==='Look at now'?'p-y':''}">${esc(has?'have it':when)}</span></div><div class="small" style="margin-top:2px">${esc(d)}</div></div>`}).join('')}
+   <p class="small muted" style="margin:8px 0 0">Personal life and disability cover stays in the 🏠 Household profile.</p></div>`}
+/* Add statements: corp document checklist */
+function renderCorpDocChecklist(){const el=$('#docChk');if(!el)return;const y=String(new Date().getFullYear()-1),ok=(b,t,d)=>`<div style="display:flex;gap:8px;padding:6px 0;border-top:1px solid var(--line)"><span>${b?'✅':'⬜'}</span><div style="flex:1"><div>${esc(t)}</div><div class="small muted">${esc(d)}</div></div></div>`;
+  const accts=[...S.accounts.map(a=>a.name),...S.debts.filter(d=>d.kind==='card').map(d=>d.name)],has=t=>S.slips.find(s=>s.type===t&&String(s.year)===y);
+  const rows=[...accts.map(n=>{const d=acctLatest(n),f=d&&Date.now()-Date.parse(d)<=45*864e5;return [f,n+' statement',d?'latest '+d:'not uploaded yet']}),
+    [!!has('Financial statements'),`Financial statements ${y}`,'from your accountant at year-end'],[!!has('T2'),`T2 return and schedules ${y}`,'the corporate tax return'],
+    ...(corpHst()?[[!!has('HST return'),`HST returns ${y}`,'each filing period']]:[]),...((S.payouts||[]).some(p=>String(p.date).startsWith(y))?[[!!has('T4/T5 summary'),`T4/T5 summary ${y}`,'for what the corp paid you']]:[]),
+    [!!S.slips.find(s=>s.type==='CRA notice'),'CRA notices','assessments and letters, any year']];
+  const done=rows.filter(r=>r[0]).length;$('#sumDocChk')&&($('#sumDocChk').textContent=`${done} of ${rows.length} done`);el.innerHTML=rows.map(r=>ok(...r)).join('')}
+/* News */
+function corpNewsMeaning(i){const t=(i.title+' '+(i.summary||'')).toLowerCase();
+  if(i.topic==='rates')return 'Rates change what the corporation pays on any loan and what its spare cash earns in savings or GICs.';
+  if(i.topic==='taxes')return /hst|gst/.test(t)?'HST news: check whether it changes what you charge clients or how often you file.':'Check whether this changes corporate tax, how you pay yourself, or a CRA deadline. Ask your accountant if unsure.';
+  if(i.topic==='housing')return 'Real-estate news. Only relevant if a real-estate idea is on your shortlist.';
+  if(i.topic==='pay')return 'Payroll or CPP changes affect what it costs the corporation to pay you a salary.';
+  if(i.topic==='interests')return 'From your business interests and shortlisted sectors.';
+  return 'General business news: no action needed unless it touches your clients or costs.'}
+/* page tweaks that only need text changes */
+const CORP_TEXT=[['#v-plan > p.muted','Your corporation\'s debts, goals, roadmap and business ideas.'],['#v-budget > p.muted','Expected monthly revenue and fixed business costs drive cash runway and where spare money goes.'],
+  ['#v-accounts > .row h2','Accounts & corp equity'],['#v-accounts > p.muted','The corporation\'s bank accounts. Corp equity is everything it owns minus everything it owes (including any shareholder loan).'],
+  ['#v-invest > p.muted','Investments held inside the corporation. They grow from money taxed at the low corporate rate, but the income they earn is taxed at about 50% and counts toward the $50,000 passive-income limit.'],
+  ['#v-insurance > p.muted','What protects the business, and how corporate-owned insurance can move money to your family later.'],
+  ['#v-news > p.muted','News for the corporation: corporate tax, HST, CRA deadlines, rates and your shortlisted sectors, explained simply.'],
+  ['#v-coach > h2','Warren, your business coach'],['#v-coach > p.muted','He reads the corporation\'s live numbers and knows the household plan. He isn\'t an accountant or lawyer, so confirm tax and legal moves with yours.'],
+  ['#sumIncome','expected revenue and fixed costs'],['#qaTitle','Log a business expense']];
+let corpTextDone=false;
+function applyCorpText(){if(!CORP||corpTextDone)return;corpTextDone=true;for(const [sel,t] of CORP_TEXT){const e=$(sel);if(!e)continue;if(e.children.length&&e.firstChild?.nodeType===3)e.firstChild.textContent=t+' ';else if(!e.children.length)e.textContent=t}
+  const inc=$('#v-budget details summary span');if(inc)inc.textContent='Expected revenue & fixed costs';
+  $$('#v-budget h3').forEach(h=>{if(h.textContent==='Fixed bills')h.textContent='Fixed business costs'});$('#addFixed')&&($('#addFixed').textContent='Add a cost');
+  $$('#v-budget p.small.muted').forEach(p=>{if(/Set aside first/.test(p.textContent))p.textContent='Set aside from profit each month, after costs and tax.'});
+  $$('#v-accounts summary span').forEach(s=>{if(s.textContent==='Net worth over time')s.textContent='Corp equity over time';if(s.textContent==='Cash buffer')s.textContent='Operating float'});
+  const g=$('#chkGoal');if(g)g.innerHTML='<option value="long">Retained earnings, 5+ years</option><option value="mid">Opportunity fund, 3–5 years</option><option value="house">Operating reserve, under 3 years</option>';
+  $$('#v-invest h3').forEach(h=>{if(h.textContent==='What it could grow to')h.textContent='Growth vs the passive-income limit'});
+  const qd=$('#qaDesc');if(qd)qd.placeholder='e.g. Adobe, client lunch';
+  const cb=$('#coachBtns');if(cb){cb.innerHTML=[['c_review','Monthly business review','Profit, runway, 3 actions','#3157ff,#8b5cf6'],['c_pay','Salary or dividend?','How to pay yourself this year','#00b8a9,#3fbf5f'],['c_afford','Can we afford it?','Your shortlisted opportunity','#ffb703,#ff8a3d'],['c_deduct','What can the corp deduct?','Expenses you might be missing','#ff5d73,#ff8a5c'],['c_yearend','Year-end checklist','Before the books close','#8b5cf6,#c84bd6'],['c_cra','Clear CRA fastest','Order, amounts, arrangement','#ff5d73,#8b5cf6']].map(([k,t,s,c])=>`<button data-p="${k}" style="background:linear-gradient(135deg,${c})">${t}<span>${s}</span></button>`).join('')}
+  const sg=$('#sugg');if(sg)sg.innerHTML=[['Should the corporation pay me a salary or dividends this year?','Salary or dividend?'],['Can the corporation deduct my home office and phone?','Home office deductible?'],['When should we register for HST?','When to register for HST?']].map(([q,l])=>`<button class="ghost small" data-q="${esc(q)}">${esc(l)}</button>`).join('');
+  const ci=$('#chatIn');if(ci)ci.placeholder='Ask about the business…'}
+/* Warren's data for the corporation */
+function corpSnapshot(){const st=S.standing||{},m=corpMonth(),pm=corpMonth(ymPrev(todayStr().slice(0,7))),rw=corpRunway(),eq=corpEquity(),f=corpFlowSim(corpFlowDefault()),P=profMeta(PROFILE);
+  return {corporation:{name:P.name,kind:P.kind==='mpc'?'Ontario medical professional corporation (can only practise medicine, plus passive investing)':'Ontario CCPC (IT business-analysis consulting)',status:P.status,yearEnd:P.yearEnd,hst:P.hst,owner:P.owner},
+   thisMonth:{revenue:m.revenue,expenses:m.exp,profit:m.profit,taxSetAside:Math.round(m.taxAside),paidToOwner:m.paid},lastMonth:{revenue:pm.revenue,expenses:pm.exp,profit:pm.profit},
+   cashRunwayMonths:rw.months==null?null:Math.round(rw.months*10)/10,monthlyCosts:rw.costs,equity:Math.round(eq.eq),shareholderLoan:eq.sh,
+   payoutsThisYear:(S.payouts||[]).filter(p=>String(p.date).startsWith(String(new Date().getFullYear()))),
+   plan:{monthlyToWork:f.monthly,craClear:corpWhen(f.debtM),reserveFull:corpWhen(f.resM),opportunityFunded:f.oppTarget?corpWhen(f.oppM):null,reserveTarget:f.resTarget},
+   shortlistedOpportunities:(S.opps||[]).filter(o=>o.star&&!o.hidden).map(o=>({name:o.name,capitalLow:o.capitalLow,capitalHigh:o.capitalHigh,hoursPerWeek:o.hoursPerWeek,typicalMonthlyProfit:o.profitTypical})),
+   household:{note:'The owners\' household finances limit what the corporation can take on.',highInterestDebt:st.highDebt,debtFreeBy:st.debtFree,emergencyFundFull:st.emergencyFull,ownerTakeHomeMonthly:P.owner==='Ola'?st.incomeOla:st.incomeTJ}}}
 
 /* ---------- boot ---------- */
 {const td=()=>{const e=$('#todayDate');if(e)e.textContent=new Date().toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric',year:'numeric'})};td();setInterval(td,60000)}
@@ -3558,6 +3750,9 @@ document.addEventListener('change',e=>{const x=e.target.dataset?.osec;if(!x)retu
   RAWDB.doc('app/profiles').onSnapshot(s=>{S.profiles=s.exists?s.data():{};if(S.loaded)render()},()=>{});
   RAWDB.doc('app/standing').onSnapshot(s=>{S.standing=s.exists?s.data():null;if(S.loaded&&CORP)render()},()=>{});
   db.collection('payouts').onSnapshot(s=>{S.payouts=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
+  if(CORP){db.collection('revenue').onSnapshot(s=>{S.revenue=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
+    db.collection('shloans').onSnapshot(s=>{S.shloans=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
+    db.collection('books').onSnapshot(s=>{const m={};s.docs.forEach(d=>m[d.id]=d.data());S.books=m;if(S.loaded&&/today|^$/.test(location.hash.slice(1)))renderCorpToday()},()=>{})}
   db.collection('opps').onSnapshot(s=>{S.opps=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&location.hash==='#plan')renderOpps()},()=>{});
   db.doc('app/oppprefs').onSnapshot(s=>{S.oppprefs=s.exists?s.data():null;if(S.loaded&&location.hash==='#plan')renderOpps()},()=>{});
   if(!CORP)for(const id of ['tjcorp','olacorp'])RAWDB.collection(`p/${id}/payouts`).onSnapshot(s=>{S.corpPayouts={...(S.corpPayouts||{}),[id]:s.docs.map(d=>({id:d.id,...d.data()}))};if(S.loaded&&location.hash==='#taxes')render()},()=>{});
