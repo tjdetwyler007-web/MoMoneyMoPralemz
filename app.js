@@ -1091,7 +1091,7 @@ function portfolio(){
   /* unvested shares sit with their plan account (a.unv) so growth compares like with like: what you put in vs all the shares it bought, match included */
   const acct={};H.forEach(h=>{const k=String(h.account||'').replace(/\s*\(unvested\)/i,''),a=acct[k]=acct[k]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};if(isU(h)){a.unv+=hVal(h);return}a.value+=hVal(h);a.cost+=hCost(h)});
   let matched=0;
-  S.contribs.forEach(c=>{if(!counts(c))return;const a=acct[c.account]=acct[c.account]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};a.logged=true;if(c.kind==='match'){a.matched+=+c.amount||0;matched+=+c.amount||0}a.contrib+=contribSign(c)*(+c.amount||0)});
+  S.contribs.forEach(c=>{if(!counts(c))return;const a=acct[c.account]=acct[c.account]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};a.logged=true;if(c.kind==='match'){a.matched+=+c.amount||0;matched+=+c.amount||0}a.contrib+=contribSign(c)*(+c.amount||0);if(c.auto&&plans[c.account]){a.autoSince=(a.autoSince||0)+(+c.amount||0);a.autoFrom=a.autoFrom&&a.autoFrom<c.date?a.autoFrom:c.date}});
   for(const [k,e] of Object.entries(plans)){const a=acct[k]=acct[k]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};a.logged=true;a.contrib+=+e.contribEmp||0;a.matched+=+e.contribMatch||0;matched+=+e.contribMatch||0}
   let contributed=0,growth=0;for(const a of Object.values(acct)){a.basis=a.logged?a.contrib:a.cost;contributed+=a.basis;growth+=a.value+a.unv-a.basis}
   const loggedAll=Object.values(acct).every(a=>a.logged||!a.value);
@@ -1135,7 +1135,7 @@ function renderPortfolio(){
   const A=Object.entries(P.acct).sort((a,b)=>b[1].value-a[1].value);
   /* each row: worth now (+ unvested), what you put in, and the gain = everything it holds − what you put in */
   $('#gAccts').innerHTML=A.map(([n,a])=>{const g=a.value+a.unv-a.basis;return `<div style="padding:8px 0;border-bottom:1px solid var(--line)"><div class="row"><b>${esc(n)}</b><span class="num">${esc($m(a.value))} ${a.value+a.unv>0?`<span class="pill ${g>=0?'p-g':'p-r'}">${esc(sgn(g))}</span>`:`<span class="pill p-y">${esc($m(a.contrib))} cash to invest</span>`}</span></div>
-    ${a.value+a.unv>0?`<div class="small muted">${(()=>{const e=(S.esop||[]).find(x=>n===x.person+' ESOP');if(!e)return'';const f=esopSplitFrac(e).blend,pc=v=>Math.round(v*100)+'%';return `${[['RRSP',f.rr],['TFSA',f.tf],['EPSP',f.nr]].filter(x=>x[1]>.005).map(([l,v])=>l+' '+pc(v)).join(' · ')} · `})()}${a.unv?`+ ${esc($m(a.unv))} unvested · `:''}${a.logged?'you put in':'book cost'} ${esc($m(a.basis))}${a.matched?` · employer match ${esc($m(a.matched))} (counted as gain)`:''}</div>`:''}</div>`}).join('')||'<p class="muted small">No accounts yet.</p>';
+    ${a.value+a.unv>0?`<div class="small muted">${(()=>{const e=(S.esop||[]).find(x=>n===x.person+' ESOP');if(!e)return'';const f=esopSplitFrac(e).blend,pc=v=>Math.round(v*100)+'%';return `${[['RRSP',f.rr],['TFSA',f.tf],['EPSP',f.nr]].filter(x=>x[1]>.005).map(([l,v])=>l+' '+pc(v)).join(' · ')} · `})()}${a.unv?`+ ${esc($m(a.unv))} unvested · `:''}${a.logged?'you put in':'book cost'} ${esc($m(a.basis))}${a.matched?` · employer match ${esc($m(a.matched))}`:''}</div>${a.matched?(()=>{const g=a.value+a.unv-a.basis,mk=g-a.matched;return `<div class="small muted">Gain ${esc((g<0?'−':'+')+$m(Math.abs(g)))} = free money from the employer match ${esc('+'+$m(a.matched))} ${mk<0?'−':'+'} share-price change ${esc($m(Math.abs(mk)))}.${a.autoSince?` <b>Note:</b> ${esc($m(a.autoSince))} of payroll and match was logged automatically since ${esc(a.autoFrom)}. If your share count hasn't been updated since then, those shares aren't in the value yet, which makes the price change look worse than it is. Update the share count from EquatePlus to fix.`:''}</div>`})():''}`:''}</div>`}).join('')||'<p class="muted small">No accounts yet.</p>';
   /* long-term money only: FHSA is house money (spent ~2029), so it's left out; ESOP payroll keeps going in every month */
   const fhsa=S.holdings.filter(h=>/FHSA/i.test(h.account||'')).reduce((a,h)=>a+hVal(h),0),startV=P.value+P.unvested-fhsa;
   const planInv=+((S.settings?.plan||[]).find(x=>x.id==='invest')?.amount||0),clash=esopBudgetClash(),esopMo=esopTotalMonthly(),monthly=(clash?0:planInv)+esopMo,yrs=yrsUntil(2045),yrs2=yrsUntil(2050);
@@ -1769,6 +1769,7 @@ document.addEventListener('click',async e=>{
     try{await db.doc(p).delete();S[NOTE[0]]=null;$(NOTE[1]).innerHTML='<span class="muted">Note deleted.</span>';if(p==='app/taxcoach'){$('#taxTitle').textContent='Latest tax note';$('#taxMeta').textContent='';$('#taxSrc').innerHTML=''}offerUndo('Note deleted',()=>write(p,{...prev}))}catch(err){toast('Could not delete')}return}
   const path=b.dataset.del,[col,id]=path.split('/'),item=(S[DELCOL[col]]||[]).find(x=>x.id===id);if(!item)return;
   const {id:_omit,...data}=item;
+  if(col==='checks'&&CHK?.id===id){CHK=null;drawCheck(null)}
   if(col==='debts'){openDebtDel(item,data);return}
   if(col==='payments'){const d=S.debts.find(x=>x.id===item.debtId);try{await db.doc(path).delete();if(item.txnId){const k=mKey(item.date);const m=S.months[k];if(m)await write('txns/'+k,{items:(m.items||[]).filter(t=>t.id!==item.txnId)})}if(d&&item.balanceAfter!==item.balanceBefore)await write('debts/'+d.id,{balance:Math.round(((+d.balance||0)+(+item.amount||0))*100)/100},true);offerUndo('Payment removed'+(d?' and balance restored':''),async()=>{await write(path,data);if(d&&item.balanceAfter!==item.balanceBefore)await write('debts/'+d.id,{balance:+d.balance||0},true)})}catch(err){toast('Could not delete')}return}
   try{await db.doc(path).delete();offerUndo((DELNAME[col]||'Entry')+' deleted',()=>write(path,data))}catch(err){toast('Could not delete')}
@@ -2006,7 +2007,7 @@ mer and trailerPct in % (1.25 means 1.25%). null when unknown.`,{web:true,maxSea
   const fitAll=fitRules({...ctx,ticker:'',name}).filter(r=>['High-interest debt first','Emergency fund','Timeline','Matches your risk profile'].includes(r.name)||(type==='code'&&r.name==='Best account'));
   rules=[...fitAll,...rules];const gr=grade(rules);
   CHK={ticker,symbol:ticker,name,exchange:{gic:'Deposit',bond:'Bond',code:'Mutual fund (FundSERV)'}[type],kind:type==='code'?'fund':type,currency:'CAD',price:null,asOf:todayStr(),goal:ctx.goal,amount:ctx.amount,person:opts.who||who(),perf:null,bench:null,yearly:{},benchYearly:{},spark:[],benchSpark:[],rules,...gr,sources:sources.filter(s=>/^https:\/\//.test(s.url||'')),at:Date.now(),by:who(),rulesVersion:RULES_VERSION,warrenNote:'',...extra};
-  drawCheck(CHK);msg.textContent='';if(db&&S.canWrite){const id=uid();write('checks/'+id,{...CHK}).then(()=>{CHK.id=id;renderChecks()}).catch(()=>{})}}
+  drawCheck(CHK);msg.textContent='';saveCheck()}
 function chkTypeUI(){const t=$('#chkType')?.value||'listed';$('#ckExtra').innerHTML=t==='gic'?`<div class="form"><label>Bank or credit union<input id="ckIssuer" placeholder="e.g. EQ Bank"></label><label>Type<select id="ckKind"><option value="locked">GIC (locked in)</option><option value="cashable">Cashable GIC</option><option value="hisa">High-interest savings</option></select></label><label>Rate %<input id="ckRate" type="number" step="0.01" inputmode="decimal" placeholder="e.g. 3.75"></label><label>Term (months)<input id="ckTerm" type="number" inputmode="numeric" value="12"></label><label>Insured by<select id="ckIns"><option value="cdic">CDIC (banks)</option><option value="fsra">FSRA (Ontario credit union)</option><option value="unknown">Not sure</option></select></label></div>`
   :t==='bond'?`<div class="form"><label>Issuer<input id="ckIssuer" placeholder="e.g. Government of Canada"></label><label>Issued by<select id="ckIssType"><option value="gov">Government</option><option value="corp">Company</option></select></label><label>Yield to maturity %<input id="ckYield" type="number" step="0.01" inputmode="decimal"></label><label>Matures<input id="ckMat" type="date"></label><label>Credit rating<input id="ckRating" placeholder="e.g. AA, BBB (optional)"></label></div>`:'';
   const tk=$('#chkTicker');if(tk){tk.closest('label').hidden=t==='gic'||t==='bond';tk.placeholder=t==='code'?'e.g. TDB902, RBF556':'Company name or ticker, e.g. Enbridge, XEQT';tk.closest('label').firstChild.textContent=t==='code'?'Fund code':'Name or ticker'}
@@ -2069,7 +2070,7 @@ mer is the management expense ratio in % (0.20 means 0.20%). index5yAnnualizedPc
       spark:(h.monthly||[]).map(x=>x.a),benchSpark:h.benchmark?h.benchmark.monthly.filter(x=>x.d>=h.monthly[0].d).map(x=>x.a):[],
       rules,...g,sources:sources.filter(s=>/^https:\/\//.test(s.url||'')).slice(0,10),at:Date.now(),by:who(),rulesVersion:RULES_VERSION,warrenNote:''};
     drawCheck(CHK);msg.textContent='';
-    if(db&&S.canWrite){const id=uid();write('checks/'+id,{...CHK}).then(()=>{CHK.id=id;renderChecks()}).catch(()=>{})}
+    saveCheck()
   }catch(e){msg.textContent=(e?.message||'Could not check that ticker')+(/No price history/.test(e?.message||'')?'':'. Try again, or pick the market (TSX or US).')}
   finally{clearInterval(tick);chkBusy=false;$('#chkGo').disabled=false}}
 
@@ -2078,9 +2079,20 @@ const VCOL={'Fits':'p-g','Fits with caution':'p-y','Doesn\'t fit now':'p-r'},SIC
 function sparkSVG(a,b){if(!a?.length)return'';const W=300,H=70,n=a.length,norm=s=>s.map(v=>v/s[0]*10000),A=norm(a),B=b?.length?norm(b):[],all=[...A,...B],mx=Math.max(...all),mn=Math.min(...all);
   const path=s=>s.map((v,i)=>`${i?'L':'M'}${(i/(s.length-1)*W).toFixed(1)},${(H-4-(v-mn)/(mx-mn||1)*(H-8)).toFixed(1)}`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:70px">${B.length?`<path d="${path(B)}" fill="none" stroke="currentColor" opacity=".35" stroke-width="1.5"/>`:''}<path d="${path(A)}" fill="none" stroke="#3157ff" stroke-width="2.5"/></svg>`}
+/* plain reasons behind the verdict and the product grade */
+function whyVerdict(c){const prod=c.rules.filter(r=>r.group==='product'),fit=c.rules.filter(r=>r.group==='fit'),L=[];
+  const hard=prod.filter(r=>r.status==='fail'&&/Leveraged|Penny|Red flags|Crypto/.test(r.name));
+  if(c.product==='Weak'&&hard.length)L.push(`Product is <b>Weak</b> even though it scored ${c.score}/100, because <b>${hard.map(r=>esc(r.name)).join(', ')}</b> failed. That one is a deal-breaker, so it overrides the score.`);
+  else if(c.product==='Weak')L.push(`Product is <b>Weak</b>: it scored ${c.score}/100 (Strong is 75+, Mixed is 55–74).`);
+  else if(c.product==='Mixed')L.push(`Product is <b>Mixed</b>: ${c.score}/100 (Strong needs 75+). Weak spots: ${prod.filter(r=>r.status!=='pass').map(r=>esc(r.name)).join(', ')||'none'}.`);
+  else L.push(`Product is <b>Strong</b>: ${c.score}/100.`);
+  const ff=fit.filter(r=>r.status==='fail'),fc=fit.filter(r=>r.status==='caution');
+  if(ff.length)L.push(`<b>Doesn't fit now</b> because of: ${ff.map(r=>esc(r.name)).join(', ')}. These are about your situation, not the product, and can change.`);
+  else if(fc.length)L.push(`Watch-outs for you: ${fc.map(r=>esc(r.name)).join(', ')}.`);
+  return `<div class="fhelp small" style="margin-top:10px"><b>Why this result</b>${L.map(x=>`<div style="margin-top:4px">${x}</div>`).join('')}</div>`}
 function drawCheck(c){const el=$('#chkOut');if(!c){el.innerHTML='';return}
   const fit=c.rules.filter(r=>r.group==='fit'),prod=c.rules.filter(r=>r.group==='product'),hiDebt=fit.find(r=>r.name==='High-interest debt first'&&r.status==='fail');
-  const rows=L=>L.map(r=>`<details class="rrow"><summary><span>${SICON[r.status]} <b>${esc(r.name)}</b></span><span class="small muted" style="text-align:right">${esc(r.detail)}</span></summary><p class="small" style="margin:6px 0 4px">${esc(r.why)}</p>${helpBox(r.name)}</details>`).join('');
+  const rows=L=>L.map(r=>`<details class="rrow"><summary><span>${SICON[r.status]} <b>${esc(r.name)}</b>${factorHelp(r.name)?' <span class="muted" aria-hidden="true">ⓘ</span>':''}</span><span class="small muted" style="text-align:right">${esc(r.detail)}</span></summary><p class="small" style="margin:6px 0 4px">${esc(r.why)}</p>${helpBox(r.name)}</details>`).join('');
   const yrs=Object.keys(c.yearly||{}).sort().slice(-5);
   el.innerHTML=`<div class="card" style="margin-top:12px">
    <div class="row"><div><h3 style="margin:0">${esc(c.ticker)} <span class="muted small">${esc(c.name||'')}</span></h3><div class="small muted">${esc({stock:'Stock',etf:'ETF',fund:'Mutual fund',crypto:'Crypto',gic:'GIC / savings',bond:'Bond',other:'Other'}[c.kind]||c.kind)} · ${esc(c.exchange||'')} · ${c.price!=null?esc((c.currency==='USD'?'US':'')+$c(c.price)):''} on ${esc(c.asOf||'')}</div></div>
@@ -2089,18 +2101,29 @@ function drawCheck(c){const el=$('#chkOut');if(!c){el.innerHTML='';return}
    ${c.perf?`<div class="grid g2" style="margin-top:10px;align-items:center"><div>${sparkSVG(c.spark,c.benchSpark)}<div class="small muted">Growth of $10,000 since ${esc(c.perf.start)} <span style="color:#3157ff">●</span> ${esc(c.ticker)} <span style="opacity:.5">●</span> ${esc(c.bench?.name||'market')}</div></div>
      <div class="small"><div class="kv"><span>5-yr return / yr</span><b>${esc(pctf(c.perf.cagr))}${c.bench?` <span class="muted">vs ${esc(pctf(c.bench.cagr))}</span>`:''}</b></div><div class="kv"><span>Last 12 months</span><b>${esc(pctf(c.perf.r1))}</b></div><div class="kv"><span>Worst drop</span><b>${esc(pctf(c.perf.maxDD,0))}</b></div><div class="kv"><span>Ups and downs (volatility)</span><b>${esc(pctf(c.perf.vol,0))}/yr</b></div>${c.perf.yieldPct?`<div class="kv"><span>Dividend / distribution yield</span><b>${esc(pctf(c.perf.yieldPct,2))}</b></div>`:''}</div></div>
      ${yrs.length?`<div class="scroll" style="margin-top:8px"><table class="chg"><thead><tr><th>Year</th>${yrs.map(y=>`<th class="n">${y}</th>`).join('')}</tr></thead><tbody><tr><td>${esc(c.ticker)}</td>${yrs.map(y=>`<td class="n">${esc(pctf(c.yearly[y],0))}</td>`).join('')}</tr>${Object.keys(c.benchYearly||{}).length?`<tr><td class="muted">${esc(c.bench?.name||'Market')}</td>${yrs.map(y=>`<td class="n muted">${esc(pctf(c.benchYearly[y],0))}</td>`).join('')}</tr>`:''}</tbody></table></div>`:''}`:''}
-   <h4 style="margin:14px 0 4px">Does it fit us?</h4>${rows(fit)}
+   ${whyVerdict(c)}
+   <div class="row" style="margin:14px 0 0"><span class="small muted">Tap any line (ⓘ) to see what it is and why it matters.</span><button type="button" class="ghost" id="chkExpand" style="min-height:30px;padding:2px 12px;font-size:13px">Show all explanations</button></div>
+   <h4 style="margin:10px 0 4px">Does it fit us?</h4>${rows(fit)}
    <h4 style="margin:14px 0 4px">Is it a good product?</h4>${rows(prod)}
    ${c.warrenNote?`<div class="ai" style="margin-top:12px">${mdLite(c.warrenNote)}</div>`:''}
    <div class="row" style="margin-top:12px"><button type="button" class="ghost" id="chkWarren">${c.warrenNote?'Ask Warren again':'Ask Warren to explain'}</button></div>
    <div style="margin-top:8px">${(c.sources||[]).map(s=>`<a href="${esc(s.url)}" target="_blank" rel="noopener" class="pill" style="margin:4px 6px 0 0;text-decoration:none">${esc(String(s.title||s.url).slice(0,50))}</a>`).join('')}</div>
    <p class="small muted" style="margin:8px 0 0">Rules version ${esc(c.rulesVersion||'')}. Data from Yahoo Finance (delayed), SEC EDGAR and web research on ${esc(new Date(c.at).toLocaleDateString('en-CA'))}. Education, not financial advice. Past performance does not predict future returns.</p></div>`}
+/* one saved check per investment: re-checking replaces the old one */
+function chkKey(c){return 'c-'+String(c.kind||'x').toLowerCase()+'-'+String(c.ticker||c.name||'').toUpperCase().replace(/[^A-Z0-9.]+/g,'-').slice(0,40)}
+function saveCheck(){if(!db||!S.canWrite||!CHK)return;const id=chkKey(CHK),old=(S.checks||[]).filter(x=>x.id!==id&&chkKey(x)===id);
+  write('checks/'+id,(({id:_i,...d})=>d)(CHK)).then(async()=>{CHK.id=id;for(const o of old){try{await db.doc('checks/'+o.id).delete()}catch(e){}}renderChecks()}).catch(()=>{})}
 function renderChecks(){const el=$('#chkList');if(!el)return;const L=[...S.checks].sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,30);
+  const cr=$('#chkClearRow');if(cr)cr.hidden=!S.checks.length;
   $('#sumChk').textContent=L.length?`${L.length} saved check${L.length===1?'':'s'}`:'Scorecard for any stock, ETF or fund';
   el.innerHTML=L.length?L.map(c=>`<div class="drow" style="--k:${c.verdict==='Fits'?'#3fbf5f':c.verdict==='Fits with caution'?'#ffb703':'#ff5d73'}"><div class="drow-h"><div><b>${esc(c.ticker)}</b> <span class="pill ${VCOL[c.verdict]||''}">${esc(c.verdict)}</span><div class="small muted">${esc(c.name||'')} · ${esc(new Date(c.at||0).toLocaleDateString('en-CA',{month:'short',day:'numeric'}))}${c.by?' · '+esc(c.by):''}</div></div><div class="chips"><button type="button" data-chkopen="${esc(c.id)}" aria-expanded="${CHK?.id===c.id}">${CHK?.id===c.id?'Close':'Open'}</button>${X('checks/'+c.id,'check')}</div></div></div>`).join(''):'<p class="muted small">No checks yet.</p>'}
 document.addEventListener('click',async e=>{
   const o=e.target.closest('[data-chkopen]');if(o){o.blur();if(CHK?.id===o.dataset.chkopen){CHK=null;drawCheck(null);renderChecks();return}
     const c=S.checks.find(x=>x.id===o.dataset.chkopen);if(c){CHK=c;drawCheck(c);renderChecks();$('#chkOut').scrollIntoView({behavior:'smooth',block:'start'})}return}
+  if(e.target.closest('#chkClear')){if(!S.canWrite){toast('You have view-only access');return}const all=[...S.checks];if(!all.length)return;if(!confirm(`Delete all ${all.length} saved checks? You'll have a few seconds to undo.`))return;
+    CHK=null;drawCheck(null);for(const c of all){try{await db.doc('checks/'+c.id).delete()}catch(err){}}
+    offerUndo(`${all.length} checks deleted`,async()=>{for(const {id,...d} of all)await write('checks/'+id,d)});return}
+  if(e.target.closest('#chkExpand')){const b=e.target.closest('#chkExpand'),open=b.dataset.open!=='1';$$('#chkOut details.rrow').forEach(d=>d.open=open);b.dataset.open=open?'1':'';b.textContent=open?'Hide explanations':'Show all explanations';return}
   if(e.target.closest('#chkClose')){CHK=null;drawCheck(null);renderChecks();$('#chkList')?.scrollIntoView({behavior:'smooth',block:'nearest'});return}
   const t=e.target.closest('[data-chkt]');if(t){const card=$('#chkCard');if(card)card.open=true;$('#chkTicker').value=t.dataset.chkt;$('#chkMkt').value=t.dataset.chkm||'';card?.scrollIntoView({behavior:'smooth',block:'start'});runCheck({ticker:t.dataset.chkt,market:t.dataset.chkm||'',goal:$('#chkGoal').value,amount:$('#chkAmt').value,who:$('#chkWho').value});return}
   if(e.target.id==='chkGo'){e.target.blur();runCheck({ticker:$('#chkTicker').value,market:$('#chkMkt').value,goal:$('#chkGoal').value,amount:$('#chkAmt').value,who:$('#chkWho').value});return}
@@ -3391,8 +3414,8 @@ function renderOpps(){const el=$('#oppBody');if(!el||!CORP)return;const pr=oppPr
   const st=S.standing;
   el.innerHTML=`<p class="small muted" style="margin:0 0 8px">Warren searches current opportunities in every sector, with sources. The app ranks them by capital, effort, risk, payback and fit, and works out the best time to start from your household's finances${st?` (as of ${new Date(st.at).toLocaleDateString('en-CA')})`:' (open the Household profile once so it can read them)'}. Ideas to research, not advice.</p>
    <div class="form"><label>Most you'd put in: <b>${$m(pr.maxCapital)}</b><input type="range" min="0" max="500000" step="5000" value="${pr.maxCapital}" data-op="maxCapital"></label><label>Hours a week you could give: <b>${pr.hours}</b><input type="range" min="0" max="40" step="1" value="${pr.hours}" data-op="hours"></label></div>
-   <details style="margin:6px 0"><summary class="small"><b>Sectors (${pr.sectors.length} of ${SECTORS.length})</b></summary><div class="chips" style="margin-top:6px">${SECTORS.map(x=>`<label class="pill" style="cursor:pointer"><input type="checkbox" data-osec="${esc(x)}" ${pr.sectors.includes(x)?'checked':''} style="width:14px;min-height:0;margin-right:4px">${esc(x)}</label>`).join('')}</div></details>
-   <div class="row" style="margin:8px 0"><button type="button" class="go" id="oppFind">🔎 ${L.length?'Find more ideas':'Find opportunities'}</button><span class="small muted" id="oppMsg"></span></div>
+   <details id="oppSecs" style="margin:6px 0" ${oppSecsOpen?'open':''}><summary class="small"><b id="oppSecN">Sectors (${pr.sectors.length} of ${SECTORS.length})</b></summary><div class="chips" style="margin-top:6px">${SECTORS.map(x=>`<label class="pill" style="cursor:pointer"><input type="checkbox" data-osec="${esc(x)}" ${pr.sectors.includes(x)?'checked':''} style="width:14px;min-height:0;margin-right:4px">${esc(x)}</label>`).join('')}</div></details>
+   <div class="row" style="margin:8px 0"><button type="button" class="go" id="oppFind" ${oppBusy?'disabled':''}>🔎 ${L.length?'Find more ideas':'Find opportunities'}</button><span class="small muted" id="oppMsg">${esc(oppMsgText)}</span></div>
    ${L.length?`<div class="seg" style="margin:4px 0 8px">${[['best','Best overall'],['capital','Least money'],['effort','Least effort'],['soonest','Soonest']].map(([k,l])=>`<a href="#" data-osort="${k}" class="${oppSort===k?'on':''}">${l}</a>`).join('')}</div>`:''}
    ${L.map((o,i)=>`<div class="drow" style="--k:${o._s.score>=70?'#3fbf5f':o._s.score>=50?'#ffb703':'#ff5d73'}"><div class="drow-h" style="align-items:flex-start"><div style="min-width:0"><b>${i+1}. ${esc(o.name)}</b> ${o.star?'⭐':''} <span class="pill" style="font-size:11px">${esc(o.sector||'')}</span><div class="small" style="margin-top:3px">${esc(o.summary||'')}</div></div><span class="pill ${o._s.score>=70?'p-g':o._s.score>=50?'p-y':'p-r'}" style="font-size:14px">${o._s.score}</span></div>
      <div class="grid g4 small" style="margin-top:6px;gap:6px"><div><span class="muted">Capital</span><br><b>${$m(o.capitalLow||0)}${o.capitalHigh?'–'+shortM(o.capitalHigh):''}</b></div><div><span class="muted">Effort</span><br><b>${esc(String(o.hoursPerWeek??'?'))} h/wk · ${esc(o.handsOn||'')}</b></div><div><span class="muted">Risk · payback</span><br><b>${esc(o.risk||'?')} · ${o.paybackMonths?Math.round(o.paybackMonths)+' mo':'?'}</b></div><div><span class="muted">Best time to start</span><br><b>${esc(o._e.label)}</b></div></div>
@@ -3406,17 +3429,31 @@ function renderOpps(){const el=$('#oppBody');if(!el||!CORP)return;const pr=oppPr
 function oppContext(){const P=profMeta(PROFILE),st=S.standing||{};return {profile:P.name,owner:P.owner,corpKind:P.kind==='mpc'?'Ontario medical professional corporation (MPC): may only practise medicine plus related activities and passive investing':'Ontario consulting corporation (IT business analysis), currently '+(P.status||'inactive'),
   ownerBackground:P.owner==='TJ'?'IT business analyst at a large bank (BMO), former independent BA contractor':'Obstetrics & gynaecology surgical resident, expected staff physician ~'+(st.olaStaffYear||2029),household:{cash:st.cash,investments:st.investments,highInterestDebt:st.highDebt,debtFree:st.debtFree,emergencyFull:st.emergencyFull,monthlyToDebtNow:st.attackMonthly},
   maxCapital:oppPrefs().maxCapital,hoursPerWeek:oppPrefs().hours,location:'Toronto, Ontario, Canada'}}
-async function findOpps(){const msg=$('#oppMsg'),pr=oppPrefs();if(!sample){msg.textContent='Needs Warren.';return}const b=$('#oppFind');b.disabled=true;msg.textContent='Researching current opportunities… up to a minute.';
-  try{const have=(S.opps||[]).map(o=>o.name).join('; ');
-    const r=await sample(`Find 10 current, realistic business opportunities for this owner, spread across these sectors (no more than 2 per sector): ${pr.sectors.join(', ')}. Include their own field and others. Prefer opportunities with demand evidence in Canada/Ontario in the last 12 months. Avoid repeating: ${have||'none'}.
+/* pull every complete {...} object out of a JSON array, even if the reply was cut off part-way */
+function looseObjects(text){const s=String(text||''),out=[];let depth=0,start=-1,str=false,esc_=false;
+  for(let i=0;i<s.length;i++){const ch=s[i];if(str){if(esc_)esc_=false;else if(ch==='\\')esc_=true;else if(ch==='"')str=false;continue}
+    if(ch==='"'){str=true;continue}if(ch==='{'){if(depth===0)start=i;depth++}else if(ch==='}'&&depth>0){depth--;if(depth===0&&start>=0){try{out.push(JSON.parse(s.slice(start,i+1)))}catch(e){}start=-1}}}
+  return out}
+let oppBusy=false,oppMsgText='';const oppSay=t=>{oppMsgText=t;const m=$('#oppMsg');if(m)m.textContent=t};
+async function findOpps(){const pr=oppPrefs();if(!sample){oppSay('Needs Warren.');return}if(oppBusy)return;
+  if(!pr.sectors.length){oppSay('Pick at least one sector first.');return}
+  oppBusy=true;$('#oppFind')&&($('#oppFind').disabled=true);const t0=Date.now();let added=0,done=0,errs=[];
+  const tick=setInterval(()=>{oppSay(`Researching… ${Math.round((Date.now()-t0)/1000)}s${added?` · ${added} ideas in so far`:''} (usually 1–2 minutes)`)},1000);
+  /* two smaller searches side by side: faster, and a slow one can't sink the other */
+  const secs=[...pr.sectors].sort(()=>Math.random()-.5),half=Math.ceil(secs.length/2),groups=[secs.slice(0,half),secs.slice(half)].filter(g=>g.length);
+  const have=(S.opps||[]).map(o=>o.name).join('; ');const seen=new Set();
+  const one=async g=>{try{
+    const r=await sample(`Find 4 current, realistic business opportunities for this owner, each from a different one of these sectors: ${g.join(', ')}. Prefer opportunities with demand evidence in Canada/Ontario in the last 12 months. Avoid repeating: ${have||'none'}.
 CONTEXT: ${JSON.stringify(oppContext())}
-Return ONLY a JSON array of objects:
-[{"name":"","sector":"one of the sectors","summary":"one or two plain sentences","capitalLow":0,"capitalHigh":0,"hoursPerWeek":0,"handsOn":"hands-on|part-time|mostly passive","risk":"low|medium|high","paybackMonths":0,"skillsFit":0.0,"skillsNote":"","fitsMPC":true,"canada":"licences, rules or market notes for Ontario","steps":["","",""],"sources":[{"title":"","url":"https://"}]}]
-capital in CAD; skillsFit 0-1 for this owner; fitsMPC=false if a medical professional corporation could not carry it on. Use web search and cite real sources.`,{system:SYS+' You are a practical small-business researcher in Canada. Be realistic about failure rates, capital and effort. Report only what you found.',web:true,maxSearches:5,maxTokens:4000});
-    let L=parseAIJSON(r.text);if(!Array.isArray(L))L=L?.opportunities||[];L=L.filter(o=>o&&o.name).slice(0,12);if(!L.length){msg.textContent='Warren didn\'t return usable ideas. Try again.';return}
-    const extra=(r.sources||[]).filter(s=>/^https:\/\//.test(s.url||''));
-    for(const o of L){const id=uid();await write('opps/'+id,{...o,sources:(o.sources||[]).length?o.sources:extra.slice(0,3),found:todayStr(),star:false,hidden:false,by:who()})}
-    msg.textContent=`Added ${L.length} ideas.`}catch(e){msg.textContent=e?.message||'Warren could not finish the research'}finally{b.disabled=false}}
+Return ONLY a JSON array, no other text. Keep every string short (summary and each step under 25 words):
+[{"name":"","sector":"one of the sectors above","summary":"","capitalLow":0,"capitalHigh":0,"hoursPerWeek":0,"handsOn":"hands-on|part-time|mostly passive","risk":"low|medium|high","paybackMonths":0,"skillsFit":0.0,"skillsNote":"","fitsMPC":true,"canada":"licences or rules in Ontario","steps":["","",""],"sources":[{"title":"","url":"https://"}]}]
+capital in CAD; skillsFit 0-1 for this owner; fitsMPC=false if a medical professional corporation could not carry it on.`,{system:SYS+' You are a practical small-business researcher in Canada. Be realistic about failure rates, capital and effort. Report only what you found. Output JSON only.',web:true,maxSearches:3,maxTokens:2600});
+    let L=parseAIJSON(r.text);if(!Array.isArray(L))L=L?.opportunities||looseObjects(r.text);L=L.filter(o=>o&&o.name&&typeof o.name==='string').slice(0,6);
+    const extra=(r.sources||[]).filter(x=>/^https:\/\//.test(x.url||''));
+    for(const o of L){const nk=o.name.toLowerCase().trim();if(seen.has(nk)||(S.opps||[]).some(x=>x.name.toLowerCase().trim()===nk))continue;seen.add(nk);await write('opps/'+uid(),{...o,sources:(o.sources||[]).filter(x=>/^https:\/\//.test(x?.url||'')).length?o.sources:extra.slice(0,3),found:todayStr(),star:false,hidden:false,by:who()});added++}
+    if(!L.length)errs.push('no usable ideas')}catch(e){errs.push(e?.message||'failed')}finally{done++}};
+  try{await Promise.all(groups.map(one))}finally{clearInterval(tick);oppBusy=false;$('#oppFind')&&($('#oppFind').disabled=false)}
+  oppSay(added?`Added ${added} ideas in ${Math.round((Date.now()-t0)/1000)}s.${errs.length?' One search came back empty; tap again for more.':''}`:`Warren didn't find usable ideas this time (${errs[0]||'unknown'}). Try again, or pick fewer sectors.`)}
 document.addEventListener('click',async e=>{if(e.target.closest('#oppFind')){findOpps();return}
   const so=e.target.closest('[data-osort]');if(so){e.preventDefault();oppSort=so.dataset.osort;renderOpps();return}
   const s=e.target.closest('[data-ostar]');if(s){const o=S.opps.find(x=>x.id===s.dataset.ostar);if(o)write('opps/'+o.id,{star:!o.star},true).catch(()=>{});return}
@@ -3424,7 +3461,8 @@ document.addEventListener('click',async e=>{if(e.target.closest('#oppFind')){fin
   const m=e.target.closest('[data-omore]');if(m&&sample){const o=S.opps.find(x=>x.id===m.dataset.omore),out=document.querySelector(`[data-oout="${o.id}"]`);m.disabled=true;m.textContent='Warren is researching…';
     try{const r=await sample(`Go deeper on this business opportunity for this owner: ${JSON.stringify({name:o.name,sector:o.sector,summary:o.summary})}. Cover: how it makes money, real startup costs in Ontario, licences/regulations, how much time it takes, biggest risks and why these businesses fail, a 90-day test to try it cheaply, and whether it fits their finances now (see context). CONTEXT: ${JSON.stringify(oppContext())}`,{system:SYS+DETAIL_STYLE,web:true,maxSearches:4,maxTokens:2500});out.innerHTML=`<div class="ai" style="margin-top:6px">${mdLite(r.text)}</div>`;m.remove()}catch(err){m.disabled=false;m.textContent='🔍 Tell me more';toast(err?.message||'Warren could not answer')}}});
 document.addEventListener('input',e=>{const k=e.target.dataset?.op;if(!k)return;const v=+e.target.value;const lab=e.target.closest('label')?.querySelector('b');if(lab)lab.textContent=k==='hours'?v:$m(v);clearTimeout(window.__opT);window.__opT=setTimeout(()=>write('app/oppprefs',{...oppPrefs(),[k]:v}).then(renderOpps).catch(()=>{}),500)});
-document.addEventListener('change',e=>{const x=e.target.dataset?.osec;if(!x)return;const pr=oppPrefs(),set=new Set(pr.sectors);e.target.checked?set.add(x):set.delete(x);write('app/oppprefs',{...pr,sectors:SECTORS.filter(s=>set.has(s))}).catch(()=>{})});
+let oppSecsOpen=false;document.addEventListener('toggle',e=>{if(e.target.id==='oppSecs')oppSecsOpen=e.target.open},true);
+document.addEventListener('change',e=>{const x=e.target.dataset?.osec;if(!x)return;oppSecsOpen=true;const pr=oppPrefs(),set=new Set(pr.sectors);e.target.checked?set.add(x):set.delete(x);const n=$('#oppSecN');if(n)n.textContent=`Sectors (${set.size} of ${SECTORS.length})`;write('app/oppprefs',{...pr,sectors:SECTORS.filter(s=>set.has(s))}).catch(()=>{})});
 
 /* ---------- boot ---------- */
 {const td=()=>{const e=$('#todayDate');if(e)e.textContent=new Date().toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric',year:'numeric'})};td();setInterval(td,60000)}
