@@ -356,6 +356,8 @@ body.lite #nav a:not([data-v="today"]):not([data-v="plan"]){display:none!importa
 details.opp .fhelp{background:var(--card);border:1px solid var(--line)}details.opp>div,details.opp>details{margin-left:0}
 table.esopt .pp{display:none}
 .wchat input{font:500 15px Inter,system-ui,sans-serif}.wchat .wc-msgs{max-height:420px;overflow:auto;display:grid;gap:8px;margin-bottom:8px}.wchat .msg{max-width:100%}
+.dc-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}.dc-col{min-width:0}.dc-h{margin:10px 0 2px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+@media(max-width:600px){.dc-cols{gap:8px}.dc-col .small{font-size:11px}.dc-col>div:not(.row){font-size:13px}}
 #profStrip{position:relative;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 14px;background:linear-gradient(90deg,#3157ff22,#8b5cf622);border-bottom:1px solid var(--line);font-size:14px}
 #profSwitch{display:grid;gap:4px;padding:4px 0 8px;border-bottom:1px solid var(--line);margin-bottom:6px;grid-column:1/-1}
 #profSwitch button{text-align:left;background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:10px;min-height:36px;padding:4px 10px;font-weight:600}
@@ -828,7 +830,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <details class="card acc hh"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b></p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-03d</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-03e</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -943,8 +945,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-03d"></script>
-<script src="shim.js?v=2026-12-03d"></script>
-<script src="app.js?v=2026-12-03d"></script>
+<script src="config.js?v=2026-12-03e"></script>
+<script src="shim.js?v=2026-12-03e"></script>
+<script src="app.js?v=2026-12-03e"></script>
 </body>
 </html>
