@@ -337,6 +337,15 @@ body{padding-bottom:env(safe-area-inset-bottom)}
  .fxrow{grid-template-columns:minmax(0,1fr) 44px!important}
  .fxrow input[data-k=name]{grid-column:1/-1}
 }
+.sugbox{position:absolute;left:0;right:0;top:100%;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 30px -12px rgba(0,0,0,.45);overflow:hidden;margin-top:4px}
+.sugbox button{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 12px;min-height:0;color:var(--ink);font-weight:500}
+.sugbox button span:last-child{grid-column:1/-1}.sugbox button:hover{background:var(--soft)}
+.fhelp{margin:4px 0 8px;padding:8px 10px;border-radius:10px;background:var(--soft);line-height:1.5}
+#profStrip{position:relative;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 14px;background:linear-gradient(90deg,#3157ff22,#8b5cf622);border-bottom:1px solid var(--line);font-size:14px}
+#profSwitch{display:grid;gap:4px;padding:4px 0 8px;border-bottom:1px solid var(--line);margin-bottom:6px;grid-column:1/-1}
+#profSwitch button{text-align:left;background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:10px;min-height:36px;padding:4px 10px;font-weight:600}
+#profSwitch button.on{background:var(--soft);border-color:var(--blue,#3157ff)}
+body.corp header .bar{background:linear-gradient(135deg,#1b2b6b,#5b3cc4)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -391,6 +400,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 
 <!-- TODAY -->
 <section class="view" id="v-today">
+  <div class="card" id="corpToday" hidden></div>
+  <div class="card" id="corpsHome"></div>
   <div class="grid g2">
     <div class="grid">
       <div class="hero" id="hero">
@@ -492,6 +503,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
       <div class="small muted" id="hsSub"></div>
     </div></div></div></details>
     </div></details>
+  <details class="card acc" id="oppCard" hidden data-acck="opps"><summary><span>🚀 Business opportunities</span><span class="acc-s" id="sumOpp">ranked by capital, effort and timing</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="oppBody"></div></div></details>
   <details class="card acc" id="retCard"><summary><span>🏖️ Retirement</span><span class="acc-s" id="sumRet">plan for 55</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="retBody"></div></div></details>
   <details class="card acc"><summary><span>Goals</span><span class="acc-s" id="goalSum"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b"><div class="row" style="justify-content:flex-end;margin-top:-6px"><button type="button" class="editBtn" data-edit="goals" aria-pressed="false">Edit</button></div><div class="list" id="goals"></div></div></details>
@@ -540,6 +552,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <section class="view" id="v-taxes">
   <div class="row"><h2 style="margin:0">Taxes</h2><div class="chips" id="taxWho"><button type="button" data-tw="TJ">TJ</button><button type="button" data-tw="Ola">Ola</button><button type="button" data-tw="Corporation">Corporation</button></div></div>
   <p class="muted" style="margin:4px 0 14px">Track every return, upload your slips, and let the AI estimate, find savings and prepare a package for your CPA. It's not a CPA: confirm before filing.</p>
+  <div class="card" id="corpTax" hidden></div>
   <details class="card acc"><summary><span>Filing status</span><span class="acc-s">set each year as you go</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="scroll" id="taxMatrix"></div></div></details>
   <details class="card acc"><summary><span>Slips &amp; receipts</span><span class="acc-s">T4, T2202, RRSP, FHSA and more</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <div class="row" style="margin-bottom:10px"><label style="max-width:160px">Tax year<select id="taxYear"></select></label><button type="button" class="editBtn" data-edit="slipList" aria-pressed="false">Edit</button></div>
@@ -622,6 +635,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <!-- INVEST -->
 <section class="view" id="v-invest">
   <h2>Invest &amp; grow</h2>
+  <div class="card" id="corpPassive" hidden></div>
   <p class="muted" style="margin-top:0">See what your investments are worth, how much they've grown, and what to do next. Warren can look up today's markets for you. He explains things clearly, but he isn't a licensed advisor, so check big decisions with one.</p>
   <div class="card">
     <div class="row"><h3 style="margin:0">How your investments are growing</h3><button class="pri" id="hPrices" type="button" title="Gets today's price for every fund or stock in your holdings (like XEQT or BMO) and the US-dollar rate">Get today's prices</button></div>
@@ -656,14 +670,16 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
     <div class="scroll" id="cList" style="margin-top:12px"></div>
   </div></details>
   <details class="card acc" id="chkCard"><summary><span>🔎 Check an investment</span><span class="acc-s" id="sumChk">Scorecard for any stock, ETF or fund</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
-    <p class="small muted" style="margin:0 0 10px">Type a ticker. The app checks 5 years of prices, fees, company results and filings against fixed rules, then whether it fits your plan. Takes about 30–90 seconds. Education, not advice.</p>
+    <p class="small muted" style="margin:0 0 10px">Type a company name or ticker, or pick another kind of investment. The app checks it against fixed rules, then whether it fits your plan. Every check explains what it means and why it matters. Education, not advice.</p>
     <div class="form">
-      <label>Ticker<input id="chkTicker" placeholder="e.g. XEQT, VFV, BMO, AAPL" autocapitalize="characters" autocomplete="off" spellcheck="false"></label>
+      <label>What is it<select id="chkType"><option value="listed">Stock, ETF or listed fund</option><option value="code">Mutual fund code (e.g. TDB902)</option><option value="gic">GIC or high-interest savings</option><option value="bond">Bond</option></select></label>
+      <label style="position:relative">Name or ticker<input id="chkTicker" placeholder="Company name or ticker, e.g. Enbridge, XEQT" autocomplete="off" spellcheck="false"></label>
       <label>Market<select id="chkMkt"><option value="">Find it for me</option><option value="TSX">Canada (TSX)</option><option value="US">US</option></select></label>
       <label>This money is for<select id="chkGoal"><option value="long">Retirement / 5+ years</option><option value="mid">Something in 3–5 years</option><option value="house">The house (within ~3 years)</option></select></label>
       <label>Amount (optional)<input id="chkAmt" type="number" inputmode="decimal" min="0" placeholder="$"></label>
       <label>Whose<select id="chkWho"><option>TJ</option><option>Ola</option><option>Joint</option></select></label>
     </div>
+    <div id="ckExtra" style="margin-top:8px"></div>
     <div class="row" style="margin-top:10px"><button class="go" id="chkGo" type="button">Check it</button></div>
     <p class="small muted" id="chkMsg"></p>
     <div id="chkOut"></div>
@@ -790,7 +806,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <details class="card acc"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b></p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-02i</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-02m</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -905,8 +921,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-02i"></script>
-<script src="shim.js?v=2026-12-02i"></script>
-<script src="app.js?v=2026-12-02i"></script>
+<script src="config.js?v=2026-12-02m"></script>
+<script src="shim.js?v=2026-12-02m"></script>
+<script src="app.js?v=2026-12-02m"></script>
 </body>
 </html>

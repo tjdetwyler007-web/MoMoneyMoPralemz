@@ -35,6 +35,7 @@ async function boot() {
   window.OMP.prices = async (items) => { const r = await sb.functions.invoke('prices', { body: { items } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.investors = async (refresh) => { const r = await sb.functions.invoke('investors', { body: { refresh: !!refresh } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.news = async (opts) => { const r = await sb.functions.invoke('prices', { body: { news: opts || {} } }); if (r.error) throw await fnErr(r.error); return r.data; };
+  window.OMP.search = async (q) => { const r = await sb.functions.invoke('prices', { body: { search: String(q || '').slice(0, 60) } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.history = async (ticker, market) => { const r = await sb.functions.invoke('prices', { body: { history: { ticker, market } } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.fundamentals = async (ticker) => { const r = await sb.functions.invoke('investors', { body: { fundamentals: { ticker } } }); if (r.error) throw await fnErr(r.error); return r.data; };
   // Original documents, kept in a private Supabase Storage bucket under the household's folder.
@@ -191,7 +192,7 @@ async function makeDb(sb, hid, uid) {
     set: data => put(path, structuredClone(data)),
     update: async data => { if (!cache.has(path)) throw { code: 'invalid_argument', message: 'Document does not exist' }; return put(path, { ...cache.get(path), ...data }); }, // top-level fields replace (like Firestore update), so removing a key inside a map really removes it
     delete: async () => { const prev = cache.get(path); cache.delete(path); notify(); const { error } = await sb.from('docs').delete().eq('household_id', hid).eq('path', path); if (error) { if (prev !== undefined) cache.set(path, prev); notify(); throw err(error); } },
-    onSnapshot: (next) => { let last; const l = () => { const s = snap(path); const key = JSON.stringify(cache.get(path)); if (key !== last) { last = key; next(s); } }; listeners.add(l); setTimeout(l, 0); return () => listeners.delete(l); },
+    onSnapshot: (next) => { let last = '\0first'; const l = () => { const s = snap(path); const key = JSON.stringify(cache.get(path)); if (key !== last) { last = key; next(s); } }; listeners.add(l); setTimeout(l, 0); return () => listeners.delete(l); },
     collection: sub => collection(path + '/' + sub),
   });
   const collection = (cpath, q = {}) => {
@@ -210,7 +211,7 @@ async function makeDb(sb, hid, uid) {
       orderBy: (f, dir = 'asc') => collection(cpath, { ...q, order: [f, dir] }),
       limit: n => collection(cpath, { ...q, limit: n }),
       get: async () => run(),
-      onSnapshot: (next) => { let last; const l = () => { const s = run(); const key = JSON.stringify(s.docs.map(d => [d.id, cache.get(cpath + '/' + d.id)])); if (key !== last) { last = key; next(s); } }; listeners.add(l); setTimeout(l, 0); return () => listeners.delete(l); },
+      onSnapshot: (next) => { let last = '\0first'; const l = () => { const s = run(); const key = JSON.stringify(s.docs.map(d => [d.id, cache.get(cpath + '/' + d.id)])); if (key !== last) { last = key; next(s); } }; listeners.add(l); setTimeout(l, 0); return () => listeners.delete(l); },
       doc: id => doc(cpath + '/' + (id || (Date.now().toString(36) + Math.random().toString(36).slice(2, 8)))),
       add: async data => { const d = doc(cpath + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)); await d.set(data); return d; },
     };
