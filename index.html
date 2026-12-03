@@ -829,10 +829,10 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
     <button class="pri" id="saveCats" type="button" style="margin-top:12px">Save limits</button>
   </div></details>
   <div class="card co small muted">Shared sign-in, partner invite and app password are managed in the 🏠 Household profile.</div>
-  <details class="card acc hh"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+  <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
-    <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b></p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-03f</b></p>
+    <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-03g</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -905,6 +905,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="undo" id="undo" role="status"><span id="undoTxt"></span><button id="undoBtn" type="button">Undo</button></div>
 <dialog id="renDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:22px">Rename document</h2><label>Title<input id="renIn" maxlength="120"></label><p class="small muted" id="renOrig" style="word-break:break-all"></p><p class="small muted">The new title shows everywhere: Your documents, Tax documents, the checklist, transactions and the accountant list. Clear it to go back to the file name.</p>
 <div class="row" style="margin-top:12px"><span style="flex:1"></span><button type="button" class="ghost" id="renCancel">Cancel</button><button type="button" class="go" id="renSave">Save</button></div></form></dialog>
+<dialog id="whoDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:22px">Who's signed in?</h2><p class="small muted">Link this login to one of you, once. The app then shows your name at the top and records your changes as yours. You'll both still see all the household numbers.</p>
+<div class="grid g2" style="margin-top:10px"><button type="button" class="go" data-iam="TJ" style="min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center">I'm TJ<small style="font-weight:500;opacity:.85"></small></button><button type="button" class="go" data-iam="Ola" style="min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(135deg,#ff5d73,#8b5cf6)">I'm Ola<small style="font-weight:500;opacity:.85"></small></button></div></form></dialog>
 <dialog id="linkDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:22px">Title and link this statement</h2><p class="small muted" id="lkOrig" style="word-break:break-all"></p>
 <label>Title<input id="lkTitle" maxlength="80" placeholder="e.g. TD Visa · Nov 2026"></label><label>Account or card<select id="lkRef"></select></label><p class="small muted" id="lkLeft"></p>
 <div class="row" style="margin-top:12px"><span style="flex:1"></span><button type="button" class="ghost" id="lkLater">Later</button><button type="button" class="go" id="lkSave">Save</button></div></form></dialog>
@@ -950,8 +952,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-03f"></script>
-<script src="shim.js?v=2026-12-03f"></script>
-<script src="app.js?v=2026-12-03f"></script>
+<script src="config.js?v=2026-12-03g"></script>
+<script src="shim.js?v=2026-12-03g"></script>
+<script src="app.js?v=2026-12-03g"></script>
 </body>
 </html>

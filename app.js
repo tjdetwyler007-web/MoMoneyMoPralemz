@@ -71,6 +71,16 @@ function countUp(el,to,fmt){
 }
 
 /* ---------- who ---------- */
+function applyMe(){const m=S.members?.[S.uid];if(m&&(m.name==='TJ'||m.name==='Ola')){setWho(m.name);document.body.classList.add('signedme');const w=$('.who');if(w)w.innerHTML=`<button type="button" class="on me" id="meChip" aria-label="Signed in as ${m.name}">👤 ${m.name}</button>`;const sw=$('#meWho');if(sw)sw.textContent=m.name}
+  else if(S.membersLoaded&&S.uid&&!$('#whoDlg')?.open)openWhoDlg()}
+function openWhoDlg(){const d=$('#whoDlg');if(!d)return;const taken=Object.entries(S.members||{}).filter(([u])=>u!==S.uid).map(([,v])=>v.name);
+  $$('#whoDlg [data-iam]').forEach(b=>{const t=taken.includes(b.dataset.iam);b.querySelector('small').textContent=t?'already linked to another login':''});try{d.showModal()}catch(e){}}
+async function claimMe(name){if(!S.uid||!['TJ','Ola'].includes(name))return;const taken=Object.entries(S.members||{}).some(([u,v])=>u!==S.uid&&v.name===name);
+  if(taken&&!confirm(`${name} is already linked to another login. Link this login to ${name} too?`))return;
+  let email='';try{email=(await user?.me?.())?.name||''}catch(e){}
+  const next={...(S.members||{}),[S.uid]:{name,email:String(email).slice(0,80),since:todayStr()}};
+  try{await RAWDB.doc('app/members').set(next);S.members=next;$('#whoDlg').close();applyMe();toast(`Signed in as ${name}`);logEntry(`linked this login to ${name}`).catch(()=>{})}catch(e){toast('Could not save. Try again')}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-iam]');if(b){claimMe(b.dataset.iam);return}if(e.target.closest('#meChange')){openWhoDlg();return}if(e.target.closest('#meChip')){location.hash='#budget';setTimeout(()=>{const h=$('#hhCard');if(h){h.open=true;h.scrollIntoView({behavior:'smooth',block:'start'})}},300)}});
 function setWho(w){S.me=w;try{localStorage.setItem('omp-who',w)}catch(e){}$$('.who button').forEach(b=>b.classList.toggle('on',b.dataset.who===w));$('#impWho').value=w}
 $$('.who button').forEach(b=>b.addEventListener('click',()=>setWho(b.dataset.who)));
 if(S.me) setWho(S.me);
@@ -553,6 +563,8 @@ async function write(path,data,merge){
   /* a new balance for a card, loan or account resets its estimate from this moment */
   if(data&&typeof data==='object'&&'balance' in data&&/^(debts|accounts)\//.test(path)&&!('asOf' in data))data={...data,asOf:todayStr(),asOfAt:Date.now()};
   if(!db){toast('Saving is unavailable right now');throw new Error('no db')}
+  /* remember who changed what (items only; settings-style docs are left untouched) */
+  if(data&&typeof data==='object'&&!Array.isArray(data)&&/^(debts|accounts|goals|tasks|holdings|policies|files|opps|revenue|shloans|payouts|checks|esop|slips|contribs)\/[^/]+$/.test(path))data={...data,updatedBy:who(),updatedAt:Date.now()};
   try{const r=db.doc(path);if(merge){try{await r.update(data)}catch(e){if(/does not exist/i.test(e?.message||''))await r.set(data);else throw e}}else await r.set(data)}
   catch(e){
     if(e?.code==='invalid_argument'&&!merge){S.canWrite=false;status('You have view-only access. Ask the owner to share it with you as an Editor to make changes.')}
@@ -2315,14 +2327,16 @@ function renderTaxDocs(){const el=$('#taxDocs');if(!el)return;const all=S.files.
   if(sel&&document.activeElement!==sel){const v=sel.value||String(taxYear);sel.innerHTML=[...new Set([String(Y0),...years,String(Y0-2)])].sort().reverse().map(y=>`<option ${y===v?'selected':''}>${y}</option>`).join('')}
   if(typ&&!typ.options.length)typ.innerHTML=CRATYPES.map(t=>`<option>${esc(t)}</option>`).join('');
   if(pers&&document.activeElement!==pers&&!pers.dataset.touched)pers.value=taxWho;
-  const row=f=>`<div class="drow" style="--k:${f.kind==='CRA papers'?'#8b5cf6':'#3157ff'}"><div class="drow-h"><div style="min-width:0"><b>${esc(taxDocLabel(f))}</b><div class="small muted" style="word-break:break-all">${esc(f.name)} · ${esc(fsize(+f.size||0))} · added ${esc(new Date(f.at||0).toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'}))}</div></div>
+  const row=f=>`<div class="drow doc" style="--k:${f.kind==='CRA papers'?'#8b5cf6':'#3157ff'}"><div class="${CORP?'drow-h':''}"><div style="min-width:0"><b>${esc(taxDocLabel(f))}</b><div class="small muted" style="word-break:break-all">${esc(f.name)} · ${esc(fsize(+f.size||0))} · added ${esc(new Date(f.at||0).toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'}))}</div></div>
     <div class="chips"><button type="button" class="ghost" data-fopen="${esc(f.id)}" style="min-height:32px">Open</button><button type="button" class="ghost" data-fdl="${esc(f.id)}" style="min-height:32px">⬇</button><button type="button" class="ghost" data-fren="${esc(f.id)}" aria-label="Rename ${esc(docTitle(f))}" style="min-height:32px">✏️</button><button type="button" class="ghost" data-fdel="${esc(f.id)}" aria-label="Delete ${esc(f.name)}" style="min-height:32px">🗑</button></div></div></div>`;
   if(!tdOpen){tdOpen=years.find(x=>taxDocList(x).length)||years[0];openAcc.add('td-'+tdOpen)}
   el.innerHTML=years.map(y=>{const L=taxDocList(y),miss=taxMissing(y);
     const by=p=>L.filter(f=>(f.person||'')===p).sort((a,b)=>taxDocLabel(a).localeCompare(taxDocLabel(b)));const other=L.filter(f=>!['TJ','Ola','Corporation'].includes(f.person||''));
     return `<details class="grp" data-acck="td-${y}" ${openAcc.has('td-'+y)?'open':''}><summary><span class="gdot" style="background:#8b5cf6"></span><span style="white-space:nowrap"><b>${y}</b> <span class="muted small">${L.length} file${L.length===1?'':'s'}</span></span><span class="right">${miss.length?`<span class="pill p-y">${miss.length} missing</span>`:''}</span>${CHEV}</summary><div class="grp-b">
-      ${miss.length?`<div class="small" style="margin:4px 0 10px;padding:8px 10px;border-radius:10px;background:var(--soft)"><b>Possibly missing:</b><br>${miss.map(m=>'• '+esc(m)).join('<br>')}</div>`:''}
-      ${[...['TJ','Ola','Corporation'].map(p=>[p,by(p)]),['Not set',other]].filter(([,l])=>l.length).map(([p,l])=>`<h4 style="margin:10px 0 4px">${esc(p)}</h4>${l.map(row).join('')}`).join('')||'<p class="muted small">No tax documents for this year yet.</p>'}
+      ${(()=>{const M=CORP?miss:miss.filter(m=>!/^(TJ|Ola)'s/.test(m));return M.length?`<div class="small" style="margin:4px 0 10px;padding:8px 10px;border-radius:10px;background:var(--soft)"><b>Possibly missing:</b><br>${M.map(m=>'• '+esc(m)).join('<br>')}</div>`:''})()}
+      ${CORP?([...['TJ','Ola','Corporation'].map(p=>[p,by(p)]),['Not set',other]].filter(([,l])=>l.length).map(([p,l])=>`<h4 style="margin:10px 0 4px">${esc(p)}</h4>${l.map(row).join('')}`).join('')||'<p class="muted small">No tax documents for this year yet.</p>')
+       :`<div class="dc-cols">${['TJ','Ola'].map(p=>`<div class="dc-col"><div class="row" style="margin-bottom:4px"><h4 style="margin:0">${p}</h4><span class="pill" style="font-size:11px">${by(p).length}</span></div>${miss.filter(m=>m.startsWith(p+"'s")).length?`<div class="small" style="margin:0 0 6px;padding:6px 8px;border-radius:10px;background:var(--soft)"><b>Possibly missing:</b>${miss.filter(m=>m.startsWith(p+"'s")).map(m=>'<br>• '+esc(m.slice(p.length+3))).join('')}</div>`:''}${by(p).map(row).join('')||'<p class="small muted">No documents for this year.</p>'}</div>`).join('')}</div>
+        ${[['Corporation',by('Corporation')],['Not set',other]].filter(([,l])=>l.length).map(([p,l])=>`<h4 style="margin:12px 0 4px">${esc(p)}</h4>${l.map(row).join('')}`).join('')}`}
       ${L.length?`<button type="button" class="ghost" data-tdsend="${y}" style="margin-top:8px">📨 Send to accountant: ${y} list</button>`:''}</div></details>`}).join('')}
 async function keepCRA(file){const p=$('#tdWho').value,y=$('#tdYear').value,t=$('#tdType').value,msg=$('#tdMsg');msg.textContent='Saving '+file.name+'…';
   const id=await keepOriginal(file,'CRA papers',{person:p,year:y,docType:t});msg.textContent=id?`Saved ${t} for ${p} (${y}).`:'Could not save '+file.name;renderTaxDocs()}
@@ -3847,11 +3861,13 @@ document.addEventListener('click',async e=>{const c=e.target.closest('[data-chat
   const timer=setTimeout(()=>{if(!S.loaded)status('Can\'t reach your saved data yet. Check your connection; it will load when it can.')},10000);
   db=await claude.use('db');user=await claude.use('user');sample=await claude.use('sample');
   /* corporate profiles keep their own data under p/<profile>/; profile list and household standing are shared */
-  RAWDB=db;if(db&&CORP){const pre='p/'+PROFILE+'/',shared=p=>/^app\/(profiles|standing)$/.test(p);db={doc:p=>RAWDB.doc(shared(p)?p:pre+p),collection:p=>RAWDB.collection(pre+p)}}
+  RAWDB=db;if(db&&CORP){const pre='p/'+PROFILE+'/',shared=p=>/^app\/(profiles|standing|members)$/.test(p);db={doc:p=>RAWDB.doc(shared(p)?p:pre+p),collection:p=>RAWDB.collection(pre+p)}}
   if(!sample){$('#coachBtns').innerHTML='<p class="muted">Warren isn\'t available in this view.</p>';$('#pvAI').hidden=true}
   if(!db){clearTimeout(timer);status('Sign in to claude.ai to see and update your plan.');return}
   try{S.uid=user?await user.id():null;const cw=user?await user.can('data.write'):null;if(cw===false){S.canWrite=false;status('View-only: ask TJ to share this page with you as an Editor so you can update it.')}}catch(e){}
-  if(!S.me){setWho('TJ');toast('Tap TJ or Ola at the top so updates show who made them')}
+  if(!S.me)S.me='TJ';
+  /* each login is linked to a person once; the name at the top is whoever is signed in */
+  RAWDB.doc('app/members').onSnapshot(d=>{S.members=d.exists?d.data():{};S.membersLoaded=true;applyMe()},()=>{S.membersLoaded=true;applyMe()});
   const got=new Set(),need=['settings','debts','goals','tasks','txns','log'];
   const ready=k=>{got.add(k);if(need.every(n=>got.has(n))&&!S.loaded){S.loaded=true;clearTimeout(timer);if(S.canWrite)status('');if(CORP)corpSetup().catch(()=>{});else if(!S.settings)status('Your plan hasn\'t been set up yet.');route()}else if(S.loaded)render()};
   const err=e=>{if(e?.code==='revoked')status('Access to this page changed.');else status('Lost connection to your data. Reload to try again.')};
