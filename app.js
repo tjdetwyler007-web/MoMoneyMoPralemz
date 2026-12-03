@@ -540,7 +540,12 @@ function renderBudget(){
 }
 function renderMath(){
   const b=budgetNums();
-  $('#mathTable').innerHTML=[['Take-home pay',b.income],['− Fixed bills',-b.fixed],['− Required & minimum debt payments',-b.debt],['− Goal transfers (incl. extra debt payments)',-b.plan],['= Monthly spending budget',b.flexBudget],['− Spent so far this month',-b.before],['÷ Days left (incl. today)',b.daysLeft],['= Today',b.dailyStart]].map((r,i)=>`<tr><td>${esc(r[0])}</td><td class="n num" style="${i===4||i===7?'color:var(--blue)':''}">${i===6?r[1]:esc($m(r[1]))}</td></tr>`).join('');
+  /* two budgets: before the required & minimum debt payments come out, and after (the one you actually spend from) */
+  const pre=b.flexBudget+b.debt,D=S.debts.filter(d=>(+d.balance||0)>0&&(+d.payment||0)>0).sort((x,y)=>(+y.payment||0)-(+x.payment||0)),pct=b.income?Math.round(b.debt/b.income*100):0;
+  const R=[['Take-home pay',b.income],['− Fixed bills',-b.fixed],['− Goal transfers (incl. extra debt payments)',-b.plan],['= Spending budget without debt payments',pre,'pre'],['− Required & minimum debt payments',-b.debt,'debt'],['= Monthly spending budget (with debt payments)',b.flexBudget,'main'],['− Spent so far this month',-b.before],['÷ Days left (incl. today)',b.daysLeft,'n'],['= Today',b.dailyStart,'main']];
+  $('#mathTable').innerHTML=R.map(r=>`<tr${r[2]==='pre'?' style="background:var(--soft)"':''}><td>${r[2]==='debt'?`<details class="mdebt"><summary>${esc(r[0])} <span class="muted small">(${D.length} debt${D.length===1?'':'s'}, ${pct}% of take-home)</span></summary>${D.map(d=>`<div class="small" style="display:flex;justify-content:space-between;gap:8px;padding:2px 0 2px 10px"><span>${esc(d.name)}${!CORP&&d.owner?' · '+esc(d.owner):''}</span><b class="num">${esc($m(d.payment))}</b></div>`).join('')}</details>`:esc(r[0])}</td><td class="n num" style="${r[2]==='main'?'color:var(--blue)':r[2]==='pre'?'font-weight:800':''};vertical-align:top">${r[2]==='n'?r[1]:esc($m(r[1]))}</td></tr>`).join('');
+  const dayPre=(pre-b.before)/b.daysLeft,mn=$('#mathNote');
+  if(mn)mn.innerHTML=b.debt>0?`Without the debt payments you'd have <b>${esc($m(pre))}/mo</b> to spend (about <b>${esc($m(dayPre))}/day</b> today) instead of ${esc($m(b.flexBudget))} (${esc($m(b.dailyStart))}/day). The minimums take <b>${esc($m(b.debt))}/mo, ${pct}% of take-home</b>. Each debt you clear moves its payment back into your spending budget, or into the next debt.`:'No debt payments this month, so both budgets are the same.'
 }
 function renderCoach(){
   const c=S.coach;
