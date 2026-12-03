@@ -270,11 +270,11 @@ function renderToday(){
 const YRS=t=>{const out=new Set();for(const m of String(t).matchAll(/(20\d\d)\s*[–-]\s*(20\d\d)/g))for(let y=+m[1];y<=+m[2];y++)out.add(String(y));for(const m of String(t).matchAll(/\b(20\d\d)\b/g))out.add(m[1]);return [...out].sort()};
 function acctLatest(name){const w=String(name||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(x=>x.length>2&&!['card','credit','account','the','statement','statements','ola','olas','tjs','joint','his','her','our'].includes(x));let best='';
   /* also match by account: a statement saved as "TD Aeroplan Visa" belongs to "Ola TD Visa" if the app's matcher links them */
-  const tgD=S.debts.find(d=>d.name===name),tgA=S.accounts.find(a=>a.name===name),mc=new Map(),linked=a=>{if(!a)return false;if(mc.has(a))return mc.get(a);let r=false;try{r=tgD?matchDebt(a)?.id===tgD.id:tgA?matchAcct(a)?.id===tgA.id:false}catch(e){}mc.set(a,r);return r};
+  const tgD=S.debts.find(d=>d.name===name),tgA=S.accounts.find(a=>a.name===name),myRef=tgD?'d:'+tgD.id:tgA?'a:'+tgA.id:'',mc=new Map(),linked=a=>{if(!a)return false;if(mc.has(a))return mc.get(a);let r=false;try{r=tgD?matchDebt(a)?.id===tgD.id:tgA?matchAcct(a)?.id===tgA.id:false}catch(e){}mc.set(a,r);return r};
   const nm=String(name||'').toLowerCase(),longer=[...S.debts.map(d=>d.name),...S.accounts.map(a=>a.name)].map(x=>String(x||'').toLowerCase()).filter(x=>x!==nm&&x.includes(nm));
   const mine=a=>!longer.some(l=>{const lw=l.replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(x=>x.length>1&&!w.includes(x)&&!['card','credit','account','the'].includes(x));return lw.length&&lw.some(x=>a.includes(x))});
   for(const m of Object.values(S.months||{}))for(const t of m.items||[]){if(t.manual)continue;const a=String(t.acct||'').toLowerCase();if(t.date>best&&((w.length&&w.every(x=>a.includes(x))&&mine(a))||linked(t.acct)))best=t.date}
-  for(const l of S.stmtlog||[]){const a=String(l.account||'').toLowerCase();if((l.to||'')>best&&((w.length&&w.every(x=>a.includes(x))&&mine(a))||linked(l.account)))best=l.to}return best}
+  for(const l of S.stmtlog||[]){const a=String(l.account||'').toLowerCase();if((l.to||'')>best&&((myRef&&l.ref===myRef)||(!l.ref&&((w.length&&w.every(x=>a.includes(x))&&mine(a))||linked(l.account)))))best=l.to}return best}
 function taskCheck(t){
   const title=String(t.title||''),lc=title.toLowerCase();
   if(!/statement|slip|t4|t2202|t5\b|receipt|invoice|upload|export|gather|interest rate/i.test(title))return null;
@@ -721,9 +721,10 @@ async function aiExtract(text,images){
 let STMTSUM=null;
 let PVSRC='';
 async function handleFiles(files){
-  const msg=$('#impMsg');let rows=[];STMTSUM=null;PVSRC=files.map(f=>f.name).join(', ').slice(0,80);
+  const msg=$('#impMsg');let rows=[];{const lk=linkObj($('#impLink')?.value),tt=($('#impTitle')?.value||'').trim();
+    if(!lk||!tt){msg.textContent=!lk?'First choose which account or card this statement belongs to (above).':'Give the statement a title first (above).';const f=!lk?$('#impLink'):$('#impTitle');f?.focus();f?.scrollIntoView({behavior:'smooth',block:'center'});return}}STMTSUM=null;PVSRC=files.map(f=>f.name).join(', ').slice(0,1500);
   for(const f of files){
-    keepOriginal(f,'Bank & card statements',{account:($('#impAcct')?.value||'').slice(0,40)||undefined,person:$('#impWho')?.value||undefined});
+    {const ref=$('#impLink').value,o=linkObj(ref),tt=$('#impTitle').value.trim().slice(0,80);keepOriginal(f,'Bank & card statements',{account:o.name,ref,title:files.length>1?`${tt} (${files.indexOf(f)+1})`:tt,person:CORP?undefined:ownerOf(o)})}
     try{
       if(/\.pdf$/i.test(f.name)||f.type==='application/pdf'){msg.textContent='Reading '+f.name+'…';let txt='';try{txt=await pdfText(f)}catch(e){throw new Error('Could not open that PDF here. Try the CSV export or paste the text.')}if(thinText(txt)){msg.textContent='This PDF is a scan. Reading the pages as pictures…';rows=rows.concat(await aiExtract('',await pdfPageImages(f)))}else rows=rows.concat(await aiExtract(txt))}
       else if(f.type.startsWith('image/')||/\.(heic|heif|jpe?g|png|webp)$/i.test(f.name)){const lim=sample&&sample.limits?await sample.limits():null;if(!lim||!lim.images)throw new Error('Image reading is not available here. Use CSV or PDF.');msg.textContent='Sharpening '+f.name+'…';rows=rows.concat(await aiExtract('',await prepImages([f])))}
@@ -761,6 +762,7 @@ $('#pvAI').addEventListener('click',async()=>{
   b.disabled=false;b.textContent='AI categorize';
 });
 $('#pvSave').addEventListener('click',async()=>{
+  {const lk=linkObj($('#impLink')?.value);if(!lk){toast('Choose the account or card first');$('#impLink')?.focus();return}$('#impAcct').value=lk.name}
   const acct=$('#impAcct').value.trim()||'Statement',wh=$('#impWho').value;
   const fresh=PV.filter(t=>!t.dup).map(t=>({id:t.id,date:t.date,desc:t.desc,amt:Math.round(t.amt*100)/100,cat:t.cat,acct,who:wh,...(PVSRC?{src:PVSRC}:{})}));
   if(!fresh.length){toast('Nothing new to save');return}
@@ -774,14 +776,14 @@ $('#pvSave').addEventListener('click',async()=>{
       items=items.concat(list);await write('txns/'+k,{items});
     }
     {const ds=fresh.map(t=>t.date).sort(),sm=STMTSUM?{accountType:STMTSUM.accountType||'',statementDate:STMTSUM.statementDate||'',closingBalance:+STMTSUM.closingBalance||null,minimumPayment:+STMTSUM.minimumPayment||null,interestRate:+STMTSUM.interestRate||null,creditLimit:+STMTSUM.creditLimit||null,paymentDueDate:STMTSUM.paymentDueDate||''}:null;
-      write('stmtlog/'+uid(),{account:acct,who:wh,from:ds[0],to:ds[ds.length-1],count:fresh.length,months:Object.keys(byM).sort(),summary:sm,at:Date.now(),by:who()}).catch(()=>{})}
+      write('stmtlog/'+uid(),{account:acct,ref:$('#impLink')?.value||'',title:($('#impTitle')?.value||'').trim().slice(0,80),files:PVSRC?PVSRC.split(', '):[],who:wh,from:ds[0],to:ds[ds.length-1],count:fresh.length,months:Object.keys(byM).sort(),summary:sm,at:Date.now(),by:who()}).catch(()=>{})}
     toast(`Saved ${fresh.length} transaction${fresh.length===1?"":"s"}`);setTimeout(()=>proposeFromStatement(acct),400);logEntry(`added ${fresh.length} transactions from ${acct}`);
     $('#impMsg').textContent=`Saved ${fresh.length} from ${acct}${replaced?`, replacing ${replaced} quick entr${replaced===1?'y':'ies'}`:''}.`;
     PV=[];$('#preview').hidden=true;$('#fileIn').value='';
   }catch(e){}
   b.disabled=false;
 });
-$('#fileIn').addEventListener('change',e=>handleFiles([...e.target.files]));
+$('#fileIn').addEventListener('change',e=>{const f=[...e.target.files];e.target.value='';handleFiles(f)});
 const drop=$('#drop');['dragenter','dragover'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.add('hot')}));
 ['dragleave','drop'].forEach(t=>drop.addEventListener(t,e=>{e.preventDefault();drop.classList.remove('hot')}));
 drop.addEventListener('drop',e=>handleFiles([...e.dataTransfer.files]));
@@ -2204,7 +2206,11 @@ function docGroups(){const F=S.files||[],ok=S.settings?.docOk||{},groups=[],used
   for(const f of st){const months=[...srcMonths(f.name)].sort().join(',');const k=(f.account||'').toLowerCase()+'|'+(months||baseName(f.name));(sb[k]=sb[k]||[]).push(f)}
   Object.values(sb).filter(l=>l.length>1&&new Set(l.map(f=>f.hash||f.name+f.size)).size>1).forEach(l=>add(l,`The same ${l[0].account||'account'} statement in ${new Set(l.map(f=>(String(f.name).split('.').pop()||'').toUpperCase())).size>1?'different formats':'more than one upload'}: keep one so charges aren't counted twice`,'format'));
   // 3. statements nothing was read from (only files uploaded since the app started tracking sources)
-  st.filter(f=>f.hash&&!used.has(f.id)&&!srcMonths(f.name).size&&Date.now()-(f.at||0)>5*60e3).forEach(f=>add([f],'Nothing new came from this statement: its charges were already in the app, or nothing could be read','empty'));
+  /* a file counts as read if its charges are in the app, a statement log names it, or it was uploaded in the same batch as one that was read
+     (before Dec 3, 2026 the app cut long lists of file names short, so files later in a batch weren't credited) */
+  const readF=f=>srcMonths(f.name).size>0||(S.stmtlog||[]).some(l=>(l.files||[]).includes(f.name));
+  const batchRead=f=>(f.at||0)<Date.parse('2026-12-03T17:00:00Z')&&st.some(g=>g.id!==f.id&&Math.abs((g.at||0)-(f.at||0))<=3*60e3&&(g.by||'')===(f.by||'')&&(g.account||'')===(f.account||'')&&readF(g));
+  st.filter(f=>f.hash&&!used.has(f.id)&&!readF(f)&&!batchRead(f)&&Date.now()-(f.at||0)>5*60e3).forEach(f=>add([f],'Nothing new came from this statement: its charges were already in the app, or nothing could be read','empty'));
   return groups}
 function docCleanHTML(){const G=docGroups();if(!G.length)return'';const fd=t=>new Date(t||0).toLocaleDateString('en-CA',{month:'short',day:'numeric'});
   const pref=g=>g.kind==='format'?([...g.files].sort((a,b)=>(/\.pdf$/i.test(b.name)-/\.pdf$/i.test(a.name))||(b.at||0)-(a.at||0))[0].id):[...g.files].sort((a,b)=>(a.at||0)-(b.at||0))[0].id;
@@ -2228,15 +2234,51 @@ document.addEventListener('click',async e=>{
 });
 
 let docKind='All';
-function renderDocs(){const el=$('#docList');if(!el)return;
+/* statements must say which account or card they belong to, and have a title */
+const linkObj=v=>{const [t,id]=String(v||'').split(':');return t==='a'?S.accounts.find(a=>a.id===id):t==='d'?S.debts.find(d=>d.id===id):null};
+const ownerOf=o=>o&&(o.owner==='TJ'||o.owner==='Ola')?o.owner:'Joint';
+function linkOptionsHTML(sel){const A=S.accounts.filter(a=>!/invest|tfsa|rrsp|fhsa|resp/i.test(a.type||'')),D=S.debts.filter(d=>d.kind!=='tax');const o=(v,n,w)=>`<option value="${v}" ${v===sel?'selected':''}>${esc(n)}${!CORP&&w?` · ${esc(w)}`:''}</option>`;
+  return `<option value="">Choose…</option>${A.length?`<optgroup label="Bank accounts">${A.map(a=>o('a:'+a.id,a.name,ownerOf(a))).join('')}</optgroup>`:''}${D.length?`<optgroup label="Cards & loans">${D.map(d=>o('d:'+d.id,d.name,ownerOf(d))).join('')}</optgroup>`:''}<option value="new">➕ Not listed: add it first</option>`}
+const monName=d=>new Date(d+'T12:00').toLocaleDateString('en-CA',{month:'short',year:'numeric'});
+function suggestLink(f){if(f.ref&&linkObj(f.ref))return f.ref;const n=f.account||f.name||'';try{const d=matchDebt(n);if(d)return 'd:'+d.id;const a=matchAcct(n);if(a)return 'a:'+a.id}catch(e){}return ''}
+function suggestTitle(f,ref){const o=linkObj(ref),ms=[...srcMonths(f.name)].sort();const per=ms.length?(ms.length>1?monName(ms[0]+'-01').split(' ')[0]+'–'+monName(ms[ms.length-1]+'-01'):monName(ms[0]+'-01')):'';
+  if(f.title)return f.title;const base=o?o.name:(f.account||'Statement');return per?`${base} · ${per}`:`${base} · ${String(f.name).replace(/\.[a-z0-9]+$/i,'').replace(/[:_]/g,' ').slice(0,40)}`}
+const needsLink=f=>f.kind==='Bank & card statements'&&(!f.title||!linkObj(f.ref));
+const docOwner=f=>{if(f.person==='TJ'||f.person==='Ola')return f.person;const o=linkObj(f.ref);return o?ownerOf(o):'Joint'};
+function fillImpLink(){const s=$('#impLink');if(!s)return;const v=s.value;s.innerHTML=linkOptionsHTML(v)}
+document.addEventListener('change',e=>{if(e.target.id!=='impLink')return;const v=e.target.value;if(v==='new'){e.target.value='';toast('Add the account under Accounts, or the card under Plan → Debts, then come back');return}
+  const o=linkObj(v);$('#impAcct').value=o?o.name:'';if(o&&!CORP){const w=$('#impWho');if(w)w.value=ownerOf(o)}const t=$('#impTitle');if(o&&t&&(!t.value||t.dataset.auto==='1')){const d=new Date();d.setMonth(d.getMonth()-1);t.value=`${o.name} · ${d.toLocaleDateString('en-CA',{month:'short',year:'numeric'})}`;t.dataset.auto='1'}});
+document.addEventListener('input',e=>{if(e.target.id==='impTitle')e.target.dataset.auto=''});
+let lkQueue=[],lkId=null;
+function openLink(id,queue){const f=S.files.find(x=>x.id===id);if(!f)return;lkId=id;if(queue)lkQueue=queue;const ref=suggestLink(f);
+  $('#lkOrig').textContent='File: '+f.name+(f.by?' · added by '+f.by:'');$('#lkRef').innerHTML=linkOptionsHTML(ref);$('#lkTitle').value=suggestTitle(f,ref);
+  const left=lkQueue.filter(x=>x!==id).length;$('#lkLeft').textContent=left?`${left} more to do after this one.`:'';$('#linkDlg').showModal();setTimeout(()=>$('#lkTitle').focus(),50)}
+async function saveLink(){const f=S.files.find(x=>x.id===lkId);if(!f)return;const t=$('#lkTitle').value.trim().slice(0,80),ref=$('#lkRef').value,o=linkObj(ref);
+  if(!t){toast('Give it a title');$('#lkTitle').focus();return}if(!o){toast('Pick the account or card it belongs to');$('#lkRef').focus();return}
+  try{await write('files/'+f.id,{title:t,ref,account:o.name,person:CORP?(f.person||''):ownerOf(o)},true);lkQueue=lkQueue.filter(x=>x!==f.id);const next=lkQueue.find(x=>{const g=S.files.find(y=>y.id===x);return g&&needsLink(g)});
+    if(next)openLink(next);else{$('#linkDlg').close();toast('Saved')}}catch(e){toast('Could not save')}}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-flink]');if(b){e.preventDefault();openLink(b.dataset.flink);return}
+  if(e.target.closest('#docFixAll')){const q=(S.files||[]).filter(needsLink).sort((a,b)=>(b.at||0)-(a.at||0)).map(f=>f.id);if(q.length)openLink(q[0],q);return}
+  if(e.target.closest('#lkSave')){e.preventDefault();saveLink();return}if(e.target.closest('#lkLater')){lkQueue=[];$('#linkDlg').close();return}
+  if(e.target.closest('#lkRef')&&$('#lkRef').value==='new'){}});
+document.addEventListener('change',e=>{if(e.target.id==='lkRef'&&e.target.value==='new'){e.target.value='';toast('Add it under Accounts or Plan → Debts first, then link this statement')}
+  if(e.target.id==='lkRef'){const f=S.files.find(x=>x.id===lkId),t=$('#lkTitle');if(f&&t&&!f.title){const o=linkObj(e.target.value);if(o)t.value=suggestTitle({...f,account:o.name},e.target.value)}}});
+function renderDocs(){const el=$('#docList');if(!el)return;fillImpLink();
   const kinds=['All',...new Set(S.files.map(f=>f.kind))];if(!kinds.includes(docKind))docKind='All';
   $('#docFilter').innerHTML=kinds.length>2?kinds.map(k=>`<button type="button" class="${k===docKind?'on':''}" data-dk="${esc(k)}">${esc(k)}${k==='All'?'':' · '+S.files.filter(f=>f.kind===k).length}</button>`).join(''):'';
   const q=($('#docSearch')?.value||'').toLowerCase().trim();
   const L=[...S.files].filter(f=>docKind==='All'||f.kind===docKind).filter(f=>!q||[f.title,docTitle(f),f.name,f.kind,f.account,f.person,f.year,f.by,f.institution].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.at||0)-(a.at||0));
   const cg=docGroups();$('#sumDocs').textContent=S.files.length?`${S.files.length} file${S.files.length===1?'':'s'}${cg.length?` · 🧹 ${cg.length} to clean up`:''}`:'Every file you upload';
   {const cl=$('#docClean');if(cl)cl.innerHTML=docCleanHTML()}
-  el.innerHTML=L.length?L.map(f=>`<div class="drow" style="--k:#3157ff"><div><div style="min-width:0"><b style="word-break:break-word">${esc(docTitle(f))}</b>${docTitle(f)!==f.name?`<div class="small muted" style="word-break:break-all">${esc(f.name)}</div>`:''}<div class="small muted">${esc([f.kind,f.account,f.person,f.year?'tax year '+f.year:'',f.institution].filter(Boolean).join(' · '))}</div><div class="small muted">Added ${esc(new Date(f.at||0).toLocaleDateString('en-CA',{year:'numeric',month:'short',day:'numeric'}))}${f.by?' by '+esc(f.by):''} · ${esc(fsize(+f.size||0))}</div></div>
-    <div class="chips" style="margin-top:8px"><button type="button" data-fopen="${esc(f.id)}">Open</button><button type="button" class="ghost" data-fdl="${esc(f.id)}">Download</button><button type="button" class="ghost" data-fren="${esc(f.id)}">✏️ Rename</button><button type="button" class="ghost" data-fdel="${esc(f.id)}" aria-label="Delete ${esc(f.name)}">Delete</button></div></div></div>`).join(''):`<p class="muted small">${S.files.length?'No documents match.':'No documents yet. Files you upload on this page, in Taxes or in Invest will appear here.'}</p>`}
+  const row=f=>{const nl=needsLink(f),o=linkObj(f.ref);return `<div class="drow doc" style="--k:${nl?'#ffb703':'#3157ff'}"><div style="min-width:0"><b style="word-break:break-word">${esc(docTitle(f))}</b>${docTitle(f)!==f.name?`<div class="small muted" style="word-break:break-all">${esc(f.name)}</div>`:''}<div class="small muted">${esc([f.kind,o?'🔗 '+o.name:f.account,f.year?'tax year '+f.year:'',f.institution].filter(Boolean).join(' · '))}</div><div class="small muted">Added ${esc(new Date(f.at||0).toLocaleDateString('en-CA',{year:'numeric',month:'short',day:'numeric'}))}${f.by?' by '+esc(f.by):''} · ${esc(fsize(+f.size||0))}</div>
+    ${nl?`<button type="button" class="pri small" data-flink="${esc(f.id)}" style="margin-top:6px;min-height:30px">🔗 Add title & account</button>`:''}</div>
+    <div class="chips doc-acts" style="margin-top:6px"><button type="button" data-fopen="${esc(f.id)}">Open</button><button type="button" class="ghost" data-fdl="${esc(f.id)}" aria-label="Download">⬇</button><button type="button" class="ghost" data-fren="${esc(f.id)}" aria-label="Rename">✏️</button>${f.kind==='Bank & card statements'&&!nl?`<button type="button" class="ghost" data-flink="${esc(f.id)}" aria-label="Change account">🔗</button>`:''}<button type="button" class="ghost" data-fdel="${esc(f.id)}" aria-label="Delete ${esc(f.name)}">🗑</button></div></div>`};
+  const nlc=(S.files||[]).filter(needsLink).length,fix=nlc?`<div class="banner" style="margin:0 0 10px;border-left-color:#ffb703">🔗 <b>${nlc} statement${nlc===1?'':'s'}</b> still need${nlc===1?'s':''} a title and the account or card ${nlc===1?'it belongs':'they belong'} to. <button type="button" class="pri small" id="docFixAll" style="min-height:30px;margin-left:6px">Fix ${nlc===1?'it':'them'} now</button></div>`:'';
+  if(!L.length){el.innerHTML=fix+`<p class="muted small">${S.files.length?'No documents match.':'No documents yet. Files you upload on this page, in Taxes or in Invest will appear here.'}</p>`;return}
+  if(CORP){el.innerHTML=fix+L.map(row).join('');return}
+  const col=p=>{const R=L.filter(f=>docOwner(f)===p);return `<div class="dc-col"><div class="row" style="margin-bottom:4px"><h4 style="margin:0">${p}</h4><span class="pill" style="font-size:11px">${R.length}</span></div>${R.map(row).join('')||'<p class="small muted">No documents.</p>'}</div>`};
+  const J=L.filter(f=>docOwner(f)==='Joint');
+  el.innerHTML=fix+`<div class="dc-cols">${col('TJ')}${col('Ola')}</div>${J.length?`<h4 style="margin:14px 0 6px">Shared</h4>${J.map(row).join('')}`:''}`}
 async function openDoc(id,download){const f=S.files.find(x=>x.id===id);if(!f)return;
   const w=download?null:window.open('','_blank');
   try{const url=await OMP.files.url(f.path,download?dlName(f):undefined);if(w)w.location.href=url;else{const a=document.createElement('a');a.href=url;a.rel='noopener';if(download)a.download=dlName(f);else a.target='_blank';document.body.appendChild(a);a.click();a.remove()}}
