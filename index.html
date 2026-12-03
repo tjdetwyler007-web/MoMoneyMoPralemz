@@ -331,7 +331,8 @@ body{padding-bottom:env(safe-area-inset-bottom)}
  table.impact td:first-child{font-weight:700}
  table.impact td[data-l]::before{content:attr(data-l) ": ";color:var(--mut);font-weight:500}
  table.impact td .pill{margin-left:4px}
- table.esopt th:nth-child(3),table.esopt td:nth-child(3){display:none}
+ table.esopt th:nth-child(3),table.esopt td:nth-child(3),table.esopt th:last-child,table.esopt td:last-child{display:none}
+ table.esopt td .pp{display:block;width:max-content;margin-top:3px;font-size:10px;padding:1px 6px}
  table.esopt th,table.esopt td{padding:7px 5px!important;font-size:13px}
  table.esopt td:last-child .pill{font-size:10px;padding:2px 6px}
  .fxrow{grid-template-columns:minmax(0,1fr) 44px!important}
@@ -353,6 +354,7 @@ body.lite #nav a:not([data-v="today"]):not([data-v="plan"]){display:none!importa
 #oppBody .seg{display:flex;flex-wrap:wrap;border-radius:16px;max-width:100%}#oppBody .seg a{padding:7px 12px;font-size:13px}
 #oppBody .oppForm{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}#oppBody .oppForm label{font-size:14px}
 details.opp .fhelp{background:var(--card);border:1px solid var(--line)}details.opp>div,details.opp>details{margin-left:0}
+table.esopt .pp{display:none}
 #profStrip{position:relative;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 14px;background:linear-gradient(90deg,#3157ff22,#8b5cf622);border-bottom:1px solid var(--line);font-size:14px}
 #profSwitch{display:grid;gap:4px;padding:4px 0 8px;border-bottom:1px solid var(--line);margin-bottom:6px;grid-column:1/-1}
 #profSwitch button{text-align:left;background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:10px;min-height:36px;padding:4px 10px;font-weight:600}
@@ -825,7 +827,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <details class="card acc hh"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b></p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-03b</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-03c</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -940,8 +942,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-03b"></script>
-<script src="shim.js?v=2026-12-03b"></script>
-<script src="app.js?v=2026-12-03b"></script>
+<script src="config.js?v=2026-12-03c"></script>
+<script src="shim.js?v=2026-12-03c"></script>
+<script src="app.js?v=2026-12-03c"></script>
 </body>
 </html>
