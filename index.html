@@ -88,6 +88,11 @@ button.ghost{background:transparent}
 button:disabled{opacity:.5;cursor:default;transform:none}
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid #ffb703;outline-offset:2px}
 input,select,textarea{font:16px Inter;color:var(--ink);background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;min-height:44px;width:100%}
+/* iPhone Safari draws date fields taller, centred and wider than their column: make them behave like the other boxes */
+input[type=date],input[type=month],input[type=time],input[type=datetime-local]{-webkit-appearance:none;appearance:none;display:block;min-width:0;max-width:100%;height:44px;line-height:22px;text-align:left}
+input[type=date]::-webkit-date-and-time-value,input[type=month]::-webkit-date-and-time-value,input[type=time]::-webkit-date-and-time-value{text-align:left;min-height:22px;margin:0}
+input[type=date]::-webkit-calendar-picker-indicator{margin-left:auto}
+label{min-width:0}.form>*{min-width:0}.form{align-items:end}
 textarea{min-height:90px;resize:vertical}
 label{display:grid;gap:4px;font-size:13px;font-weight:600;color:var(--mut)}
 input[type=range]{padding:0;border:0;min-height:32px;accent-color:#3157ff;background:transparent}
@@ -231,7 +236,7 @@ details.grp>summary:hover{background:var(--soft)}
 .kv>span{display:block;font-size:12px;color:var(--mut);font-weight:600}.kv b{font:700 15px "Space Grotesk";white-space:nowrap}
 .drow input{font:700 16px "Space Grotesk";padding:6px 10px;min-height:38px;background:var(--card)}
 .drow .meter{height:7px}
-.linkbtn{background:none;border:0;color:var(--blue);padding:0 0 0 8px;min-height:auto;font-size:13px;box-shadow:none;flex:none}
+.linkbtn{background:none;border:0;color:var(--blue);padding:6px 4px 6px 8px;min-height:32px;font-size:13px;box-shadow:none;flex:none}
 .linkbtn:hover{transform:none;text-decoration:underline}
 .slipg{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
 .guide{padding-left:22px;margin:0;display:grid;gap:12px}
@@ -332,9 +337,9 @@ body{padding-bottom:env(safe-area-inset-bottom)}
  table.impact td[data-l]::before{content:attr(data-l) ": ";color:var(--mut);font-weight:500}
  table.impact td .pill{margin-left:4px}
  table.esopt th:nth-child(3),table.esopt td:nth-child(3),table.esopt th:last-child,table.esopt td:last-child{display:none}
- table.esopt td .pp{display:block;width:max-content;margin-top:3px;font-size:10px;padding:1px 6px}
+ table.esopt td .pp{display:block;width:max-content;margin-top:3px;font-size:11px;padding:1px 6px}
  table.esopt th,table.esopt td{padding:7px 5px!important;font-size:13px}
- table.esopt td:last-child .pill{font-size:10px;padding:2px 6px}
+ table.esopt td:last-child .pill{font-size:11px;padding:2px 6px}
  .fxrow{grid-template-columns:minmax(0,1fr) 44px!important}
  .fxrow input[data-k=name]{grid-column:1/-1}
 }
@@ -366,6 +371,13 @@ table.esopt .pp{display:none}
 .dc-col .goalc{grid-template-columns:52px 1fr;gap:8px}.dc-col .goalc svg{width:52px;height:52px}.dc-col .grp summary .right{font-size:13px}.dc-col .task{font-size:14px}
 .dc-col .task{gap:8px;padding:8px 6px;flex-wrap:wrap}.dc-col .task{flex-wrap:nowrap}.dc-col .task .ttext{flex:1 1 0}.dc-col .drow{padding:10px}.dc-col .drow-h .chips{display:flex!important;flex-wrap:wrap}
 .mdebt>summary{cursor:pointer}.mdebt[open]>summary{margin-bottom:4px}
+details.ncard>summary::-webkit-details-marker{display:none}details.ncard>summary .chev{transition:transform .2s;opacity:.6}details.ncard[open]>summary .chev{transform:rotate(180deg)}
+table.esopt td .pp{font-size:11px!important}a.small{display:inline-block;padding:6px 0}
+#hideBtn svg{width:20px;height:20px}#hideBtn .eye-shut{display:none}body.hidemoney #hideBtn .eye-shut{display:inline}body.hidemoney #hideBtn .eye-open{display:none}body.hidemoney #hideBtn{background:#fff;color:#3157ff}
+body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-fill-color:transparent;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20'><text x='0' y='15' font-family='Arial' font-size='16' fill='%23888'>$…</text></svg>");background-repeat:no-repeat;background-position:12px center}
+@media(max-width:600px){#hideBtn{padding:0;width:36px;min-height:36px;justify-content:center}.who #meChip{padding:6px 10px!important;min-height:36px;white-space:nowrap;font-size:13px}header .bar,header>div:first-child{gap:6px}header h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+@media(max-width:480px){#themeBtn{display:none!important}#themeBtn2 span{display:inline!important}}
+@media(max-width:400px){header h1{font-size:17px}}
 #profStrip{position:relative;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 14px;background:linear-gradient(90deg,#3157ff22,#8b5cf622);border-bottom:1px solid var(--line);font-size:14px}
 #profSwitch{display:grid;gap:4px;padding:4px 0 8px;border-bottom:1px solid var(--line);margin-bottom:6px;grid-column:1/-1}
 #profSwitch button{text-align:left;background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:10px;min-height:36px;padding:4px 10px;font-weight:600}
@@ -382,6 +394,7 @@ body.corp header .bar{background:linear-gradient(135deg,#1b2b6b,#5b3cc4)}
     <h1>MoMoneyMoBlessings</h1>
     <div class="lvl"><div class="t"><span id="lvlName">Level 1</span><b id="lvlXp">0 XP</b></div><div class="xp"><i id="xpBar" style="width:0"></i></div></div>
     <span class="today" id="todayDate"></span>
+    <button type="button" class="themeBtn" id="hideBtn" aria-label="Hide amounts" aria-pressed="false" title="Hide amounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path class="eye-open" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle class="eye-open" cx="12" cy="12" r="3"/><path class="eye-shut" d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/></svg></button>
     <button type="button" class="themeBtn" id="themeBtn" aria-label="Theme"></button>
     <button type="button" class="themeBtn bell" id="inboxBtn" aria-label="Inbox: what changed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Inbox</span><b id="inboxCount" hidden>0</b></button>
     <div class="who" role="group" aria-label="Who is using the app"><button data-who="TJ">TJ</button><button data-who="Ola">Ola</button></div>
@@ -400,7 +413,7 @@ body.corp header .bar{background:linear-gradient(135deg,#1b2b6b,#5b3cc4)}
     <a href="#news" data-v="news" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 17h3"/></svg>News</a>
     <a href="#import" data-v="import" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Add statements</a>
     <a href="#insurance" data-v="insurance" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Insurance</a>
-    <button type="button" class="themeBtn" id="themeBtn" aria-label="Theme"></button>
+    <button type="button" class="themeBtn" id="themeBtn2" aria-label="Theme"></button>
   </div>
 </header>
 <script>
@@ -409,13 +422,13 @@ const ICON={light:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" st
  dark:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/></svg>',
  auto:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8.5"/><path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>'};
 const NAME={light:'Light',dark:'Dark',auto:'Auto'},NEXT={auto:'light',light:'dark',dark:'auto'};
-const btn=document.getElementById('themeBtn');
+const btns=[...document.querySelectorAll('#themeBtn,#themeBtn2')];
 let mode='auto';try{mode=localStorage.getItem('omp-theme')||'auto'}catch(e){}
 function apply(m){mode=m;const r=document.documentElement;if(m==='auto')delete r.dataset.theme;else r.dataset.theme=m;
-  btn.innerHTML=ICON[m]+'<span>'+NAME[m]+'</span>';btn.setAttribute('aria-label','Theme: '+NAME[m]+'. Tap to switch to '+NAME[NEXT[m]]);btn.title='Theme: '+NAME[m]+' (tap to change)';
+  btns.forEach(btn=>{btn.innerHTML=ICON[m]+'<span>'+NAME[m]+'</span>';btn.setAttribute('aria-label','Theme: '+NAME[m]+'. Tap to switch to '+NAME[NEXT[m]]);btn.title='Theme: '+NAME[m]+' (tap to change)'});
   try{localStorage.setItem('omp-theme',m)}catch(e){}}
 apply(mode);
-btn.addEventListener('click',()=>apply(NEXT[mode]));
+btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 }
 </script>
 
@@ -759,7 +772,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 
 <section class="view" id="v-news">
   <div class="row"><h2>News for your money</h2><button type="button" id="newsGo" class="ghost">↻ Refresh</button></div>
-  <p class="muted" style="margin-top:0">Only news that touches your debts, taxes, home goal, pay or investments, explained simply. Free sources: Bank of Canada, Government of Canada (CRA, Finance), Google News and Yahoo Finance. Not advice.</p>
+  <p class="muted" style="margin-top:0">Only news that touches your debts, taxes, home goal, pay or investments, explained simply. Every story is opened and checked first, so you only see articles you (and Warren) can read in full for free: Bank of Canada, CRA, Finance Canada, Global News, MoneySense, Canadian Mortgage Trends, Better Dwelling, STOREYS, Advisor.ca, Motley Fool Canada and Yahoo Finance. Not advice.</p>
   <div class="chips" id="newsTopics" style="margin:8px 0"></div>
   <p class="small muted" id="newsMsg"></p>
   <div id="newsList"></div>
@@ -823,7 +836,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
     </div></details>
   <details class="card acc"><summary><span>Monthly goal transfers</span><span class="acc-s" id="sumTransfers"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
       
-      <p class="small muted" style="margin-top:0">Set aside first, before daily spending.</p>
+      <p class="small muted" style="margin-top:0" id="planAvail">Comes from what's left after bills, minimum debt payments and your spending limits.</p>
       <div id="planList" class="list"></div>
       <h3 class="hh" style="margin-top:18px">How today's number is worked out</h3>
       <table id="mathTable" class="hh"></table>
@@ -832,7 +845,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
     </div></details>
   <details class="card acc"><summary><span>Spending limits by category</span><span class="acc-s" id="sumCats"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <div class="row"><span class="pill" id="catLeft"></span></div>
-    <p class="small muted">Limits split your monthly spending budget. Anything not assigned is a buffer.</p>
+    <p class="small muted">Your limits are your monthly spending budget. Take-home − fixed bills − minimum debt payments − these limits = what's available for goal transfers.</p>
     <div class="list" id="catList"></div>
     <button class="pri" id="saveCats" type="button" style="margin-top:12px">Save limits</button>
   </div></details>
@@ -840,7 +853,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-03j</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-04b</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -960,8 +973,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-03j"></script>
-<script src="shim.js?v=2026-12-03j"></script>
-<script src="app.js?v=2026-12-03j"></script>
+<script src="config.js?v=2026-12-04b"></script>
+<script src="shim.js?v=2026-12-04b"></script>
+<script src="app.js?v=2026-12-04b"></script>
 </body>
 </html>

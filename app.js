@@ -105,13 +105,17 @@ function budgetNums(){
   const fixed=(st.fixed||[]).reduce((a,f)=>a+(+f.amount||0),0);
   const debt=debtPayments();
   const plan=(st.plan||[]).reduce((a,p)=>a+(+p.amount||0),0);
-  const flexBudget=income-fixed-debt-plan;
+  /* order: take-home − fixed bills − required & minimum debt payments − spending limits = what's available for goal transfers.
+     With no limits set, the spending budget is simply what's left after goal transfers (the older way). */
+  const cb=st.catBudgets||{},limits=Object.entries(cb).filter(([c,v])=>FLEX.has(c)&&!NODBL.has(c)&&(+v||0)>0).reduce((a,[,v])=>a+(+v||0),0);
+  const afterReq=income-fixed-debt,useLimits=limits>0,availGoals=useLimits?afterReq-limits:afterReq,goalGap=availGoals-plan;
+  const flexBudget=useLimits?limits:afterReq-plan;
   const now=new Date(),k=todayStr().slice(0,7),td=todayStr();
   const dim=new Date(now.getFullYear(),now.getMonth()+1,0).getDate(),day=now.getDate(),daysLeft=dim-day+1;
   let before=0,today=0;
   for(const t of monthTx(k)){if(!FLEX.has(t.cat))continue;const a=+t.amt||0;if(t.date<td)before+=a;else if(t.date===td)today+=a}
   const dailyStart=(flexBudget-before)/daysLeft;
-  return {income,fixed,debt,plan,flexBudget,before,today,spent:before+today,dailyStart,todayLeft:dailyStart-today,daysLeft,dim,day,monthLeft:flexBudget-before-today};
+  return {income,fixed,debt,plan,limits,useLimits,afterReq,availGoals,goalGap,flexBudget,before,today,spent:before+today,dailyStart,todayLeft:dailyStart-today,daysLeft,dim,day,monthLeft:flexBudget-before-today};
 }
 const totalDebt=()=>S.debts.reduce((a,d)=>a+(+d.balance||0),0);
 const attackDebts=()=>S.debts.filter(d=>d.group==='attack'&&(+d.balance||0)>0);
@@ -540,12 +544,16 @@ function renderBudget(){
 }
 function renderMath(){
   const b=budgetNums();
-  /* two budgets: before the required & minimum debt payments come out, and after (the one you actually spend from) */
-  const pre=b.flexBudget+b.debt,D=S.debts.filter(d=>(+d.balance||0)>0&&(+d.payment||0)>0).sort((x,y)=>(+y.payment||0)-(+x.payment||0)),pct=b.income?Math.round(b.debt/b.income*100):0;
-  const R=[['Take-home pay',b.income],['− Fixed bills',-b.fixed],['− Goal transfers (incl. extra debt payments)',-b.plan],['= Spending budget without debt payments',pre,'pre'],['− Required & minimum debt payments',-b.debt,'debt'],['= Monthly spending budget (with debt payments)',b.flexBudget,'main'],['− Spent so far this month',-b.before],['÷ Days left (incl. today)',b.daysLeft,'n'],['= Today',b.dailyStart,'main']];
-  $('#mathTable').innerHTML=R.map(r=>`<tr${r[2]==='pre'?' style="background:var(--soft)"':''}><td>${r[2]==='debt'?`<details class="mdebt"><summary>${esc(r[0])} <span class="muted small">(${D.length} debt${D.length===1?'':'s'}, ${pct}% of take-home)</span></summary>${D.map(d=>`<div class="small" style="display:flex;justify-content:space-between;gap:8px;padding:2px 0 2px 10px"><span>${esc(d.name)}${!CORP&&d.owner?' · '+esc(d.owner):''}</span><b class="num">${esc($m(d.payment))}</b></div>`).join('')}</details>`:esc(r[0])}</td><td class="n num" style="${r[2]==='main'?'color:var(--blue)':r[2]==='pre'?'font-weight:800':''};vertical-align:top">${r[2]==='n'?r[1]:esc($m(r[1]))}</td></tr>`).join('');
-  const dayPre=(pre-b.before)/b.daysLeft,mn=$('#mathNote');
-  if(mn)mn.innerHTML=b.debt>0?`Without the debt payments you'd have <b>${esc($m(pre))}/mo</b> to spend (about <b>${esc($m(dayPre))}/day</b> today) instead of ${esc($m(b.flexBudget))} (${esc($m(b.dailyStart))}/day). The minimums take <b>${esc($m(b.debt))}/mo, ${pct}% of take-home</b>. Each debt you clear moves its payment back into your spending budget, or into the next debt.`:'No debt payments this month, so both budgets are the same.'
+  const D=S.debts.filter(d=>(+d.balance||0)>0&&(+d.payment||0)>0).sort((x,y)=>(+y.payment||0)-(+x.payment||0)),pct=b.income?Math.round(b.debt/b.income*100):0,nL=Object.values(S.settings?.catBudgets||{}).filter(v=>(+v||0)>0).length;
+  const R=[['Take-home pay',b.income],['− Fixed bills',-b.fixed],['− Required & minimum debt payments',-b.debt,'debt'],['= Left after bills and debt payments',b.afterReq,'pre'],
+    ...(b.useLimits?[['− Spending limits ('+nL+' categor'+(nL===1?'y':'ies')+')',-b.limits],['= Available for goal transfers',b.availGoals,'goal'],['Goal transfers planned (incl. extra debt payments)',b.plan,'plan'],['= Monthly spending budget (your limits)',b.flexBudget,'main']]
+      :[['− Goal transfers (incl. extra debt payments)',-b.plan],['= Monthly spending budget',b.flexBudget,'main']]),
+    ['− Spent so far this month',-b.before],['÷ Days left (incl. today)',b.daysLeft,'n'],['= Today',b.dailyStart,'main']];
+  $('#mathTable').innerHTML=R.map(r=>`<tr${r[2]==='pre'||r[2]==='goal'?' style="background:var(--soft)"':''}><td>${r[2]==='debt'?`<details class="mdebt"><summary>${esc(r[0])} <span class="muted small">(${D.length} debt${D.length===1?'':'s'}, ${pct}% of take-home)</span></summary>${D.map(d=>`<div class="small" style="display:flex;justify-content:space-between;gap:8px;padding:2px 0 2px 10px"><span>${esc(d.name)}${!CORP&&d.owner?' · '+esc(d.owner):''}</span><b class="num">${esc($m(d.payment))}</b></div>`).join('')}</details>`:r[2]==='plan'?`<span class="muted">${esc(r[0])}</span>`:esc(r[0])}</td><td class="n num" style="${r[2]==='main'?'color:var(--blue)':r[2]==='pre'||r[2]==='goal'?'font-weight:800':r[2]==='plan'?'color:var(--muted)':''};vertical-align:top">${r[2]==='n'?r[1]:esc((r[1]<0?'−':'')+$m(Math.abs(r[1])))}</td></tr>`).join('');
+  const pa=$('#planAvail');if(pa)pa.innerHTML=b.useLimits?`Available for goal transfers: <b>${esc((b.availGoals<0?'−':'')+$m(Math.abs(b.availGoals)))}/mo</b> (take-home − bills − minimum payments − spending limits). Planned: <b>${esc($m(b.plan))}</b>${b.goalGap<-1?` · <span style="color:#e23c55">${esc($m(-b.goalGap))} over</span>`:b.goalGap>1?` · ${esc($m(b.goalGap))} not assigned`:''}.`:`After bills and minimum payments you have <b>${esc($m(b.afterReq))}/mo</b>. Goal transfers come out of that, and the rest is your spending budget. Set spending limits below to plan it the other way round.`;
+  const mn=$('#mathNote');if(!mn)return;
+  const gapTxt=!b.useLimits?'':b.goalGap<-1?`⚠️ Goal transfers (${esc($m(b.plan))}) are <b>${esc($m(-b.goalGap))} more</b> than what's available. Lower some spending limits or goal transfers so they fit. `:b.goalGap>1?`${esc($m(b.goalGap))} a month isn't assigned to any goal yet: add it to a goal transfer or keep it as a buffer. `:'Goal transfers use exactly what\'s available. ';
+  mn.innerHTML=(b.useLimits?gapTxt:'Tip: set spending limits by category (below) and this page will show exactly how much is left for goal transfers. ')+(b.debt>0?`The minimum debt payments take <b>${esc($m(b.debt))}/mo, ${pct}% of take-home</b>. Without them you'd have ${b.useLimits?`<b>${esc($m(b.availGoals+b.debt))}/mo</b> for goal transfers instead of ${esc($m(b.availGoals))}`:`<b>${esc($m(b.flexBudget+b.debt))}/mo</b> to spend (about ${esc($m((b.flexBudget+b.debt-b.before)/b.daysLeft))}/day) instead of ${esc($m(b.flexBudget))}`}. Each debt you clear frees its payment.`:'')
 }
 function renderCoach(){
   const c=S.coach;
@@ -1167,7 +1175,7 @@ function chartHover(svg,{xs,series,label,top=10,bottom}){const fig=svg.parentEle
 function growthChart(){
   const pts=[...S.valhist].sort((a,b)=>a.id<b.id?-1:1).slice(-180);
   const s=$('#gChart');if(!s)return;
-  if(pts.length<2){s.innerHTML=`<text x="50%" y="50%" text-anchor="middle" fill="currentColor" opacity=".55" font-size="14">The growth line appears after your second day of tracking.</text>`;return}
+  if(pts.length<2){s.innerHTML=`<text x="50%" y="44%" text-anchor="middle" fill="currentColor" opacity=".55" font-size="14">The growth line appears</text><text x="50%" y="58%" text-anchor="middle" fill="currentColor" opacity=".55" font-size="14">after your second day of tracking.</text>`;return}
   const W=s.clientWidth||600,H=s.clientHeight||240,P={l:58,r:14,t:14,b:26};
   const vmax=Math.max(...pts.map(p=>Math.max(+p.value||0,+p.contributed||0)))*1.05||1;
   const x=i=>P.l+i/(pts.length-1)*(W-P.l-P.r),y=v=>P.t+(1-v/vmax)*(H-P.t-P.b);
@@ -1503,7 +1511,7 @@ function accSums(){const set=(id,t)=>{const e=document.getElementById(id);if(e&&
     if(typeof riskProfile==='function'){const p=riskProfile();set('sumProfile',p?p.name+' · '+p.equity+'% stocks long-term':'take the 4-question quiz')}
     if(typeof REVIEW!=='undefined'){const r=Object.values(S.invest?.reviewed||{}).filter(Boolean).length,n=REVIEW.reduce((a,x)=>a+x[1].length,0);set('sumReview',`${r} of ${n} checked`)}
     set('sumIncome',CORP?`${$m(b.income)}/mo revenue · ${$m(b.fixed)} costs`:`${$m(b.income)}/mo take-home · ${$m(b.fixed)} bills`);
-    set('sumTransfers',`${$m(b.plan)}/mo · today ${$m(b.dailyStart)}`);
+    set('sumTransfers',b.useLimits?`${$m(b.plan)} of ${$m(Math.max(0,b.availGoals))} available`:`${$m(b.plan)}/mo · today ${$m(b.dailyStart)}`);
     set('sumCats',Object.keys(cb).length?`${Object.keys(cb).length} limits set`:'none set');
     set('sumHH',$('#hhEmail')?.textContent||'');
   }catch(e){console.error(e)}}
@@ -1562,7 +1570,8 @@ function strategyAmounts(sx){
   // Each plan aims for a share of today's spending, but never more than a share of what's actually left
   // after bills and minimums, so every plan still sends real money to the goals.
   const b=budgetNums(),pool=b.income-b.fixed-b.debt,base=baseSpend(),cap=Math.max(0,pool*({aggressive:.7,balanced:.8,steady:.9}[sx.key]||.9));
-  const want=base*sx.spend,spend=r10(Math.min(want,cap)),capped=want>cap+5,R=Math.max(0,pool-spend);
+  /* with spending limits set, the limits are the spending plan: every plan sends what's left after them to the goals and only differs in how it splits it */
+  const want=b.useLimits?b.limits:base*sx.spend,spend=r10(b.useLimits?want:Math.min(want,cap)),capped=!b.useLimits&&want>cap+5,R=Math.max(0,pool-spend);
   const em=S.goals.find(g=>g.id==='emergency'),emFull=em&&(+em.current||0)>=(+em.target||0);
   const sp={...sx.split};if(emFull){sp.attack+=sp.emergency;sp.emergency=0}
   if(!attackDebts().length){sp.house+=sp.attack;sp.attack=0}
@@ -1700,7 +1709,7 @@ async function snapNW(){if(!db||!S.canWrite||!S.loaded)return;const n=netWorth()
   if(cur&&cur.nw===data.nw&&cur.cash===data.cash)return;try{await write('nwhist/'+d,data)}catch(e){}}
 function nwChart(svg,small){
   const pts=[...S.nwhist].sort((a,b)=>a.id<b.id?-1:1).slice(-365);if(!svg)return;
-  if(pts.length<2){svg.innerHTML=`<text x="50%" y="55%" text-anchor="middle" fill="currentColor" opacity=".55" font-size="13">${small?'History starts tomorrow':(CORP?'Your corp equity line starts after your second day.':'Your net worth line starts after your second day.')}</text>`;return}
+  if(pts.length<2){svg.innerHTML=`${small?'<text x="50%" y="55%" text-anchor="middle" fill="currentColor" opacity=".55" font-size="13">History starts tomorrow</text>':`<text x="50%" y="46%" text-anchor="middle" fill="currentColor" opacity=".55" font-size="13">${CORP?'Your corp equity line':'Your net worth line'}</text><text x="50%" y="62%" text-anchor="middle" fill="currentColor" opacity=".55" font-size="13">starts after your second day.</text>`}`;return}
   const W=svg.clientWidth||600,H=svg.clientHeight||(small?70:220),P=small?{l:4,r:4,t:6,b:6}:{l:70,r:12,t:12,b:24};
   const v=pts.map(p=>+p.nw||0),mx=Math.max(...v),mn=Math.min(...v),pad=(mx-mn)*.15||1000,lo=mn-pad,hi=mx+pad;
   const x=i=>P.l+i/(pts.length-1)*(W-P.l-P.r),y=val=>P.t+(1-(val-lo)/(hi-lo))*(H-P.t-P.b);
@@ -2375,7 +2384,7 @@ function openSendList(y){const d=$('#tdSendDlg'),L=taxDocList(y);$('#tdSendTitle
 document.addEventListener('click',async e=>{
   const s=e.target.closest('[data-tdsend]');if(s){openSendList(s.dataset.tdsend);return}
   if(e.target.closest('#tdClose')){$('#tdSendDlg').close();return}
-  if(e.target.closest('#tdCopy')){const t=$('#tdSendText').value;try{await navigator.clipboard.writeText(t);toast('List copied: paste it into your email')}catch(err){$('#tdSendText').select();toast('Select and copy the list')}return}
+  if(e.target.closest('#tdCopy')){const t=HIDE?maskMoney($('#tdSendText').value):$('#tdSendText').value;try{await navigator.clipboard.writeText(t);toast('List copied: paste it into your email')}catch(err){$('#tdSendText').select();toast('Select and copy the list')}return}
   if(e.target.closest('#tdAll')){const L=taxDocList($('#tdSendDlg').dataset.y);toast(`Downloading ${L.length} file${L.length===1?'':'s'}…`);for(const f of L){await openDoc(f.id,true);await new Promise(r=>setTimeout(r,700))}return}
 });
 document.addEventListener('change',async e=>{if(e.target.id==='tdIn'){for(const f of e.target.files)await keepCRA(f);e.target.value=''}if(e.target.id==='tdWho')e.target.dataset.touched='1'});
@@ -2627,7 +2636,7 @@ function retExtras(c,base,lo,need){const W=c.tjRetire,yrs=Math.max(0,W-c.tjAge),
   if(base.clawYears)F.push(['p-y',`OAS clawback in ${base.clawYears} year${base.clawYears===1?'':'s'} (about ${$m(base.clawSum)} in total) because income passes $${TAX26.oasThr.toLocaleString('en-CA')}.${c.strategy!=='meltdown'?' The RRSP meltdown below can lower it.':''}`]);
   if(P.total>10000&&P.bmo/P.total>.2)F.push(['p-y',`${pc(P.bmo/P.total)} of your retirement money is BMO shares. One company doing badly would hurt both your job and your savings.`]);
   if(ar&&ar.real>500000&&ar.rr/ar.real>.7)F.push(['p-y',`About ${pc(ar.rr/ar.real)} of savings at ${W} would be in RRSPs, which are fully taxed when you take money out. Consider TFSA for new saving, or the RRSP meltdown.`]);
-  const flags=`<div class="card" style="margin:10px 0;padding:12px 14px"><b>${F.length?'⚠️ Red flags':'✅ No red flags'}</b>${F.length?F.map(([cl,t])=>`<div class="small" style="margin-top:6px"><span class="pill ${cl}" style="font-size:10px">${cl==='p-r'?'Fix':'Watch'}</span> ${esc(t)}</div>`).join(''):'<div class="small muted" style="margin-top:4px">Withdrawal rate, OAS clawback, BMO concentration and poor-market risk all look fine.</div>'}</div>`;
+  const flags=`<div class="card" style="margin:10px 0;padding:12px 14px"><b>${F.length?'⚠️ Red flags':'✅ No red flags'}</b>${F.length?F.map(([cl,t])=>`<div class="small" style="margin-top:6px"><span class="pill ${cl}" style="font-size:11px">${cl==='p-r'?'Fix':'Watch'}</span> ${esc(t)}</div>`).join(''):'<div class="small muted" style="margin-top:4px">Withdrawal rate, OAS clawback, BMO concentration and poor-market risk all look fine.</div>'}</div>`;
   /* where the money is */
   const kinds=[['rr','RRSP / RRIF','fully taxed when taken out'],['tf','TFSA','tax-free'],['nr','Non-registered','only gains are taxed']],now=k=>P[k]||0;
   const esopNote=(S.esop||[]).filter(e=>esopMonthly(e).emp).map(e=>{const f=esopSplitFrac(e);return `${e.person}'s share plan: ${pc(f.own.rr)} RRSP, ${pc(f.own.tf)} TFSA${f.own.nr?`, ${pc(f.own.nr)} non-registered`:''} (yours); match ${e.matchAcct&&e.matchAcct!=='same'?'to '+e.matchAcct:'split the same way'}`}).join('. ');
@@ -2850,7 +2859,7 @@ document.addEventListener('click',async e=>{
 });
 
 /* ---------- News for your money (free feeds, sorted and explained by rules, not AI) ---------- */
-const NEWS_TOPICS={rates:['🏦','Rates & debt'],invest:['📈','Your investments'],taxes:['🧾','Taxes'],housing:['🏠','Housing & real estate'],pay:['💼','Pay & benefits'],economy:['🌎','Economy'],interests:['⭐','Your interests']};
+const NEWS_TOPICS={rates:['🏦','Rates & debt'],invest:['📈','Your investments'],taxes:['🧾','Taxes'],housing:['🏠','Housing & real estate'],pay:['💼','Pay & benefits'],economy:['🌎','Economy'],interests:['⭐','Your interests'],tech:['💻','Technology']};
 const NEWS_KW={rates:/bank of canada|policy rate|overnight rate|interest rate|rate (cut|hike|hold)|prime rate|line of credit|credit card|debt|borrow/i,
   taxes:/\bcra\b|tax|rrsp|tfsa|fhsa|deduction|credit\b|filing|return|revenue agency|budget 20/i,housing:/hous|home|real estate|mortgage|condo|rent|realtor|treb|trreb|cmhc|first-time buyer/i,
   pay:/\bcpp\b|\bei\b|payroll|wage|salary|physician|doctor|\boma\b|ohip|incorporat|benefit/i,economy:/econom|inflation|gdp|jobs|unemployment|recession|tariff|loonie|dollar/i};
@@ -2861,7 +2870,7 @@ function newsFollow(){const own=new Map();
   (S.esop||[]).forEach(e=>{const t=String(e.ticker||'').toUpperCase();if(t)own.set(t,{ticker:t,market:e.market==='US'?'US':'TSX',name:e.employer||''})});
   (S.checks||[]).forEach(c=>{if(!own.has(c.ticker))own.set(c.ticker,{ticker:c.ticker,market:c.currency==='USD'?'US':'TSX',name:c.name||''})});
   const ni=S.settings?.newsInterests||{};(ni.tickers||[]).forEach(t=>{t=String(t).toUpperCase().trim();if(t&&!own.has(t))own.set(t,{ticker:t,market:'',name:''})});
-  if(CORP){const w=[...new Set([...(ni.words||[]),'Canada small business tax','Ontario HST','CRA corporation',...(S.opps||[]).filter(o=>o.star&&!o.hidden).map(o=>o.sector).filter(Boolean)])].slice(0,5);return {tickers:[...own.values()].filter(t=>S.holdings.some(h=>String(h.ticker||'').toUpperCase()===t.ticker)||(S.checks||[]).some(c=>c.ticker===t.ticker)).slice(0,10),words:w}}
+  if(CORP){const w=[...new Set([...(ni.words||[]),'Canada small business tax','Ontario HST','CRA corporation',...(S.opps||[]).filter(o=>o.star&&!o.hidden).map(o=>o.sector).filter(Boolean)])].slice(0,5);return {tickers:[...own.values()].filter(t=>S.holdings.some(h=>String(h.ticker||'').toUpperCase()===t.ticker)||(S.checks||[]).some(c=>c.ticker===t.ticker)).slice(0,10),words:w,tech:true}}
   return {tickers:[...own.values()].slice(0,10),words:(ni.words||[]).slice(0,5)}}
 /* why it matters to *you*, from your own numbers */
 function newsMeaning(i){if(CORP&&!(i.topic==='invest'||i.ticker))return corpNewsMeaning(i);const t=(i.title+' '+i.summary).toLowerCase(),loc=S.debts.find(d=>d.kind==='loc'&&(+d.balance||0)>0),house=S.goals.find(g=>g.id==='house'),cards=S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0);
@@ -2886,19 +2895,20 @@ function newsRelevant(i){const t=(i.title+' '+(i.summary||'')).toLowerCase();
   if(i.source==='Canada Revenue Agency'||i.source==='Finance Canada')return !/collective bargaining|psac|union|staff|employee|appoint|minister .* (welcomes|meets|attends)|statement by the minister on/.test(t);
   return true}
 function newsImportant(i){const t=(i.title+' '+i.summary).toLowerCase();return (i.source==='Bank of Canada'&&/policy rate|overnight rate|rate announcement/.test(t))||((i.source==='Canada Revenue Agency'||i.source==='Finance Canada')&&/deadline|rrsp|tfsa|fhsa|benefit|limit/.test(t))}
-let newsTried=0,NEWS_AT=0;
+let newsTried=0,NEWS_AT=0;const newsShut=new Set(),newsFoldShut=new Set();
 async function loadNews(force){if(newsBusy||!window.OMP?.news)return;const msg=$('#newsMsg');
-  try{const c=JSON.parse(localStorage.getItem('omp-news'+(CORP?'-'+PROFILE:''))||'null');if(c&&!NEWS){NEWS=c.data;NEWS_AT=c.at;renderNews()}if(!force&&c&&Date.now()-c.at<10*60e3){NEWS=c.data;NEWS_AT=c.at;renderNews();return}}catch(e){}
+  try{const c=JSON.parse(localStorage.getItem('omp-news3'+(CORP?'-'+PROFILE:''))||'null');if(c&&!NEWS){NEWS=c.data;NEWS_AT=c.at;renderNews()}if(!force&&c&&Date.now()-c.at<10*60e3){NEWS=c.data;NEWS_AT=c.at;renderNews();return}}catch(e){}
   if(!force&&Date.now()-newsTried<60e3)return;newsTried=Date.now();
   newsBusy=true;msg.textContent='Getting the latest news…';if(NEWS)renderNews();
-  try{const d=await OMP.news(newsFollow());NEWS=d;NEWS_AT=Date.now();msg.textContent='';try{localStorage.setItem('omp-news'+(CORP?'-'+PROFILE:''),JSON.stringify({at:Date.now(),data:d}))}catch(e){}renderNews();
+  try{const d=await OMP.news(newsFollow());NEWS=d;NEWS_AT=Date.now();msg.textContent='';try{localStorage.setItem('omp-news3'+(CORP?'-'+PROFILE:''),JSON.stringify({at:Date.now(),data:d}))}catch(e){}renderNews();
     const seen=S.settings?.newsNotified||{},imp=(d.items||[]).filter(i=>newsImportant(i)&&!seen[newsId(i)]&&Date.now()-Date.parse(i.date||0)<10*864e5);
     if(imp.length&&S.canWrite){const map={...seen};imp.forEach(i=>map[newsId(i)]=1);await write('app/settings',{newsNotified:map},true);
       imp.slice(0,3).forEach(i=>notify('📰 '+i.title.slice(0,90),newsMeaning({...i,topic:classify(i)}),[],'news'))}}
   catch(e){msg.textContent='Could not get news right now: '+(e?.message||'try again later')+(/history|news/i.test(e?.message||'')?'':'. If this keeps happening, redeploy the "prices" function in Supabase.')}
   finally{newsBusy=false}}
-const classify=i=>i.ticker?'invest':i.topic==='interests'?'interests':Object.keys(NEWS_KW).find(k=>k===i.topic&&NEWS_KW[k].test(i.title+' '+i.summary))||Object.keys(NEWS_KW).find(k=>NEWS_KW[k].test(i.title))||i.topic;
+const classify=i=>i.ticker?'invest':i.topic==='interests'?'interests':i.topic==='tech'?'tech':Object.keys(NEWS_KW).find(k=>k===i.topic&&NEWS_KW[k].test(i.title+' '+i.summary))||Object.keys(NEWS_KW).find(k=>NEWS_KW[k].test(i.title))||i.topic;
 let newsWarren={};
+document.addEventListener('toggle',e=>{const d=e.target;if(!d.matches)return;if(d.matches('details.ncard')){d.open?newsShut.delete(d.dataset.nid):newsShut.add(d.dataset.nid)}else if(d.matches('details.nfold')){d.open?newsFoldShut.delete(d.dataset.nfold):newsFoldShut.add(d.dataset.nfold)}},true);
 function renderNews(){const el=$('#newsList');if(!el)return;const hide=S.settings?.newsHide||{},saved=S.settings?.newsSaved||[],F=newsFollow();
   const ni=S.settings?.newsInterests||{};if(document.activeElement?.id!=='newsTick')$('#newsTick').value=(ni.tickers||[]).join(', ');if(document.activeElement?.id!=='newsWords')$('#newsWords').value=(ni.words||[]).join(', ');
   $('#sumNewsInt').textContent=`following ${F.tickers.map(t=>t.ticker).join(', ')||'no stocks yet'}${F.words.length?' + '+F.words.length+' topic'+(F.words.length===1?'':'s'):''}`;
@@ -2909,24 +2919,28 @@ function renderNews(){const el=$('#newsList');if(!el)return;const hide=S.setting
   if(newsTopic==='saved')items=saved.map(x=>({...x,saved:true}));else if(newsTopic!=='all')items=items.filter(i=>i.topic===newsTopic);
   /* newest first; among stories from the same day, the most relevant first */
   const dk=i=>String(i.date||'').slice(0,10);items=items.sort((a,b)=>dk(b).localeCompare(dk(a))||(b.score||0)-(a.score||0)).slice(0,40);
-  $('#newsMsg').textContent=NEWS.fetchedAt?`Updated ${new Date(NEWS.fetchedAt).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · ${(NEWS.items||[]).length} stories checked, ${items.length} shown, newest first${newsBusy?' · getting the latest…':''}`:(newsBusy?'Getting the latest news…':'');
+  $('#newsMsg').textContent=NEWS.fetchedAt?`Updated ${new Date(NEWS.fetchedAt).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})} · ${(NEWS.items||[]).length} free-to-read stories${NEWS.dropped?` (${NEWS.dropped} paywalled or unreadable skipped)`:''}, ${items.length} shown, newest first${newsBusy?' · getting the latest…':''}`:(newsBusy?'Getting the latest news…':'');
   const fd=d=>d?new Date(d).toLocaleDateString('en-CA',{month:'short',day:'numeric'}):'';
   el.innerHTML=items.length?items.map(i=>{const id=newsId(i),[ic,lab]=NEWS_TOPICS[i.topic]||['📰','News'],isSaved=saved.some(x=>newsId(x)===id);
-    return `<div class="card" data-ndate="${esc(String(i.date||'').slice(0,10))}" style="margin:0 0 10px;padding:14px"><div class="small muted">${ic} ${esc(lab)}${i.ticker?' · '+esc(i.ticker):''} · ${esc(i.source||'')} · ${esc(fd(i.date))}${newsImportant(i)?' · <b style="color:var(--coral)">important</b>':''}</div>
-      <a href="${esc(i.link)}" target="_blank" rel="noopener" style="color:inherit;text-decoration:none"><b style="font-size:17px;line-height:1.3">${esc(i.title)}</b></a>
-      ${i.summary?`<p class="small" style="margin:6px 0 0"><b>What happened:</b> ${esc(i.summary.slice(0,220))}${i.summary.length>220?'…':''}</p>`:''}
+    return `<details class="card ncard" data-nid="${esc(id)}" data-ndate="${esc(String(i.date||'').slice(0,10))}" style="margin:0 0 10px;padding:14px" ${newsShut.has(id)?'':'open'}><summary style="list-style:none;cursor:pointer;display:flex;gap:8px;align-items:flex-start"><div style="flex:1;min-width:0"><div class="small muted">${ic} ${esc(lab)}${i.ticker?' · '+esc(i.ticker):''} · ${esc(i.source||'')} · ${esc(fd(i.date))}${newsImportant(i)?' · <b style="color:var(--coral)">important</b>':''}</div>
+      <b style="font-size:17px;line-height:1.3">${esc(i.title)}</b></div><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="flex:none;margin-top:4px"><path d="M6 9l6 6 6-6"/></svg></summary>
+      ${i.summary?`<p class="small" data-public style="margin:6px 0 0"><b>What happened:</b> ${esc(i.summary.slice(0,220))}${i.summary.length>220?'…':''}</p>`:''}
       <p class="small" style="margin:6px 0 0"><b>What it means for you:</b> ${esc(newsMeaning(i))}</p>
-      ${newsWarren[id]?`<div class="ai" style="margin-top:8px">${mdLite(newsWarren[id])}</div>`:''}
-      <div class="chips" style="margin-top:8px"><a class="pill" href="${esc(i.link)}" target="_blank" rel="noopener" style="text-decoration:none">Read article ↗</a><button type="button" class="ghost" data-nsave="${esc(id)}" style="min-height:32px">${isSaved?'★ Saved':'☆ Save'}</button>${i.saved?'':`<button type="button" class="ghost" data-nhide="${esc(id)}" style="min-height:32px">Not relevant</button>`}${sample&&!newsWarren[id]?`<button type="button" class="ghost" data-nwarren="${esc(id)}" style="min-height:32px" title="Uses a little AI credit">🤖 Explain simply</button>`:''}</div></div>`}).join(''):`<p class="muted">${newsTopic==='saved'?'Nothing saved yet. Tap ☆ Save on a story to keep it.':'No stories for this topic right now.'}</p>`}
+      ${newsWarren[id]?`<details class="nfold" data-nfold="${esc(id)}" style="margin-top:8px" ${newsFoldShut.has(id)?'':'open'}><summary class="small" style="cursor:pointer"><b>🤖 Warren's explanation</b> <span class="muted">(read the full article)</span></summary><div class="ai" style="margin-top:6px">${mdLite(newsWarren[id])}</div><button type="button" class="ghost small" data-nfoldhide="${esc(id)}" style="min-height:28px;margin-top:6px">▲ Hide explanation</button></details>`:''}
+      <div class="chips" style="margin-top:8px"><a class="pill" href="${esc(i.link)}" target="_blank" rel="noopener" style="text-decoration:none">Read article ↗</a><button type="button" class="ghost" data-nsave="${esc(id)}" style="min-height:32px">${isSaved?'★ Saved':'☆ Save'}</button>${i.saved?'':`<button type="button" class="ghost" data-nhide="${esc(id)}" style="min-height:32px">Not relevant</button>`}${sample&&!newsWarren[id]?`<button type="button" class="ghost" data-nwarren="${esc(id)}" style="min-height:32px" title="Uses a little AI credit">🤖 Explain simply</button>`:''}<button type="button" class="ghost" data-nshut="${esc(id)}" style="min-height:32px">▲ Collapse</button></div></details>`}).join(''):`<p class="muted">${newsTopic==='saved'?'Nothing saved yet. Tap ☆ Save on a story to keep it.':'No stories for this topic right now.'}</p>`}
 document.addEventListener('click',async e=>{
   const tp=e.target.closest('[data-ntopic]');if(tp){newsTopic=tp.dataset.ntopic;renderNews();return}
   if(e.target.closest('#newsGo')){loadNews(true);return}
+  const sh=e.target.closest('[data-nshut]');if(sh){const d=sh.closest('details.ncard');newsShut.add(sh.dataset.nshut);if(d){d.open=false;d.scrollIntoView({behavior:'smooth',block:'nearest'})}return}
+  const fh=e.target.closest('[data-nfoldhide]');if(fh){const d=fh.closest('details.nfold');newsFoldShut.add(fh.dataset.nfoldhide);if(d)d.open=false;return}
   const hd=e.target.closest('[data-nhide]');if(hd){const id=hd.dataset.nhide,prev=S.settings?.newsHide||{};try{await write('app/settings',{newsHide:{...prev,[id]:1}},true);offerUndo('Story hidden',()=>write('app/settings',{newsHide:prev},true))}catch(err){}return}
   const sv=e.target.closest('[data-nsave]');if(sv){const id=sv.dataset.nsave,saved=S.settings?.newsSaved||[];const it=(NEWS?.items||[]).map(i=>({...i,topic:classify(i)})).find(i=>newsId(i)===id)||saved.find(x=>newsId(x)===id);if(!it)return;
     const next=saved.some(x=>newsId(x)===id)?saved.filter(x=>newsId(x)!==id):[{title:it.title,link:it.link,date:it.date,source:it.source,summary:it.summary,topic:it.topic,ticker:it.ticker||''},...saved].slice(0,50);
     try{await write('app/settings',{newsSaved:next},true)}catch(err){}return}
-  const wr=e.target.closest('[data-nwarren]');if(wr&&sample){const id=wr.dataset.nwarren,it=(NEWS?.items||[]).map(i=>({...i,topic:classify(i)})).find(i=>newsId(i)===id)||(S.settings?.newsSaved||[]).find(x=>newsId(x)===id);if(!it)return;wr.disabled=true;wr.textContent='Warren is reading…';
-    try{const r=await sample(`Explain this news story simply: what happened and why it matters for ${CORP?'this small Ontario corporation':'this household'}. Use only the headline and summary; if they're not enough, say what you can't tell.\nHEADLINE: ${it.title}\nSUMMARY: ${it.summary||'(none)'}\nSOURCE: ${it.source}, ${it.date}\nWHY IT MAY MATTER TO THEM: ${newsMeaning(it)}`,{system:SYS+KID_STYLE,modelTier:'quick',maxTokens:700});newsWarren[id]=r.text;renderNews()}
+  const wr=e.target.closest('[data-nwarren]');if(wr&&sample){const id=wr.dataset.nwarren,it=(NEWS?.items||[]).map(i=>({...i,topic:classify(i)})).find(i=>newsId(i)===id)||(S.settings?.newsSaved||[]).find(x=>newsId(x)===id);if(!it)return;wr.disabled=true;wr.textContent='Warren is reading the article…';
+    try{let art=null;try{art=await OMP.article(it.link)}catch(err){}
+      if(!art?.ok){wr.disabled=false;wr.textContent='🤖 Explain simply';toast("Warren couldn't open the full article right now. Try again in a minute.");return}
+      const r=await sample(`Explain this news story simply: what happened and why it matters for ${CORP?'this small Ontario corporation':'this household'}. Base it on the FULL ARTICLE below (not just the headline). Quote numbers from the article where they matter.\nHEADLINE: ${it.title}\nSOURCE: ${it.source}, ${it.date}\nWHY IT MAY MATTER TO THEM: ${newsMeaning(it)}\nFULL ARTICLE:\n${art.text}`,{system:SYS+KID_STYLE,modelTier:'quick',maxTokens:800});newsWarren[id]=r.text;newsFoldShut.delete(id);newsShut.delete(id);renderNews()}
     catch(err){wr.disabled=false;wr.textContent='🤖 Explain simply';toast(err?.message||'Warren could not answer')}return}
 });
 document.addEventListener('submit',async e=>{if(e.target.id!=='newsIntForm')return;e.preventDefault();const sp=v=>v.split(',').map(x=>x.trim()).filter(Boolean);
@@ -3336,7 +3350,7 @@ function renderCats(){
   $('#catList').innerHTML=FLEXCATS.map(c=>`<div class="catrow"><span class="sw" style="background:${CCOL[c]}"></span><span>${esc(c)}<div class="small muted">${s.avg[c]?'avg '+esc($m(s.avg[c]))+'/mo · ':''}this month ${esc($m(spent[c]||0))}</div></span><input type="number" inputmode="decimal" data-cb="${esc(c)}" value="${cb[c]??''}" placeholder="No limit" aria-label="${esc(c)} limit"></div>`).join('');
   catLeftPill();
 }
-function catLeftPill(){const b=budgetNums(),tot=$$('[data-cb]').reduce((a,i)=>a+(+i.value||0),0);$('#catLeft').textContent=`${$m(tot)} of ${$m(b.flexBudget)} assigned`;$('#catLeft').className='pill '+(tot>b.flexBudget?'p-r':'p-g')}
+function catLeftPill(){const b=budgetNums(),tot=$$('[data-cb]').reduce((a,i)=>a+(+i.value||0),0),left=b.afterReq-tot;$('#catLeft').textContent=`Limits ${$m(tot)}/mo · leaves ${left<0?'−':''}${$m(Math.abs(left))} for goal transfers`;$('#catLeft').className='pill '+(left<0?'p-r':left<b.plan?'p-y':'p-g')}
 $('#catList').addEventListener('input',catLeftPill);
 $('#saveCats').addEventListener('click',async e=>{e.currentTarget.blur();return saveAllBudget();const cb={};$$('[data-cb]').forEach(i=>{if(i.value!=='')cb[i.dataset.cb]=+i.value||0});try{const w=await saveBudgetChange({catBudgets:cb});if(!w)return;if(w==='now')toast('Limits saved');logEntry('updated spending limits')}catch(e){}});
 function limitBar(c,v,k){const L=(k?budgetFor(k):S.settings)?.catBudgets?.[c];if(!L)return'';const p=v/L;return `<div class="lim"><div class="meter"><i style="width:${Math.min(100,p*100).toFixed(1)}%;background:${p>1?'#ff5d73':p>.8?'#ffb703':'#3fbf5f'}"></i></div><div class="small muted">${esc($m(v))} of ${esc($m(L))}${p>1?' · over by '+esc($m(v-L)):' · '+esc($m(L-v))+' left'}</div></div>`}
@@ -3471,7 +3485,9 @@ const ymLabel=k=>k?new Date(k+'-15').toLocaleDateString('en-CA',{month:'short',y
    Small business rate on active income up to $500k: 11.2% combined from July 2026. Passive (investment) income over $50k
    shrinks that $500k limit by $5 per $1. Non-eligible dividends: 15% gross-up, federal credit 9.0301%, Ontario 1.9863% (from 2027). */
 const CORPTAX={sbr:.112,gen:.265,sbdLimit:500000,passiveThr:50000,grossUp:.15,fedDTC:.090301,onDTC:.019863,cppMaxEarn:74600};
-function personTaxDiv(other,div,age=40){/* personal tax on salary/other income plus non-eligible dividends */const gu=div*(1+CORPTAX.grossUp),base=personTax(other+gu,age).tax,cr=gu*(CORPTAX.fedDTC+CORPTAX.onDTC);return Math.max(0,base-cr)}
+/* Ontario's non-eligible dividend credit drops from 2.9863% to 1.9863% on Jan 1, 2027 (2026 Ontario budget) */
+const onDTCFor=y=>(+y||new Date().getFullYear())<2027?.029863:.019863;
+function personTaxDiv(other,div,age=40,year){/* personal tax on salary/other income plus non-eligible dividends */const gu=div*(1+CORPTAX.grossUp),base=personTax(other+gu,age).tax,cr=gu*(CORPTAX.fedDTC+onDTCFor(year));return Math.max(0,base-cr)}
 function salaryVsDividend(pre,otherIncome){/* pre = money in the corporation before tax that you want to take out */
   /* the corp pays salary + its half of CPP (5.95%) out of pre; you pay your half from the salary */
   const S=Math.max(0,pre/1.0595,pre-CORPTAX.cppMaxEarn*.0595),cppE=Math.min(S,CORPTAX.cppMaxEarn)*.0595;
@@ -3680,13 +3696,13 @@ function corpEquity(){const n=netWorth(),sh=shlStatus();return {eq:n.nw-sh.owedT
 /* where spare money goes, in order: CRA & business debt → operating reserve → opportunity fund → corporate investing */
 function corpFlowSim(monthly){const debts=attackDebts().map(d=>({b:+d.balance||0,r:estRate(d)/1200,m:+d.payment||0}));const costs=corpMonthlyCosts(),res=S.goals.find(g=>g.id==='emergency'),opp=S.goals.find(g=>g.id==='house');
   const resTarget=+res?.target||costs*3,star=(S.opps||[]).filter(o=>o.star&&!o.hidden).sort((a,b)=>(+a.capitalLow||0)-(+b.capitalLow||0))[0],oppTarget=+opp?.target||+star?.capitalLow||0;
-  let r=+res?.current||0,o=+opp?.current||0,m=0,debtM=debts.some(d=>d.b>.5)?null:0,resM=r>=resTarget?0:null,oppM=!oppTarget||o>=oppTarget?(oppTarget?0:null):null,interest=0;
-  while(m<120&&(debtM==null||resM==null||(oppTarget&&oppM==null))){m++;let cash=Math.max(0,monthly);
+  let r=+res?.current||0,o=+opp?.current||0,m=0,debtM=debts.some(d=>d.b>.5)?null:0,resM=resTarget>0&&r>=resTarget?0:null,oppM=!oppTarget||o>=oppTarget?(oppTarget?0:null):null,interest=0;
+  while(m<120&&(debtM==null||(resTarget>0&&resM==null)||(oppTarget&&oppM==null))){m++;let cash=Math.max(0,monthly);
     for(const d of debts){if(d.b<=.5)continue;const i=d.b*d.r;interest+=i;d.b+=i;const pay=Math.min(d.b,d.m);d.b-=pay}
     for(const d of debts.filter(d=>d.b>.5).sort((a,b)=>b.r-a.r)){const pay=Math.min(d.b,cash);d.b-=pay;cash-=pay}
     if(debtM==null&&!debts.some(d=>d.b>.5))debtM=m;
-    if(debtM!=null&&cash>0&&r<resTarget){const x=Math.min(resTarget-r,cash);r+=x;cash-=x}if(resM==null&&r>=resTarget-.5)resM=m;
-    if(resM!=null&&cash>0&&oppTarget&&o<oppTarget){const x=Math.min(oppTarget-o,cash);o+=x;cash-=x}if(oppTarget&&oppM==null&&o>=oppTarget-.5)oppM=m}
+    if(debtM!=null&&cash>0&&r<resTarget){const x=Math.min(resTarget-r,cash);r+=x;cash-=x}if(resTarget>0&&resM==null&&r>=resTarget-.5)resM=m;
+    if((resM!=null||!(resTarget>0))&&debtM!=null&&cash>0&&oppTarget&&o<oppTarget){const x=Math.min(oppTarget-o,cash);o+=x;cash-=x}if(oppTarget&&oppM==null&&o>=oppTarget-.5)oppM=m}
   return {monthly,debtM,resM,oppM,resTarget,oppTarget,star,interest:Math.round(interest)}}
 function corpFlowDefault(){const st=S.settings||{},rev=+st.income?.TJ||0,fixed=(st.fixed||[]).reduce((a,f)=>a+(+f.amount||0),0),dp=debtPayments(),pl=(st.plan||[]).reduce((a,p)=>a+(+p.amount||0),0);
   if(pl>0)return Math.round(pl);const pre=rev-fixed-dp;return Math.max(0,Math.round(pre-Math.max(0,pre)*CORPTAX.sbr))}
@@ -3705,7 +3721,7 @@ function corpRoadmap(){const y=new Date().getFullYear();
   const f=corpFlowSim(corpFlowDefault()),cra=S.debts.filter(d=>d.kind==='tax'&&(+d.balance||0)>0),filed=['2023','2024','2025'].every(yr=>/Filed|Assessed|Not required/.test(S.taxstatus?.[slipKey('Corporation',yr)]||''));
   const L=[['Now','Get current with CRA filings','File any overdue T2 returns (and HST if registered) with one accountant. Penalties stop growing once you file.',filed],
     [cra.length?roadWhen(f.debtM):'Done','Clear the CRA balance','CRA interest is not deductible and compounds daily, so it comes first.',!cra.length],
-    [roadWhen(f.resM),'Build the operating reserve',`${$m(f.resTarget)} (about 3 months of costs) so a slow month never means borrowing.`,f.resM===0],
+    [f.resTarget>0?roadWhen(f.resM):'Next','Build the operating reserve',f.resTarget>0?`${$m(f.resTarget)} (about 3 months of costs) so a slow month never means borrowing.`:'About 3 months of costs, so a slow month never means borrowing. Add monthly costs in Budget setup so the app can size it.',f.resTarget>0&&f.resM===0],
     [f.oppTarget?roadWhen(f.oppM):'Later','Fund your first opportunity',f.star?`Shortlisted: ${f.star.name} (needs about ${$m(f.star.capitalLow||0)}).`:'Shortlist an idea under Business opportunities and the app works out when you can afford it.',false],
     ['Every year','Pay yourself on purpose','Pick salary, dividends or a mix each year with the calculator under Taxes, and log what you pay.',(S.payouts||[]).length>0],
     ['Later','Invest retained earnings','Invest spare money in the corporation and watch the $50,000 passive-income limit.',false]];
@@ -3745,7 +3761,7 @@ function renderCorpFlow(){const el=$('#corpFlow');if(!el||!CORP||LITE)return;con
   el.innerHTML=`<p class="small muted" style="margin:0 0 8px">Profit left after costs and tax set-aside goes to CRA and business debt first, then the operating reserve, then the opportunity fund.</p>
    <label>Money to put to work each month: <b id="cfAmt">${$m(amt)}</b><input type="range" id="cfRange" min="0" max="20000" step="250" value="${amt}"></label>
    <div class="small muted" style="margin-bottom:6px">${def?`Your plan today: ${$m(def)}/mo.`:'Add expected revenue and costs in Budget setup to start from your real numbers.'}</div>
-   ${[['🧾','CRA & business debt cleared',cra?corpWhen(f.debtM):'done',cra?`${$m(cra)} to clear · about ${$m(f.interest)} interest on the way`:'nothing owing'],['🛟','Operating reserve full',corpWhen(f.resM),`${$m(f.resTarget)} target (about 3 months of costs)`],['🚀','Opportunity fund ready',f.oppTarget?corpWhen(f.oppM):'shortlist an idea',f.star?`${f.star.name}: about ${$m(f.oppTarget)}`:f.oppTarget?`${$m(f.oppTarget)} target`:'Shortlist an idea under Business opportunities to see when you can afford it']].map(([ic,t,w,d])=>`<div class="kv"><span>${ic} ${esc(t)}<div class="small muted">${esc(d)}</div></span><b>${esc(w)}</b></div>`).join('')}
+   ${[['🧾','CRA & business debt cleared',cra?corpWhen(f.debtM):'done',cra?`${$m(cra)} to clear · about ${$m(f.interest)} interest on the way`:'nothing owing'],['🛟','Operating reserve full',f.resTarget>0?corpWhen(f.resM):'add costs',f.resTarget>0?`${$m(f.resTarget)} target (about 3 months of costs)`:'Add monthly costs in Budget setup to size it'],['🚀','Opportunity fund ready',f.oppTarget?corpWhen(f.oppM):'shortlist an idea',f.star?`${f.star.name}: about ${$m(f.oppTarget)}`:f.oppTarget?`${$m(f.oppTarget)} target`:'Shortlist an idea under Business opportunities to see when you can afford it']].map(([ic,t,w,d])=>`<div style="display:flex;justify-content:space-between;gap:10px;align-items:flex-start;padding:8px 0;border-top:1px solid var(--line)"><span style="min-width:0">${ic} ${esc(t)}<div class="small muted">${esc(d)}</div></span><b style="white-space:nowrap;flex:none">${esc(w)}</b></div>`).join('')}
    ${corpFlowAmt!=null&&corpFlowAmt!==def?`<button type="button" class="pri" id="cfSave" style="margin-top:10px">Make ${$m(amt)}/mo our plan</button>`:''}`}
 document.addEventListener('input',e=>{if(e.target.id!=='cfRange')return;corpFlowAmt=+e.target.value;const b=$('#cfAmt');if(b)b.textContent=$m(corpFlowAmt);clearTimeout(window.__cfT);window.__cfT=setTimeout(renderCorpFlow,250)});
 document.addEventListener('click',async e=>{if(e.target.id!=='cfSave')return;const amt=corpFlowAmt||0,pl=(S.settings?.plan||[]).map(p=>({...p}));const f=corpFlowSim(amt),cra=attackDebts().length&&f.debtM!==0;
@@ -3804,13 +3820,14 @@ function corpNewsMeaning(i){const t=(i.title+' '+(i.summary||'')).toLowerCase();
   if(i.topic==='housing')return 'Real-estate news. Only relevant if a real-estate idea is on your shortlist.';
   if(i.topic==='pay')return 'Payroll or CPP changes affect what it costs the corporation to pay you a salary.';
   if(i.topic==='interests')return 'From your business interests and shortlisted sectors.';
+  if(i.topic==='tech')return /ai\b|artificial intelligence|cyber|security|cloud|software|saas|data/i.test(t)?'Tech trend: shifts like this change what clients ask an IT business analyst for, and which tech opportunities make sense.':'Canadian and global tech news: worth knowing for client conversations and for tech opportunities on your shortlist.';
   return 'General business news: no action needed unless it touches your clients or costs.'}
 /* page tweaks that only need text changes */
 const CORP_TEXT=[['#v-plan > p.muted','Your corporation\'s debts, goals, roadmap and business ideas.'],['#v-budget > p.muted','Expected monthly revenue and fixed business costs drive cash runway and where spare money goes.'],
   ['#v-accounts > .row h2','Accounts & corp equity'],['#v-accounts > p.muted','The corporation\'s bank accounts. Corp equity is everything it owns minus everything it owes (including any shareholder loan).'],
   ['#v-invest > p.muted','Investments held inside the corporation. They grow from money taxed at the low corporate rate, but the income they earn is taxed at about 50% and counts toward the $50,000 passive-income limit.'],
   ['#v-insurance > p.muted','What protects the business, and how corporate-owned insurance can move money to your family later.'],
-  ['#v-news > p.muted','News for the corporation: corporate tax, HST, CRA deadlines, rates and your shortlisted sectors, explained simply.'],
+  ['#v-news > p.muted','News for the corporation: technology (software, AI, cybersecurity, Canadian tech), corporate tax, HST, CRA deadlines, rates and your shortlisted sectors, explained simply. Only stories you and Warren can read in full for free.'],
   ['#v-coach > h2','Warren, your business coach'],['#v-coach > p.muted','He reads the corporation\'s live numbers and knows the household plan. He isn\'t an accountant or lawyer, so confirm tax and legal moves with yours.'],
   ['#sumIncome','expected revenue and fixed costs'],['#qaTitle','Log a business expense']];
 let corpTextDone=false;
@@ -3890,6 +3907,28 @@ function enhanceCols(){const cur=pcolNow();document.querySelectorAll('.dc-cols')
   if(tabs.innerHTML!==html)tabs.innerHTML=html;cols.forEach((x,i)=>x.classList.toggle('on',names[i]===cur||(!names.includes(cur)&&i===0)))})}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pcol]');if(!b)return;PCOL=b.dataset.pcol;try{localStorage.setItem('omp-pcol',PCOL)}catch(err){}enhanceCols()});
 let enhT=0;new MutationObserver(()=>{clearTimeout(enhT);enhT=setTimeout(enhanceCols,30)}).observe(document.body,{childList:true,subtree:true});
+
+/* ---------- hide amounts: every $ amount on screen shows as "$…" until turned off ----------
+   Saved to the signed-in person's login (and this device, so nothing flashes on open). Warren and the maths still
+   use the real numbers; only what's shown is hidden. Public prices (scorecards, opportunity costs) stay visible. */
+let HIDE=(()=>{try{return localStorage.getItem('omp-hide')==='1'}catch(e){return false}})();
+const MONEY_RE=/(?:US|CA|C)?\$\s?(?:\d[\d,]*(?:\.\d+)?|\.\d+)(?:\s?[kKmMbB](?![a-zA-Z]))?/g;
+const maskMoney=t=>String(t??'').replace(MONEY_RE,()=>'$…');
+const HIDE_ORIG=new WeakMap();
+const hidePublic=el=>!!el?.closest?.('[data-public],script,style,textarea,#chkOut,#chkList,#oppBody,#chkSug');
+function maskText(n){if(!/\$\s?\.?\d/.test(n.nodeValue)||hidePublic(n.parentElement))return;HIDE_ORIG.set(n,n.nodeValue);n.nodeValue=maskMoney(n.nodeValue)}
+function maskTree(root){if(!HIDE||!root)return;if(root.nodeType===3){maskText(root);return}if(root.nodeType!==1&&root.nodeType!==9)return;const w=document.createTreeWalker(root,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode()))maskText(n);markMoneyInputs(root.nodeType===9?document:root)}
+const MONEY_LBL=/(\$|amount|balance|payment|take-home|after tax|income|bill|limit|target|saved|so far|current|salary|revenue|cost|premium|cover|contribut|paid|value|cash|price paid|book cost|owing|owe)/i,NOT_MONEY=/(rate|%|age\b|year|units|shares|hours|months|percent|split|ticker|date|day)/i;
+function markMoneyInputs(root){(root.querySelectorAll?root:document).querySelectorAll('input[type=number],input[inputmode=decimal]').forEach(i=>{if(i.dataset.mchk)return;i.dataset.mchk='1';
+  const lbl=(i.closest('label')?.childNodes[0]?.textContent||i.getAttribute('aria-label')||i.placeholder||i.name||i.id||'')+' '+(i.dataset.cb?'limit':'')+(i.closest('#fixedList,#planList,#catList,#incomeBox')?' amount':'');
+  if(MONEY_LBL.test(lbl)&&!NOT_MONEY.test(lbl.replace(/\$/g,'')))i.classList.add('money')})}
+new MutationObserver(ms=>{if(!HIDE)return;for(const m of ms){if(m.type==='characterData')maskText(m.target);else m.addedNodes.forEach(maskTree)}}).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
+function applyHide(on,save=true){HIDE=!!on;document.body.classList.toggle('hidemoney',HIDE);const b=$('#hideBtn');if(b){b.setAttribute('aria-pressed',HIDE);b.setAttribute('aria-label',HIDE?'Show amounts':'Hide amounts');b.title=HIDE?'Show amounts':'Hide amounts'}
+  try{localStorage.setItem('omp-hide',HIDE?'1':'0')}catch(e){}
+  if(HIDE)maskTree(document.body);else{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);let n;while((n=w.nextNode()))if(HIDE_ORIG.has(n)){if(n.nodeValue===maskMoney(HIDE_ORIG.get(n)))n.nodeValue=HIDE_ORIG.get(n);HIDE_ORIG.delete(n)}try{render()}catch(e){}}
+  if(save&&S.uid&&S.members?.[S.uid]&&RAWDB){const me={...S.members[S.uid],hideAmounts:HIDE};S.members={...S.members,[S.uid]:me};RAWDB.doc('app/members').update({[S.uid]:me}).catch(()=>{})}}
+if(HIDE)applyHide(true,false);
+document.addEventListener('click',e=>{if(e.target.closest('#hideBtn')){applyHide(!HIDE);toast(HIDE?'Amounts hidden. Tap 👁 to show them.':'Amounts showing')}});
 /* ---------- boot ---------- */
 {const td=()=>{const e=$('#todayDate');if(e)e.textContent=new Date().toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric',year:'numeric'})};td();setInterval(td,60000)}
 (async()=>{
@@ -3903,7 +3942,7 @@ let enhT=0;new MutationObserver(()=>{clearTimeout(enhT);enhT=setTimeout(enhanceC
   try{S.uid=user?await user.id():null;const cw=user?await user.can('data.write'):null;if(cw===false){S.canWrite=false;status('View-only: ask TJ to share this page with you as an Editor so you can update it.')}}catch(e){}
   if(!S.me)S.me='TJ';
   /* each login is linked to a person once; the name at the top is whoever is signed in */
-  RAWDB.doc('app/members').onSnapshot(d=>{S.members=d.exists?d.data():{};S.membersLoaded=true;applyMe()},()=>{S.membersLoaded=true;applyMe()});
+  RAWDB.doc('app/members').onSnapshot(d=>{S.members=d.exists?d.data():{};S.membersLoaded=true;applyMe();const hm=S.members?.[S.uid]?.hideAmounts;if(typeof hm==='boolean'&&hm!==HIDE)applyHide(hm,false)},()=>{S.membersLoaded=true;applyMe()});
   const got=new Set(),need=['settings','debts','goals','tasks','txns','log'];
   const ready=k=>{got.add(k);if(need.every(n=>got.has(n))&&!S.loaded){S.loaded=true;clearTimeout(timer);if(S.canWrite)status('');if(CORP)corpSetup().catch(()=>{});else if(!S.settings)status('Your plan hasn\'t been set up yet.');route()}else if(S.loaded)render()};
   const err=e=>{if(e?.code==='revoked')status('Access to this page changed.');else status('Lost connection to your data. Reload to try again.')};
