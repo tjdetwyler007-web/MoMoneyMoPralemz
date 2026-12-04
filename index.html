@@ -357,11 +357,14 @@ details.opp .fhelp{background:var(--card);border:1px solid var(--line)}details.o
 table.esopt .pp{display:none}
 .wchat input{font:500 15px Inter,system-ui,sans-serif}.wchat .wc-msgs{max-height:420px;overflow:auto;display:grid;gap:8px;margin-bottom:8px}.wchat .msg{max-width:100%}
 .dc-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}.dc-col{min-width:0}.dc-h{margin:10px 0 2px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-@media(max-width:600px){.dc-cols{gap:8px}.dc-col .small{font-size:11px}.dc-col>div:not(.row){font-size:13px}}
+/* phones: one person at a time, picked with a TJ | Ola switch (same choice everywhere) */
+.dc-tabs{display:none}
+@media(max-width:640px){.dc-tabs{display:flex;gap:4px;padding:4px;margin:0 0 10px;border-radius:14px;background:var(--soft)}.dc-tabs button{flex:1;min-height:36px;border-radius:10px;background:transparent;color:var(--muted);font-weight:700;border:0;box-shadow:none}.dc-tabs button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
+ .dc-cols{grid-template-columns:1fr!important}.dc-cols>.dc-col{display:none}.dc-cols>.dc-col.on{display:block}.dc-cols>.dc-col>.row:first-child,.dc-cols>.dc-col>h4:first-child{display:none}}
 .drow.doc .doc-acts button{min-height:30px;padding:2px 10px}.dc-col .drow.doc{padding:10px}
 .rstep{padding:6px 0 6px 10px;border-left:3px solid var(--line);margin-left:2px}.rstep.now{border-left-color:#3157ff;background:var(--soft);border-radius:0 10px 10px 0}.rstep.done{opacity:.6}
 .dc-col .goalc{grid-template-columns:52px 1fr;gap:8px}.dc-col .goalc svg{width:52px;height:52px}.dc-col .grp summary .right{font-size:13px}.dc-col .task{font-size:14px}
-.dc-col .grp>summary{grid-template-columns:10px minmax(0,1fr) 16px;gap:8px;padding:10px}.dc-col .grp>summary .right{grid-column:2;grid-row:2;text-align:left}.dc-col .grp>summary .chev{grid-column:3;grid-row:1}.dc-col .task{gap:8px;padding:8px 6px;flex-wrap:wrap}.dc-col .task{flex-wrap:nowrap}.dc-col .task .ttext{flex:1 1 0}.dc-col .task .xpTag{display:none}.dc-col .drow-g{grid-template-columns:1fr!important}.dc-col .drow-g input{width:100%}.dc-col .drow{padding:10px}.dc-col .drow-h .chips{display:flex!important;flex-wrap:wrap}
+.dc-col .task{gap:8px;padding:8px 6px;flex-wrap:wrap}.dc-col .task{flex-wrap:nowrap}.dc-col .task .ttext{flex:1 1 0}.dc-col .drow{padding:10px}.dc-col .drow-h .chips{display:flex!important;flex-wrap:wrap}
 .mdebt>summary{cursor:pointer}.mdebt[open]>summary{margin-bottom:4px}
 #profStrip{position:relative;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 14px;background:linear-gradient(90deg,#3157ff22,#8b5cf622);border-bottom:1px solid var(--line);font-size:14px}
 #profSwitch{display:grid;gap:4px;padding:4px 0 8px;border-bottom:1px solid var(--line);margin-bottom:6px;grid-column:1/-1}
@@ -837,7 +840,7 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-03i</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-03j</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -957,8 +960,8 @@ btn.addEventListener('click',()=>apply(NEXT[mode]));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-03i"></script>
-<script src="shim.js?v=2026-12-03i"></script>
-<script src="app.js?v=2026-12-03i"></script>
+<script src="config.js?v=2026-12-03j"></script>
+<script src="shim.js?v=2026-12-03j"></script>
+<script src="app.js?v=2026-12-03j"></script>
 </body>
 </html>

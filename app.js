@@ -3879,6 +3879,17 @@ document.addEventListener('click',async e=>{const c=e.target.closest('[data-chat
   const x=e.target.closest('[data-chatclear]');if(x){const w=x.closest('.wchat'),k=w.dataset.chatk;if(!confirm('Clear this conversation for both of you?'))return;try{await db.doc('chats/'+k).delete()}catch(err){}if(S.chats)delete S.chats[k];redrawChat(k);return}
   const a=e.target.closest('[data-askabout]');if(a){const host=$(a.dataset.askabout==='tax'?'#taxChat':'#invChat');const i=host?.querySelector('input[name=q]');if(i){host.scrollIntoView({behavior:'smooth',block:'center'});i.placeholder='Ask about this note…';setTimeout(()=>i.focus(),300)}}});
 
+/* ---------- TJ | Ola switch for two-column sections on phones ---------- */
+let PCOL=(()=>{try{return localStorage.getItem('omp-pcol')||''}catch(e){return ''}})();
+const pcolNow=()=>PCOL==='TJ'||PCOL==='Ola'?PCOL:(S.me==='Ola'?'Ola':'TJ');
+function enhanceCols(){const cur=pcolNow();document.querySelectorAll('.dc-cols').forEach(c=>{const cols=[...c.children].filter(x=>x.classList.contains('dc-col'));if(cols.length<2)return;
+  const names=cols.map(x=>(x.querySelector('h4')?.textContent||'').trim());let tabs=c.previousElementSibling;
+  if(!tabs||!tabs.classList.contains('dc-tabs')){tabs=document.createElement('div');tabs.className='dc-tabs';tabs.setAttribute('role','tablist');c.before(tabs)}
+  const extra=cols.map(x=>{const r=x.querySelector('.row:first-child>:not(h4)');return r?r.textContent.trim():''});
+  const html=names.map((n,i)=>`<button type="button" role="tab" data-pcol="${esc(n)}" class="${n===cur?'on':''}" aria-selected="${n===cur}">${esc(n)}${extra[i]?` <span style="font-weight:500">· ${esc(extra[i])}</span>`:''}</button>`).join('');
+  if(tabs.innerHTML!==html)tabs.innerHTML=html;cols.forEach((x,i)=>x.classList.toggle('on',names[i]===cur||(!names.includes(cur)&&i===0)))})}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-pcol]');if(!b)return;PCOL=b.dataset.pcol;try{localStorage.setItem('omp-pcol',PCOL)}catch(err){}enhanceCols()});
+let enhT=0;new MutationObserver(()=>{clearTimeout(enhT);enhT=setTimeout(enhanceCols,30)}).observe(document.body,{childList:true,subtree:true});
 /* ---------- boot ---------- */
 {const td=()=>{const e=$('#todayDate');if(e)e.textContent=new Date().toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric',year:'numeric'})};td();setInterval(td,60000)}
 (async()=>{
