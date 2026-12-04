@@ -1,4 +1,4 @@
-/* MoMoneyMoBlessings — Supabase connection layer.
+/* CTRL + Fin — Supabase connection layer.
    Handles sign-in, the shared household, live data sync and the AI calls,
    and exposes them to app.js through window.claude.use(...). */
 {

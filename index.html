@@ -8,10 +8,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="MoBlessings">
+<meta name="apple-mobile-web-app-title" content="CTRL + Fin">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#2340ff">
-<title>MoMoneyMoBlessings</title>
+<title>CTRL + Fin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -398,7 +398,6 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 @media(max-width:480px){.form>label:has(select){grid-column:1/-1}.task .xpTag{display:none}.task .ttext .muted.small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}}
 .acc-s{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 
-@media(min-width:601px){#hTable{min-width:1020px}.stack td select{min-width:130px}#hTable td select{min-width:190px}}
 .form>label.wide{grid-column:span 2}
 
 @media (min-width:761px) and (max-width:880px){header .lvl{display:none!important}}
@@ -411,6 +410,24 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 .sc-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
 .sc-stats .kv b{white-space:normal}
 .sc-help{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:14px 0 0}
+
+/* Warren answers: hide / delete */
+.wbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-top:8px}
+.wbar button{min-height:34px!important;padding:0 12px}
+.ai.folded{max-height:4.8em;overflow:hidden;cursor:pointer;-webkit-mask-image:linear-gradient(#000 45%,transparent);mask-image:linear-gradient(#000 45%,transparent)}
+
+@media(min-width:601px){.stack td select{min-width:130px}}
+/* holdings list */
+.hhead,.hrow{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1.3fr) minmax(90px,.9fr) minmax(80px,.8fr);gap:12px;align-items:center}
+.hhead{font-size:12px;font-weight:700;color:var(--mut);padding:0 12px 6px;text-transform:uppercase;letter-spacing:.03em}.hhead .n,.hr-val,.hr-gain{text-align:right}
+.hgroup{border:1px solid var(--line);border-radius:16px;margin:0 0 10px;overflow:hidden}
+.hg-h{display:flex;justify-content:space-between;gap:10px;padding:10px 12px;background:var(--soft);font-size:14px}
+.hrow{padding:12px;border-top:1px solid var(--line);cursor:pointer;transition:background .15s}.hrow:hover,.hrow:focus-visible{background:var(--soft)}
+.hr-name{min-width:0}.hr-tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:3px}.hr-tags:empty{display:none}.hr-tags .pill{font-size:11px;padding:2px 8px}
+.hr-sub{display:none;margin-top:3px}.hr-val{font:700 16px "Space Grotesk"}.hr-gain{font-weight:700;font-size:14px}.hr-gain.pos{color:#2e9c4b}.hr-gain.neg{color:#e23c55}
+@media(max-width:640px){.hhead{display:none}.hrow{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name val" "name gain";row-gap:2px}.hr-name{grid-area:name}.hr-val{grid-area:val}.hr-gain{grid-area:gain}.hr-qty{display:none}.hr-sub{display:block}}
+.hold-form{grid-template-columns:repeat(2,minmax(0,1fr))!important}.hold-form .hf-wide{grid-column:1/-1}
+@media(max-width:480px){.hold-form{grid-template-columns:1fr!important}}
 
 /* share plans */
 .esop-plans{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
@@ -437,11 +454,11 @@ body.corp header .bar{background:linear-gradient(135deg,#1b2b6b,#5b3cc4)}
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<div id="gate" class="gate"><div class="gatecard" id="gateBody"><h2>MoMoneyMoBlessings</h2><p class="muted">Loading…</p></div></div>
+<div id="gate" class="gate"><div class="gatecard" id="gateBody"><h2>CTRL + Fin</h2><p class="muted">Loading…</p></div></div>
 <header class="top">
   <div class="bar" style="position:relative">
     <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M3 20 L10 8 L14 14 L17 10 L21 20 Z" fill="#3157ff"/><path d="M17 10 L17 4 L21 5.5 L17 7" fill="#ffb703"/></svg></div>
-    <h1>MoMoneyMoBlessings</h1>
+    <h1>CTRL + Fin</h1>
     <div class="lvl"><div class="t"><span id="lvlName">Level 1</span><b id="lvlXp">0 XP</b></div><div class="xp"><i id="xpBar" style="width:0"></i></div></div>
     <span class="today" id="todayDate"></span>
     <button type="button" class="themeBtn" id="hideBtn" aria-label="Hide amounts" aria-pressed="false" title="Hide amounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path class="eye-open" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle class="eye-open" cx="12" cy="12" r="3"/><path class="eye-shut" d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/></svg></button>
@@ -665,7 +682,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   </div>
   <div class="card" style="margin-top:16px">
     <div class="row"><h3 style="margin:0" id="taxTitle">Latest tax note</h3><span class="chips" style="align-items:center"><span class="muted small" id="taxMeta"></span><button type="button" class="ghost" id="taxCopy" style="min-height:34px;padding:4px 12px;font-size:13px">Copy</button></span></div>
-    <div class="ai" id="taxOut"><span class="muted">Upload a few slips, then tap a button above.</span></div><div id="taxSrc" style="margin-top:10px"></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost" data-askabout="tax">💬 Ask about this</button><button type="button" class="ghost delnote" data-notedel="app/taxcoach"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete note</button></div><div id="taxChat" class="wchatwrap" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"></div>
+    <div class="ai" id="taxOut" data-wkey="tax"><span class="muted">Upload a few slips, then tap a button above.</span></div><div id="taxSrc" style="margin-top:10px"></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost" data-askabout="tax">💬 Ask about this</button><button type="button" class="ghost" data-wfold="tax">▲ Hide</button><button type="button" class="ghost delnote" data-notedel="app/taxcoach"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete note</button></div><div id="taxChat" class="wchatwrap" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"></div>
   </div>
   <details class="card acc"><summary><span>How to get filed: step by step</span><span class="acc-s">8 steps</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><ol class="guide"><li><b>Get your slips from CRA</b><div class="small muted">Sign in to CRA My Account (each of you, and My Business Account for the corporation). Under Tax information slips, download every T4, T5, T2202, RRSP and FHSA slip for each missing year. Upload them here so the app can check them.</div></li><li><b>Book one CPA for all three</b><div class="small muted">One accountant for TJ, Ola and the corporation keeps everything consistent. Send them the CPA package (button above) before the first meeting.</div></li><li><b>Decide on the Voluntary Disclosures Program</b><div class="small muted">Ask the CPA whether to file normally or through the VDP (Form RC199). Applying before CRA contacts you can reduce penalties and some interest.</div></li><li><b>File the oldest year first</b><div class="small muted">TJ: 2024, then 2025. Ola: 2023, 2024, then 2025, claiming her tuition credits and student loan interest. The corporation: every overdue T2, its Ontario annual return, and any HST returns.</div></li><li><b>Record the corporation's tax as a shareholder loan</b><div class="small muted">If TJ pays the corporation's tax personally, the CPA should record it as a loan to the corporation so it can be repaid to him tax-free later.</div></li><li><b>Pay or set up a payment arrangement</b><div class="small muted">Pay what you can as each assessment arrives. For the rest, set up a CRA payment arrangement in My Account so collections stay calm.</div></li><li><b>Update the app from each Notice of Assessment</b><div class="small muted">Mark each year Assessed above, update the CRA balances under Debts & goals, and note your RRSP, TFSA and FHSA room for next year's plan.</div></li><li><b>Stay current from now on</b><div class="small muted">Deadlines: April 30 for both of you (June 15 to file if self-employed, but any balance is still due April 30); the corporation's T2 is due 6 months after its year-end. Upload slips here each February to March as they arrive.</div></li></ol></div></details>
   <details class="card acc" data-acck="taxdocs"><summary><span>📁 Tax documents</span><span class="acc-s" id="sumTaxDocs">slips and CRA papers by year</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
@@ -749,7 +766,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <div class="row"><div class="chips"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button><button id="hAdd" type="button">Add holding</button><select id="hImpWho" class="hh" aria-label="Whose statement" style="width:auto;min-height:44px"><option>TJ</option><option>Ola</option></select><label class="btn pri" style="cursor:pointer">Import from statement<input type="file" id="hImpIn" accept=".pdf,.csv,.txt,image/*" multiple hidden></label></div></div>
     <p class="small muted" style="margin:4px 0 0">Each row is one thing you own. The ticker is its short name (like XEQT). Units are how many you have, and book cost is what you paid in total. Easiest: tap Import from statement and we fill it in for you. For GICs or savings, pick "Cash / GIC / HISA" and type the balance as units.</p>
     <div class="grid g2" style="margin-top:12px;align-items:center"><div class="donutWrap"><svg class="donut" id="hDonut" viewBox="0 0 200 200"></svg><div class="leg" id="hLeg"></div></div><div id="hStats"></div></div>
-    <p class="small muted" id="hImpMsg"></p><div id="hImpOut" hidden></div><div class="scroll" style="margin-top:12px"><table class="stack" id="hTable"></table></div>
+    <p class="small muted" id="hImpMsg"></p><div id="hImpOut" hidden></div><div id="hList" style="margin-top:12px"></div>
   </div></details>
   <details class="card acc"><summary><span>Contributions log</span><span class="acc-s" id="sumContrib"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <div class="row"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button></div>
@@ -798,7 +815,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   </div>
   <div class="card" style="margin-top:16px">
     <div class="row"><h3 style="margin:0" id="invTitle">Latest investment note</h3><span class="muted small" id="invMeta"></span></div>
-    <div class="ai" id="invOut"><span class="muted">Tap a button above. Notes are saved so you both see them.</span></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost" data-askabout="inv">💬 Ask about this</button><button type="button" class="ghost delnote" data-notedel="app/invcoach"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete note</button></div><div id="invChat" class="wchatwrap" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"></div>
+    <div class="ai" id="invOut" data-wkey="inv"><span class="muted">Tap a button above. Notes are saved so you both see them.</span></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost" data-askabout="inv">💬 Ask about this</button><button type="button" class="ghost" data-wfold="inv">▲ Hide</button><button type="button" class="ghost delnote" data-notedel="app/invcoach"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete note</button></div><div id="invChat" class="wchatwrap" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"></div>
     <div id="invSrc" style="margin-top:10px"></div>
   </div>
   <details class="card acc" id="whales"><summary><span>Top investors' latest moves</span><span class="acc-s" id="sumWhales">SEC 13F filings, delayed up to 45 days</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
@@ -846,7 +863,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   </div>
   <div class="card" style="margin-top:16px">
     <div class="row"><h3 style="margin:0" id="coachTitle">Warren's latest note</h3><span class="muted small" id="coachMeta"></span></div>
-    <div class="ai" id="coachOut"><span class="muted">Tap a button above. The latest note is saved here so you both see it.</span></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost" data-more="coach">🔍 Tell me more</button><button type="button" class="ghost delnote" data-notedel="app/coach"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete note</button></div>
+    <div class="ai" id="coachOut" data-wkey="coach"><span class="muted">Tap a button above. The latest note is saved here so you both see it.</span></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost" data-more="coach">🔍 Tell me more</button><button type="button" class="ghost" data-wfold="coach">▲ Hide</button><button type="button" class="ghost delnote" data-notedel="app/coach"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete note</button></div>
   </div>
   <div class="card" style="margin-top:16px">
     <h3>Ask anything</h3>
@@ -855,7 +872,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
       <button class="ghost small" data-q="Which card should we pay off first and why?">Which card first?</button>
       <button class="ghost small" data-q="How much should we put in our FHSAs before Dec 31?">FHSA before Dec 31?</button>
     </div>
-    <div id="chat"></div>
+    <div id="chat"></div><div id="chatBar"></div>
     <form id="chatForm" class="form" style="grid-template-columns:minmax(0,1fr) auto">
       <input id="chatIn" placeholder="Ask about your money…"><button class="pri" type="submit">Ask</button>
     </form>
@@ -904,7 +921,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-04e</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-04g</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -993,6 +1010,18 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="row" style="margin-top:12px"><span style="flex:1"></span><button type="button" class="ghost" id="tfCancel">Cancel</button><button type="button" class="go" id="tfSave">Save</button></div></form></dialog>
 <dialog id="tdSendDlg"><div class="dlg"><h2 style="font-size:22px" id="tdSendTitle">Send to accountant</h2><div id="tdSendBody"></div>
 <div class="row" style="margin-top:12px"><button type="button" class="ghost" id="tdClose">Close</button><span class="chips"><button type="button" class="ghost" id="tdCopy">Copy list</button><button type="button" class="go" id="tdAll">Download all</button></span></div></div></dialog>
+<dialog id="holdDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:24px" id="holdTitle">Edit holding</h2>
+  <div class="form hold-form">
+    <label>Account<select id="hfAcct"></select></label>
+    <label>Type<select id="hfCls"></select></label>
+    <label id="hfTickerL" class="hf-wide" style="position:relative">Ticker or name<input id="hfTicker" autocomplete="off" spellcheck="false" placeholder="e.g. XEQT or iShares" style="text-transform:uppercase"></label>
+    <label>Market<select id="hfMkt"></select></label>
+    <label id="hfUnitsL">Units<input id="hfUnits" type="number" inputmode="decimal" step="any" min="0"></label>
+    <label id="hfPriceL">Price $<input id="hfPrice" type="number" inputmode="decimal" step="any" min="0"></label>
+    <label class="hf-wide">Book cost $ (what you paid in total)<input id="hfCost" type="number" inputmode="decimal" step="any" min="0"></label>
+  </div>
+  <p class="small muted" id="hfNote" style="margin:8px 0 0"></p>
+  <div class="row" style="margin-top:14px"><button type="button" class="ghost" id="hfDel" style="color:#e23c55">Delete</button><span class="chips" style="margin-left:auto"><button type="button" class="ghost" id="hfCancel">Cancel</button><button type="button" class="go" id="hfSave">Save</button></span></div></form></dialog>
 <dialog id="polDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:24px" id="polTitle">Add a policy</h2>
 <div class="form" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
 <label style="grid-column:1/-1">Type<select id="pfType"></select></label>
@@ -1024,8 +1053,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-04e"></script>
-<script src="shim.js?v=2026-12-04e"></script>
-<script src="app.js?v=2026-12-04e"></script>
+<script src="config.js?v=2026-12-04g"></script>
+<script src="shim.js?v=2026-12-04g"></script>
+<script src="app.js?v=2026-12-04g"></script>
 </body>
 </html>
