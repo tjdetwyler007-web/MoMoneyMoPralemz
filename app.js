@@ -201,11 +201,11 @@ function render(){
   if(!S.loaded) return;
   applyEst();fillPayPickers();
   applyPendingIfDue();syncBudgetSnap();quarterReminder();autoTickTasks();taskReminders();esopAutoLog();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
-  renderLevel();try{renderProfileUI();syncStanding()}catch(e){console.warn(e)}
+  renderLevel();try{renderProfileUI();syncStanding()}catch(e){console.warn(e)}try{sendRuleBase()}catch(e){}
   const v=(location.hash.slice(1))||'today';
   if(LITE&&!['today','plan'].includes(v)){location.hash='#today';return}
   if(v==='today'||!VIEWS.includes(v)) {renderToday();try{CORP?renderCorpToday():renderCorpsHome()}catch(e){console.warn(e)}}
-  else if(v==='plan') {renderPlan();try{if(CORP){renderOpps();renderCorpFlow();renderCorpRoad()}else renderRetire()}catch(e){console.warn(e)}}
+  else if(v==='plan') {renderPlan();try{if(CORP){renderOpps();renderCorpFlow();renderCorpRoad()}else renderRetire()}catch(e){console.warn(e)}try{renderRules()}catch(e){console.warn(e)}}
   else if(v==='spending') {renderSpending();if(CORP)try{renderCorpPL()}catch(e){console.warn(e)}}
   else if(v==='coach') {renderCoach();renderWarrenAreas()}
   else if(v==='news') renderNewsView();
@@ -1525,13 +1525,15 @@ async function notify(title,body,changes,kind){
   try{await write('inbox/'+Date.now().toString(36)+uid().slice(0,4),{at:Date.now(),title:String(title).slice(0,120),body:String(body||'').slice(0,600),kind:kind||'info',changes:ch,by:who(),readBy:{}})}catch(e){}
 }
 const unreadInbox=()=>S.inbox.filter(n=>!(n.readBy||{})[who()]);
-function renderBell(){const n=unreadInbox().length,b=$('#inboxCount');if(!b)return;b.textContent=n>9?'9+':String(n);b.hidden=!n}
+function renderBell(){const n=unreadInbox().length+(typeof ruleUnseen==='function'?ruleUnseen().length:0),b=$('#inboxCount');if(!b)return;b.textContent=n>9?'9+':String(n);b.hidden=!n}
 function renderInbox(){
   const L=[...S.inbox].sort((a,b)=>b.at-a.at).slice(0,50),icon={plan:'#8b5cf6',budget:'#3157ff',import:'#00b8a9',prices:'#3fbf5f',debt:'#ff5d73',info:'#ffb703'};
-  $('#inboxList').innerHTML=L.length?L.map(n=>{const unread=!(n.readBy||{})[who()];return `<div class="note ${unread?'unread':''}" style="--k:${icon[n.kind]||'#ffb703'}">
+  const RC=typeof ruleUnseen==='function'?S.rulechg.filter(c=>c.state==='new'&&ruleAffectsMe(c)):[];
+  $('#inboxList').innerHTML=(RC.length?`<div class="small" style="margin:0 0 4px"><b>📜 Rule changes to review</b></div>${RC.map(c=>ruleCardHTML(c,true)).join('')}`:'')+(L.length?L.map(n=>{const unread=!(n.readBy||{})[who()];return `<div class="note ${unread?'unread':''}" style="--k:${icon[n.kind]||'#ffb703'}">
     <div class="drow-h"><div><b>${esc(n.title)}</b>${unread?' <span class="pill p-r">New</span>':''}<div class="small muted">${esc(n.by||'')} · ${esc(new Date(n.at).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</div></div>${X('inbox/'+n.id,'notification')}</div>
     ${n.body?`<div class="small" style="margin:6px 0">${esc(n.body)}</div>`:''}
-    ${(n.changes||[]).length?`<div class="scroll"><table class="chg"><thead><tr><th>What changed</th><th class="n">Before</th><th class="n">After</th></tr></thead><tbody>${n.changes.map(c=>`<tr><td>${esc(c.label)}</td><td class="n muted">${esc(fmtV(c.from,c.fmt))}</td><td class="n"><b>${esc(fmtV(c.to,c.fmt))}</b></td></tr>`).join('')}</tbody></table></div>`:''}</div>`}).join(''):'<p class="muted">Nothing yet. When a plan, budget, statement or price update changes your numbers, it shows up here with exactly what changed.</p>';
+    ${(n.changes||[]).length?`<div class="scroll"><table class="chg"><thead><tr><th>What changed</th><th class="n">Before</th><th class="n">After</th></tr></thead><tbody>${n.changes.map(c=>`<tr><td>${esc(c.label)}</td><td class="n muted">${esc(fmtV(c.from,c.fmt))}</td><td class="n"><b>${esc(fmtV(c.to,c.fmt))}</b></td></tr>`).join('')}</tbody></table></div>`:''}</div>`}).join(''):RC.length?'':'<p class="muted">Nothing yet. When a plan, budget, statement or price update changes your numbers, it shows up here with exactly what changed.</p>');
+  for(const c of RC)if(!(c.seenBy||{})[who()]&&RAWDB&&S.canWrite)RAWDB.doc('rulechg/'+c.id).update({seenBy:{...(c.seenBy||{}),[who()]:true}}).catch(()=>{});
 }
 $('#inboxBtn').addEventListener('click',()=>{renderInbox();$('#inboxDlg').showModal()});
 $('#inboxClose').addEventListener('click',()=>$('#inboxDlg').close());
@@ -2510,7 +2512,7 @@ const TAX26={fed:[[58523,.14],[117045,.205],[181440,.26],[258482,.29],[Infinity,
 function bracketTax(inc,br){let t=0,lo=0;for(const [hi,r] of br){if(inc<=lo)break;t+=(Math.min(inc,hi)-lo)*r;lo=hi}return t}
 function onHealthPremium(i){if(i<=20000)return 0;if(i<=36000)return Math.min(300,(i-20000)*.06);if(i<=48000)return Math.min(450,300+(i-36000)*.06);if(i<=72000)return Math.min(600,450+(i-48000)*.25);if(i<=200000)return Math.min(750,600+(i-72000)*.25);return Math.min(900,750+(i-200000)*.25)}
 /* one person's tax for a year. penElig = income that qualifies for the pension credit; oas = OAS received (for the 15% recovery tax) */
-function personTax(inc,age,penElig=0,oas=0){if(inc<=0)return {tax:0,claw:0};const T=TAX26,old=age>=65;
+function personTax(inc,age,penElig=0,oas=0){if(inc<=0)return {tax:0,claw:0};const T=typeof TAXT==='function'?TAXT():TAX26,old=age>=65;
   const claw=old&&oas>0?Math.min(oas,Math.max(0,(inc-T.oasThr)*.15)):0;
   let fc=T.fedBPA;if(old){fc+=Math.max(0,T.fedAge-.15*Math.max(0,inc-T.fedAgeThr))}fc+=Math.min(T.fedPen,penElig);
   const fed=Math.max(0,bracketTax(inc,T.fed)-fc*.14);
@@ -2606,7 +2608,7 @@ function retSim(c,{rOff=0,extra=0,start=null,attack:attackO=null,dfy:dfyO=null,s
       const tx=taxNow();taxSum+=tx.tax;clawSum+=tx.claw;if(tx.claw>1)clawYears++;
       for(const w of W)if(!wk[w])maxTaxable=Math.max(maxTaxable,inc[w]+.2*drawn[w].nr);
       const cash=cashNow(),surplus=cash-need;
-      if(surplus>1){/* extra from RRIF minimums or meltdown: into TFSAs (up to $7,000 each a year), the rest stays invested */let left=surplus;for(const w of W){const a=Math.min(left,7000*fr);B[w].tf.g+=a;left-=a}if(left>0)B.TJ.nr.g+=left}
+      if(surplus>1){/* extra from RRIF minimums or meltdown: into TFSAs (up to $7,000 each a year), the rest stays invested */let left=surplus;for(const w of W){const a=Math.min(left,rv('tfsa.limit')*fr);B[w].tf.g+=a;left-=a}if(left>0)B.TJ.nr.g+=left}
       if(short>1&&runOut==null&&need>0)runOut=age.TJ;
       const wdTot=W.reduce((a,w)=>a+drawn[w].rr+drawn[w].nr+drawn[w].tf,0);
       if(firstWdRate==null&&need>0&&!wk.TJ){const t0=tot()+wdTot;firstWdRate=t0>0?wdTot/t0:null}
@@ -3484,13 +3486,13 @@ const ymLabel=k=>k?new Date(k+'-15').toLocaleDateString('en-CA',{month:'short',y
 /* ---------- corporate tax helpers (Ontario CCPC, 2026–27) ----------
    Small business rate on active income up to $500k: 11.2% combined from July 2026. Passive (investment) income over $50k
    shrinks that $500k limit by $5 per $1. Non-eligible dividends: 15% gross-up, federal credit 9.0301%, Ontario 1.9863% (from 2027). */
-const CORPTAX={sbr:.112,gen:.265,sbdLimit:500000,passiveThr:50000,grossUp:.15,fedDTC:.090301,onDTC:.019863,cppMaxEarn:74600};
+const CORPTAX={get sbr(){return rv('corp.sbr')},get gen(){return rv('corp.gen')},get sbdLimit(){return rv('corp.sbdLimit')},get passiveThr(){return rv('corp.passiveThr')},get grossUp(){return rv('corp.grossUp')},get fedDTC(){return rv('corp.fedDTC')},get onDTC(){return rv('corp.onDTC')},get cppMaxEarn(){return rv('cpp.ympe')}};
 /* Ontario's non-eligible dividend credit drops from 2.9863% to 1.9863% on Jan 1, 2027 (2026 Ontario budget) */
-const onDTCFor=y=>(+y||new Date().getFullYear())<2027?.029863:.019863;
+const onDTCFor=y=>rv('corp.onDTC',y);
 function personTaxDiv(other,div,age=40,year){/* personal tax on salary/other income plus non-eligible dividends */const gu=div*(1+CORPTAX.grossUp),base=personTax(other+gu,age).tax,cr=gu*(CORPTAX.fedDTC+onDTCFor(year));return Math.max(0,base-cr)}
 function salaryVsDividend(pre,otherIncome){/* pre = money in the corporation before tax that you want to take out */
   /* the corp pays salary + its half of CPP (5.95%) out of pre; you pay your half from the salary */
-  const S=Math.max(0,pre/1.0595,pre-CORPTAX.cppMaxEarn*.0595),cppE=Math.min(S,CORPTAX.cppMaxEarn)*.0595;
+  const cr=rv('cpp.rate'),S=Math.max(0,pre/(1+cr),pre-CORPTAX.cppMaxEarn*cr),cppE=Math.min(S,CORPTAX.cppMaxEarn)*cr;
   const sal={salary:Math.round(S),corpTax:0,personal:personTax(otherIncome+S).tax-personTax(otherIncome).tax,cpp:cppE*2};
   sal.net=S-sal.personal-cppE;
   const corpTax=pre*CORPTAX.sbr,d=pre-corpTax,divP=personTaxDiv(otherIncome,d)-personTax(otherIncome).tax;
@@ -3929,6 +3931,118 @@ function applyHide(on,save=true){HIDE=!!on;document.body.classList.toggle('hidem
   if(save&&S.uid&&S.members?.[S.uid]&&RAWDB){const me={...S.members[S.uid],hideAmounts:HIDE};S.members={...S.members,[S.uid]:me};RAWDB.doc('app/members').update({[S.uid]:me}).catch(()=>{})}}
 if(HIDE)applyHide(true,false);
 document.addEventListener('click',e=>{if(e.target.closest('#hideBtn')){applyHide(!HIDE);toast(HIDE?'Amounts hidden. Tap 👁 to show them.':'Amounts showing')}});
+/* ---------- tax & rule changes ----------
+   Every tax rate and limit the app uses lives here, by year. A change found by the weekly check (supabase/functions/rules)
+   shows up as a proposal; nothing changes the math until TJ or Ola taps Apply. Applied values are saved in "app/rules"
+   by year, so a 2027 value starts being used on Jan 1, 2027. */
+const CRA='https://www.canada.ca/en/revenue-agency/services/tax/';
+const TAXRULES={
+ 'tax.fed':{label:'Federal tax brackets',area:'Income tax',who:['TJ','Ola'],fmt:'brackets',src:CRA+'individuals/frequently-asked-questions-individuals/adjustment-personal-income-tax-benefit-amounts.html',v:{2026:[[58523,.14],[117045,.205],[181440,.26],[258482,.29],[null,.33]]}},
+ 'tax.fedBPA':{label:'Federal basic personal amount',area:'Income tax',who:['TJ','Ola'],fmt:'money',src:CRA+'individuals/frequently-asked-questions-individuals/adjustment-personal-income-tax-benefit-amounts.html',v:{2026:16452}},
+ 'tax.on':{label:'Ontario tax brackets',area:'Income tax',who:['TJ','Ola'],fmt:'brackets',src:'https://www.ontario.ca/page/personal-income-tax',v:{2026:[[53891,.0505],[107785,.0915],[150000,.1116],[220000,.1216],[null,.1316]]}},
+ 'tax.onBPA':{label:'Ontario basic personal amount',area:'Income tax',who:['TJ','Ola'],fmt:'money',src:'https://www.ontario.ca/page/personal-income-tax',v:{2026:12989}},
+ 'tax.oasThr':{label:'OAS clawback starts at',area:'Retirement',who:['TJ','Ola'],fmt:'money',src:'https://www.canada.ca/en/services/benefits/publicpensions/old-age-security/recovery-tax.html',v:{2026:95323}},
+ 'cpp.ympe':{label:'CPP max pensionable earnings',area:'CPP & EI',who:['TJ','Ola','tjcorp','olacorp'],fmt:'money',src:CRA+'registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html',v:{2026:74600}},
+ 'cpp.yampe':{label:'CPP2 upper earnings limit',area:'CPP & EI',who:['TJ','Ola','tjcorp','olacorp'],fmt:'money',src:CRA+'registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html',v:{2026:85000}},
+ 'cpp.rate':{label:'CPP contribution rate (each of employee and employer)',area:'CPP & EI',who:['TJ','Ola','tjcorp','olacorp'],fmt:'pct',src:CRA+'businesses/topics/payroll/payroll-deductions-contributions/canada-pension-plan-cpp/cpp-contribution-rates-maximums-exemptions.html',v:{2026:.0595}},
+ 'cpp2.rate':{label:'CPP2 contribution rate',area:'CPP & EI',who:['TJ','Ola','tjcorp','olacorp'],fmt:'pct',src:CRA+'businesses/topics/payroll/payroll-deductions-contributions/canada-pension-plan-cpp/cpp-contribution-rates-maximums-exemptions.html',v:{2026:.04}},
+ 'ei.mie':{label:'EI max insurable earnings',area:'CPP & EI',who:['TJ','Ola'],fmt:'money',src:'https://www.canada.ca/en/employment-social-development/programs/ei/ei-list/ei-employers/premium-reduction-program/2026-maximum-insurable-earnings.html',v:{2026:68900}},
+ 'ei.rate':{label:'EI premium rate (employee)',area:'CPP & EI',who:['TJ','Ola'],fmt:'pct',src:'https://www.canada.ca/en/employment-social-development/news/2025/09/canada-employment-insurance-commission-sets-the-2026-employment-insurance-premium-rate.html',v:{2026:.0163}},
+ 'tfsa.limit':{label:'TFSA yearly limit (each)',area:'Savings accounts',who:['TJ','Ola'],fmt:'money',src:CRA+'registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html',v:{2026:7000}},
+ 'rrsp.limit':{label:'RRSP dollar limit',area:'Savings accounts',who:['TJ','Ola'],fmt:'money',src:CRA+'registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html',v:{2026:33810}},
+ 'rrsp.pct':{label:'RRSP room (% of last year\'s earned income)',area:'Savings accounts',who:['TJ','Ola'],fmt:'pct',src:CRA+'individuals/topics/rrsps-related-plans/contributing-a-rrsp-prpp/contributions-affect-your-rrsp-prpp-deduction-limit.html',v:{2026:.18}},
+ 'fhsa.annual':{label:'FHSA yearly limit (each)',area:'Savings accounts',who:['TJ','Ola'],fmt:'money',src:CRA+'individuals/topics/first-home-savings-account.html',v:{2026:8000}},
+ 'fhsa.life':{label:'FHSA lifetime limit (each)',area:'Savings accounts',who:['TJ','Ola'],fmt:'money',src:CRA+'individuals/topics/first-home-savings-account.html',v:{2026:40000}},
+ 'corp.sbr':{label:'Small business corporate tax rate (federal + Ontario)',area:'Corporation',who:['tjcorp','olacorp'],fmt:'pct',src:'https://www.ontario.ca/document/corporations-tax/corporate-income-tax',v:{2026:.112}},
+ 'corp.gen':{label:'General corporate tax rate (federal + Ontario)',area:'Corporation',who:['tjcorp','olacorp'],fmt:'pct',src:CRA+'businesses/topics/corporations/corporation-tax-rates.html',v:{2026:.265}},
+ 'corp.sbdLimit':{label:'Small business limit',area:'Corporation',who:['tjcorp','olacorp'],fmt:'money',src:CRA+'businesses/topics/corporations/corporation-tax-rates.html',v:{2026:500000}},
+ 'corp.passiveThr':{label:'Passive income threshold',area:'Corporation',who:['tjcorp','olacorp'],fmt:'money',src:CRA+'businesses/topics/corporations/corporation-tax-rates.html',v:{2026:50000}},
+ 'corp.grossUp':{label:'Non-eligible dividend gross-up',area:'Corporation',who:['tjcorp','olacorp'],fmt:'pct',src:CRA+'individuals/topics/about-your-tax-return/tax-return/completing-a-tax-return/deductions-credits-expenses/line-40425-federal-dividend-tax-credit.html',v:{2026:.15}},
+ 'corp.fedDTC':{label:'Federal dividend tax credit (non-eligible)',area:'Corporation',who:['tjcorp','olacorp'],fmt:'pct',src:CRA+'individuals/topics/about-your-tax-return/tax-return/completing-a-tax-return/deductions-credits-expenses/line-40425-federal-dividend-tax-credit.html',v:{2026:.090301}},
+ 'corp.onDTC':{label:'Ontario dividend tax credit (non-eligible)',area:'Corporation',who:['tjcorp','olacorp'],fmt:'pct',src:'https://budget.ontario.ca/2026/annex.html',v:{2026:.029863,2027:.019863}},
+};
+S.ruleApplied=S.ruleApplied||{};S.rulechg=S.rulechg||[];
+let RULEOVR=null,RULEVER=0;
+const ruleInf=v=>Array.isArray(v)?v.map(([h,r])=>[h==null?Infinity:+h,+r]):v;
+/* the value of a rule in a year: the latest value whose year is on or before it (applied changes win over the built-in ones) */
+function ruleHist(k,skip){const R=TAXRULES[k];if(!R)return {};const h={...R.v};for(const[y,a]of Object.entries(S.ruleApplied?.[k]||{}))if(a&&a.value!=null&&!(skip&&a.chg===skip))h[y]=a.value;return h}
+function rv(k,y,skip){if(RULEOVR&&k in RULEOVR)return ruleInf(RULEOVR[k]);const h=ruleHist(k,skip),ys=Object.keys(h).map(Number).sort((a,b)=>a-b);if(!ys.length)return undefined;
+  const yr=+y||new Date().getFullYear();let pick=ys[0];for(const x of ys)if(x<=yr)pick=x;return ruleInf(h[pick])}
+let TAXC=null;
+function TAXT(){const yr=new Date().getFullYear();if(TAXC&&TAXC.v===RULEVER&&TAXC.y===yr&&!RULEOVR)return TAXC.T;
+  const T={...TAX26,fed:rv('tax.fed'),fedBPA:rv('tax.fedBPA'),on:rv('tax.on'),onBPA:rv('tax.onBPA'),oasThr:rv('tax.oasThr')};if(!RULEOVR)TAXC={v:RULEVER,y:yr,T};return T}
+function withRules(ovr,fn){const prev=RULEOVR;RULEOVR={...(prev||{}),...ovr};try{return fn()}finally{RULEOVR=prev}}
+/* yearly income tax + CPP + EI for an employee */
+function payDeductions(G,age=36){if(G<=0)return 0;const ym=rv('cpp.ympe'),ya=rv('cpp.yampe'),
+  cpp=Math.max(0,Math.min(G,ym)-3500)*rv('cpp.rate')+Math.max(0,Math.min(G,ya)-ym)*rv('cpp2.rate'),ei=Math.min(G,rv('ei.mie'))*rv('ei.rate');return personTax(G,age).tax+cpp+ei}
+/* gross pay: the latest T4 box 14, otherwise worked back from take-home pay */
+function grossFor(w){const t4=(S.slips||[]).filter(s=>s.person===w&&/^T4$/i.test(s.type||'')&&+(s.boxes||{})['14']>0);
+  if(t4.length){const y=Math.max(...t4.map(s=>+s.year||0));return {g:t4.filter(s=>(+s.year||0)===y).reduce((a,s)=>a+(+s.boxes['14']||0),0),src:'T4 '+y}}
+  const net=(+(S.settings?.income||{})[w]||0)*12;if(!net)return {g:0,src:''};let lo=net,hi=net*2.5;for(let i=0;i<40;i++){const m=(lo+hi)/2;if(m-payDeductions(m)<net)lo=m;else hi=m}return {g:Math.round(lo),src:'take-home pay'}}
+const ownerOfProfile=p=>p==='tjcorp'?'TJ':p==='olacorp'?'Ola':null;
+function ruleAffectsMe(c){const me=S.me;if(!me)return true;const a=c.affects||[];return !a.length||a.includes('household')||a.includes(me)||a.some(x=>ownerOfProfile(x)===me)}
+const fmtRule=(v,f)=>{v=ruleInf(v);if(v==null)return '—';if(f==='pct')return (+v*100).toFixed(+v*100%1?2:0).replace(/\.?0+$/,'')+'%';if(f==='money')return $m(+v);
+  if(f==='brackets')return v.map(([h,r])=>`${(r*100).toFixed(2).replace(/\.?0+$/,'')}%${h===Infinity?' above':' to '+$m(h)}`).join(' · ');return String(v)};
+const ruleYear=c=>+(String(c.effective||'').slice(0,4))||new Date().getFullYear()+1;
+const ruleSets=c=>(Array.isArray(c.sets)&&c.sets.length?c.sets:c.key?[{key:c.key,to:c.to}]:[]).filter(x=>TAXRULES[x.key]&&x.to!=null);
+/* what this change does to us, worked out with the app's own math: old rules vs new rules for the year it starts */
+function ruleImpact(c){const y=ruleYear(c),sets=ruleSets(c);if(!sets.length)return null;const ovr={};for(const x of sets)ovr[x.key]=x.to;
+  const keys=sets.map(x=>x.key),old={};for(const k of keys)old[k]=rv(k,y,c.id); /* the rules without this change, even after it is applied */
+  const run=(o,fn)=>withRules(o,fn),out={},mo=v=>`${$m(Math.abs(v))}/yr (about ${$m(Math.abs(v)/12)}/mo)`;
+  const pay=keys.some(k=>/^(tax\.|cpp|ei\.)/.test(k)),ppl=['TJ','Ola'].filter(w=>(c.affects||[]).some(a=>a===w||a==='household')||!(c.affects||[]).length||keys.some(k=>TAXRULES[k].who.includes(w)));
+  if(pay&&!CORP)for(const w of ppl){const {g,src}=grossFor(w);if(!g){out[w]=`Add ${w}'s take-home pay or a T4 to see the effect.`;continue}
+    const d=run(old,()=>payDeductions(g))-run(ovr,()=>payDeductions(g));out[w]=Math.abs(d)<1?`No change to ${w}'s take-home pay.`:`${w}'s take-home pay ${d>0?'goes up':'goes down'} ${mo(d)}, based on ${$m(g)} gross (${src}).`}
+  for(const k of keys){const a=+old[k],b=+ovr[k],diff=b-a;
+    if(k==='tfsa.limit')for(const w of ['TJ','Ola'])out[w]=(out[w]?out[w]+' ':'')+`TFSA room in ${y}: ${$m(b)} (${diff>=0?'+':'−'}${$m(Math.abs(diff))} vs ${$m(a)}).`;
+    if(k==='fhsa.annual'||k==='fhsa.life')for(const w of ['TJ','Ola'])out[w]=(out[w]?out[w]+' ':'')+`${TAXRULES[k].label}: ${$m(b)} (was ${$m(a)}).`;
+    if(k==='rrsp.limit'&&!CORP)for(const w of ['TJ','Ola']){const {g}=grossFor(w),room=g*rv('rrsp.pct',y);out[w]=(out[w]?out[w]+' ':'')+(g&&room<Math.min(a,b)?`RRSP: no effect, ${w}'s new room is about ${$m(room)} (18% of income), under the limit.`:g?`RRSP room in ${y} can go up to ${$m(Math.min(room,b))} (was capped at ${$m(Math.min(room,a))}).`:`RRSP limit becomes ${$m(b)}.`)}}
+  if(CORP&&keys.some(k=>/^corp\.|^cpp|^tax\./.test(k))){const b=budgetNums(),profit=Math.max(0,(b.income-b.fixed)*12),own=ownerOfProfile(PROFILE),other=grossFor(own).g;
+    if(!profit)out[PROFILE]='Log revenue and costs to see the effect on the corporation.';
+    else{const take=Math.min(profit,60000),calc=()=>{const r=salaryVsDividend(take,other),ct=Math.min(profit,rv('corp.sbdLimit'))*rv('corp.sbr')+Math.max(0,profit-rv('corp.sbdLimit'))*rv('corp.gen');return {ct,div:r.div.net,sal:r.sal.net}},A=run(old,calc),B=run(ovr,calc),dct=A.ct-B.ct,dd=B.div-A.div,ds=B.sal-A.sal;
+      out[PROFILE]=[Math.abs(dct)>=1?`Corporate tax on about ${$m(profit)} profit: ${dct>0?'down':'up'} ${$m(Math.abs(dct))}/yr.`:'',Math.abs(dd)>=1?`Taking ${$m(take)} out as dividends: ${dd>0?'you keep':'you lose'} ${$m(Math.abs(dd))} ${dd>0?'more':''}/yr.`:'',Math.abs(ds)>=1?`As salary instead: ${ds>0?'+':'−'}${$m(Math.abs(ds))}/yr.`:''].filter(Boolean).join(' ')||'No change to the corporation\'s numbers.'}}
+  return out}
+async function applyRuleChange(c){if(!RAWDB||!S.canWrite)return;const y=ruleYear(c),sets=ruleSets(c),me=who();
+  try{if(sets.length){const cur=(await RAWDB.doc('app/rules').get()).data()?.applied||{},next={...cur};
+      for(const x of sets){next[x.key]={...(next[x.key]||{}),[y]:{value:x.to,by:me,at:Date.now(),chg:c.id,src:c.src||''}}}
+      await RAWDB.doc('app/rules').set({applied:next})}
+    await RAWDB.doc('rulechg/'+c.id).update({state:sets.length?'applied':'noted',decidedBy:me,decidedAt:Date.now()});
+    if(sets.length)notify(`Rule change applied: ${c.title}`,`From ${c.effective||y} the app uses the new ${sets.length>1?'values':'value'}.`,sets.map(x=>({label:TAXRULES[x.key].label,from:fmtRule(rv(x.key,y),TAXRULES[x.key].fmt),to:fmtRule(x.to,TAXRULES[x.key].fmt),fmt:'text'})),'plan');
+    logEntry(`${sets.length?'applied':'noted'} rule change: ${c.title}`).catch(()=>{});toast(sets.length?`Applied. Your numbers use it from ${c.effective||y}.`:'Noted')}catch(e){toast('Could not save. Try again')}}
+async function dismissRuleChange(c){try{await RAWDB.doc('rulechg/'+c.id).update({state:'dismissed',decidedBy:who(),decidedAt:Date.now()});toast('Dismissed')}catch(e){toast('Could not save')}}
+const ruleUnseen=()=>S.rulechg.filter(c=>c.state==='new'&&ruleAffectsMe(c)&&!(c.seenBy||{})[who()]);
+const RULE_ST={proposed:['Proposed','p-y','Announced, not law yet. The app keeps watching and asks again when it passes.'],passed:['Passed','p-v','Now law. Apply it so your numbers use it from the start date.'],'in effect':['In effect','p-g','Already in force.']};
+function ruleCardHTML(c,full){const st=RULE_ST[c.status]||RULE_ST.passed,sets=ruleSets(c),y=ruleYear(c),imp=ruleImpact(c)||{},mine=Object.entries({...(c.impact||{}),...imp}).filter(([k])=>k===S.me||ownerOfProfile(k)===S.me||(k===PROFILE&&CORP)||!S.me);
+  const done=c.state!=='new';return `<div class="note rulechg ${done?'':'unread'}" style="--k:#8b5cf6" data-rcid="${esc(c.id)}">
+   <div class="drow-h"><div><b>${esc(c.title||'Rule change')}</b> <span class="pill ${st[1]}">${st[0]}</span>${done?` <span class="pill">${c.state==='applied'?'Applied':c.state==='noted'?'Noted':'Dismissed'}${c.decidedBy?' by '+esc(c.decidedBy):''}</span>`:''}
+   <div class="small muted">${esc(c.area||'')}${c.effective?' · starts '+esc(c.effective):''}</div></div></div>
+   ${c.summary?`<p class="small" style="margin:6px 0">${esc(c.summary)}</p>`:''}
+   ${sets.length?`<div class="scroll"><table class="chg"><thead><tr><th>Rule</th><th class="n">Now</th><th class="n">New (${y})</th></tr></thead><tbody>${sets.map(x=>`<tr><td>${esc(TAXRULES[x.key].label)}</td><td class="n muted" data-public>${esc(fmtRule(rv(x.key,y,c.id),TAXRULES[x.key].fmt))}</td><td class="n" data-public><b>${esc(fmtRule(x.to,TAXRULES[x.key].fmt))}</b></td></tr>`).join('')}</tbody></table></div>`:''}
+   ${mine.length?`<div class="small" style="margin:6px 0"><b>How it affects you:</b>${mine.map(([k,t])=>`<div>• ${esc(t)}${imp[k]?'':' <span class="muted">(Warren\'s read)</span>'}</div>`).join('')}</div>`:''}
+   <div class="small muted">${c.src?`Source: <a href="${esc(c.src)}" target="_blank" rel="noopener">${esc(c.srcName||new URL(c.src).hostname)}</a>`:''}</div>
+   ${!done&&full&&S.canWrite?`<div class="chips" style="margin-top:8px">${c.status==='proposed'?'':`<button type="button" class="go" data-rapply="${esc(c.id)}">${sets.length?'Apply':'Got it'}</button>`}<button type="button" class="ghost" data-rdismiss="${esc(c.id)}">Dismiss</button></div><p class="small muted" style="margin:4px 0 0">${esc(st[2])}</p>`:''}</div>`}
+const RULES_START='2027-01-01';
+function renderRules(){const box=$('#rulesBody');if(!box)return;const L=S.rulechg.filter(ruleAffectsMe).sort((a,b)=>(a.state==='new'?0:1)-(b.state==='new'?0:1)||(b.foundAt||0)-(a.foundAt||0)),open=L.filter(c=>c.state==='new'),past=L.filter(c=>c.state!=='new').slice(0,15);
+  const set=(id,t)=>{const e=document.getElementById(id);if(e)e.textContent=t};set('sumRules',open.length?open.length+' to review':todayStr()<RULES_START?'checks start Jan 1, 2027':'up to date');
+  const areas=[...new Set(Object.values(TAXRULES).map(r=>r.area))],y=new Date().getFullYear();
+  box.innerHTML=`<p class="small muted" style="margin:0 0 8px">Every week the app checks official sources (CRA, Finance Canada, Ontario, EI, OSFI) for changes to taxes, savings limits, CPP/EI, corporation rules, home-buying and benefits. Changes wait for one of you to tap <b>Apply</b>. You get an instant email when a change starts within 30 days, plus a Monday summary, only for changes that affect you.</p>
+   ${open.length?open.map(c=>ruleCardHTML(c,true)).join(''):`<p class="small">${todayStr()<RULES_START?'The first check runs on <b>January 1, 2027</b>.':'No rule changes waiting.'}</p>`}
+   <details class="acc" data-acck="rulesnow" ${openAcc.has('rulesnow')?'open':''} style="margin-top:8px"><summary style="font:700 15px Inter,system-ui,sans-serif">Rules the app uses in ${y}</summary>
+   ${areas.map(a=>`<div class="small" style="margin:8px 0 2px"><b>${esc(a)}</b></div><div class="scroll"><table class="chg rulestbl"><tbody>${Object.entries(TAXRULES).filter(([,r])=>r.area===a).map(([k,r])=>{const ap=Object.entries(S.ruleApplied?.[k]||{}).filter(([yy])=>+yy<=y).sort((p,q)=>q[0]-p[0])[0];return `<tr><td><a href="${esc(r.src)}" target="_blank" rel="noopener">${esc(r.label)}</a>${ap?` <span class="muted">(updated by ${esc(ap[1].by||'')})</span>`:''}</td><td class="n" data-public>${esc(fmtRule(rv(k),r.fmt))}</td></tr>`}).join('')}</tbody></table></div>`).join('')}</details>
+   ${past.length?`<details class="acc" data-acck="rulespast" ${openAcc.has('rulespast')?'open':''} style="margin-top:8px"><summary style="font:700 15px Inter,system-ui,sans-serif">Past changes <span class="small muted">${past.length}</span></summary>${past.map(c=>ruleCardHTML(c,false)).join('')}</details>`:''}
+   <div class="row" style="margin-top:8px"><button type="button" class="ghost" id="rulesCheck" ${todayStr()<RULES_START||!S.canWrite?'disabled':''}>Check now</button><span class="small muted" id="rulesMsg">${S.ruleWatch?.lastRun?'Last checked '+new Date(S.ruleWatch.lastRun).toLocaleDateString('en-CA',{month:'short',day:'numeric'}):''}</span></div>`;
+  saveRuleImpacts(open)}
+/* keep the app-calculated effect on each open change, so the emails can use the same numbers */
+async function saveRuleImpacts(list){if(!RAWDB||!S.canWrite)return;for(const c of list){const imp=ruleImpact(c);if(!imp)continue;const keyed=CORP?{[PROFILE]:imp[PROFILE]}:{TJ:imp.TJ,Ola:imp.Ola};
+  const next={...(c.appImpact||{})};let ch=false;for(const[k,v]of Object.entries(keyed))if(v&&next[k]!==v){next[k]=v;ch=true}if(ch)try{await RAWDB.doc('rulechg/'+c.id).update({appImpact:next})}catch(e){}}}
+/* what the weekly check compares against: the rules in use now, and who is who */
+let ruleBaseSent='';
+function sendRuleBase(){if(!RAWDB||!S.canWrite||!S.loaded)return;const y=new Date().getFullYear(),rules={};for(const[k,r]of Object.entries(TAXRULES))rules[k]={label:r.label,area:r.area,fmt:r.fmt,who:r.who,src:r.src,now:rv(k,y),next:rv(k,y+1)};
+  const body={at:Date.now(),rules,profiles:{home:'TJ and Ola household',tjcorp:'TJ\'s corporation (IT consulting)',olacorp:'Ola\'s medical professional corporation (planned)'}},h=JSON.stringify(rules);if(h===ruleBaseSent)return;ruleBaseSent=h;RAWDB.doc('app/rulebase').set(body).catch(()=>{})}
+document.addEventListener('click',async e=>{const a=e.target.closest('[data-rapply]'),d=e.target.closest('[data-rdismiss]');
+  if(a){const c=S.rulechg.find(x=>x.id===a.dataset.rapply);if(c){a.disabled=true;await applyRuleChange(c)}}
+  if(d){const c=S.rulechg.find(x=>x.id===d.dataset.rdismiss);if(c){d.disabled=true;await dismissRuleChange(c)}}
+  if(e.target.closest('#rulesCheck')){const b=e.target.closest('#rulesCheck'),m=$('#rulesMsg');b.disabled=true;m.textContent='Checking official sources… this takes about a minute.';
+    try{const r=await window.OMP.rules({check:true});m.textContent=r?.skipped?r.skipped:`Checked ${r?.pages||0} sources · ${r?.found||0} new change${r?.found===1?'':'s'}`}catch(err){m.textContent='Check failed: '+(err?.message||'error')}b.disabled=false}});
 /* ---------- boot ---------- */
 {const td=()=>{const e=$('#todayDate');if(e)e.textContent=new Date().toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric',year:'numeric'})};td();setInterval(td,60000)}
 (async()=>{
@@ -3953,6 +4067,9 @@ document.addEventListener('click',e=>{if(e.target.closest('#hideBtn')){applyHide
   db.collection('accounts').onSnapshot(s=>{S.accounts=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
   db.collection('nwhist').onSnapshot(s=>{S.nwhist=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&/today|accounts/.test(location.hash||'#today')){nwChart($('#nwChart'));nwChart($('#nwSpark'),true)}},()=>{});
   db.collection('payments').onSnapshot(s=>{S.payments=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
+  RAWDB.doc('app/rules').onSnapshot(d=>{S.ruleApplied=(d.exists?d.data()?.applied:null)||{};RULEVER++;TAXC=null;if(S.loaded){render();sendRuleBase()}},()=>{});
+  RAWDB.doc('app/rulewatch').onSnapshot(d=>{S.ruleWatch=d.exists?d.data():null},()=>{});
+  RAWDB.collection('rulechg').onSnapshot(s=>{S.rulechg=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderBell();renderRules();if($('#inboxDlg').open)renderInbox()}},()=>{});
   db.collection('inbox').orderBy('at','desc').limit(80).onSnapshot(s=>{S.inbox=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderBell();if($('#inboxDlg').open)renderInbox()}},()=>{});
   db.collection('stmtlog').onSnapshot(s=>{S.stmtlog=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&location.hash==='#budget')sugInfo();if(S.loaded&&location.hash==='#import')try{renderDocChecklist()}catch(e){}},()=>{});
   db.collection('policies').onSnapshot(s=>{S.policies=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&location.hash==='#insurance')renderInsurance()},()=>{});

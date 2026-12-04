@@ -34,6 +34,7 @@ async function boot() {
   api.sample = makeSample(sb);
   window.OMP.prices = async (items) => { const r = await sb.functions.invoke('prices', { body: { items } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.investors = async (refresh) => { const r = await sb.functions.invoke('investors', { body: { refresh: !!refresh } }); if (r.error) throw await fnErr(r.error); return r.data; };
+  window.OMP.rules = async (opts) => { const r = await sb.functions.invoke('rules', { body: opts || {} }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.article = async (url) => { const r = await sb.functions.invoke('prices', { body: { article: url } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.news = async (opts) => { const r = await sb.functions.invoke('prices', { body: { news: opts || {} } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.search = async (q) => { const r = await sb.functions.invoke('prices', { body: { search: String(q || '').slice(0, 60) } }); if (r.error) throw await fnErr(r.error); return r.data; };
