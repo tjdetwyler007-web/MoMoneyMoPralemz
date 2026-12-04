@@ -376,6 +376,47 @@ table.esopt td .pp{font-size:11px!important}a.small{display:inline-block;padding
 #hideBtn svg{width:20px;height:20px}#hideBtn .eye-shut{display:none}body.hidemoney #hideBtn .eye-shut{display:inline}body.hidemoney #hideBtn .eye-open{display:none}body.hidemoney #hideBtn{background:#fff;color:#3157ff}
 body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-fill-color:transparent;background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='40' height='20'><text x='0' y='15' font-family='Arial' font-size='16' fill='%23888'>$…</text></svg>");background-repeat:no-repeat;background-position:12px center}
 @media(max-width:600px){#hideBtn{padding:0;width:36px;min-height:36px;justify-content:center}.who #meChip{padding:6px 10px!important;min-height:36px;white-space:nowrap;font-size:13px}header .bar,header>div:first-child{gap:6px}header h1{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}}
+
+/* layout polish */
+.chkform{grid-template-columns:repeat(auto-fill,minmax(230px,1fr))!important}
+@media(min-width:700px){.chkform .chk-t{grid-column:span 2}}
+.sugbox{min-width:min(100%,420px);max-height:min(60vh,420px);overflow-y:auto}
+.sugbox button{display:flex!important;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 14px!important;line-height:1.3}
+.sugbox .sg-n{font-weight:700;font-size:15px;color:var(--ink);white-space:normal}
+.sugbox .sg-m{font-size:12.5px;color:var(--mut)}.sugbox .sg-m b{color:var(--blue);font-weight:700}
+.miles{display:grid;gap:8px;grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+.mile{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:14px;background:var(--soft);font-size:13.5px;font-weight:600;line-height:1.3;color:var(--mut)}
+.mile.done{color:var(--ink);background:rgba(63,191,95,.14)}
+.mile-i{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid currentColor;display:grid;place-items:center;font-size:13px;font-weight:800;opacity:.7}
+.mile.done .mile-i{background:#3fbf5f;border-color:#3fbf5f;color:#fff;opacity:1}
+.tile>.k:not(:first-child){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tile.xk>.k:not(:first-child){-webkit-line-clamp:unset;display:block}
+
+.drow{container-type:inline-size}
+@container (max-width:520px){.drow-g{grid-template-columns:1fr 1fr}}
+.form{grid-template-columns:repeat(auto-fit,minmax(170px,1fr))}
+@media(max-width:480px){.form>label:has(select){grid-column:1/-1}.task .xpTag{display:none}.task .ttext .muted.small{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}}
+.acc-s{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+
+@media(min-width:601px){#hTable{min-width:1020px}.stack td select{min-width:130px}#hTable td select{min-width:190px}}
+.form>label.wide{grid-column:span 2}
+
+@media (min-width:761px) and (max-width:880px){header .lvl{display:none!important}}
+@media (min-width:761px) and (max-width:1100px){.dsk{display:none!important}header .today{display:none!important}header .lvl{max-width:180px}header .bar .themeBtn>span{display:none!important}header .bar .themeBtn{padding-inline:10px}#nav a,#nav #moreBtn{padding-inline:12px}}
+
+/* share plans */
+.esop-plans{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
+.esop-plans button{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px}
+.esop-plans button span{font-size:11px;font-weight:700;padding:2px 7px;border-radius:99px;background:rgba(127,127,127,.18)}
+.esop-ask,.esop-add{padding:4px 0}
+.esop-ways{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:10px}
+.esop-ways button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;padding:14px;min-height:0;border-radius:16px;background:var(--soft);color:var(--ink);border:1px solid var(--line);font-weight:500;line-height:1.35}
+.esop-ways button b{font-size:15px}.esop-ways button span{font-size:13px;color:var(--mut)}.esop-ways .ew-i{font-size:22px;color:inherit}
+.esop-ways button:hover{border-color:var(--blue)}
+.upbtn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:12px;cursor:pointer;color:#fff;font-weight:700;background:linear-gradient(135deg,#3157ff,#8b5cf6);position:relative}
+.upbtn input{position:absolute;width:1px;height:1px;opacity:0}
+.esop-form{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))!important;align-items:end}
+table.rulestbl a{color:var(--ink);text-decoration:underline dotted;text-underline-offset:3px}
 table.rulestbl td{white-space:normal!important;overflow-wrap:anywhere}table.rulestbl td.n{min-width:96px;text-align:right}
 @media(max-width:480px){#themeBtn{display:none!important}#themeBtn2 span{display:inline!important}}
 @media(max-width:400px){header h1{font-size:17px}}
@@ -621,7 +662,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc"><summary><span>How to get filed: step by step</span><span class="acc-s">8 steps</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><ol class="guide"><li><b>Get your slips from CRA</b><div class="small muted">Sign in to CRA My Account (each of you, and My Business Account for the corporation). Under Tax information slips, download every T4, T5, T2202, RRSP and FHSA slip for each missing year. Upload them here so the app can check them.</div></li><li><b>Book one CPA for all three</b><div class="small muted">One accountant for TJ, Ola and the corporation keeps everything consistent. Send them the CPA package (button above) before the first meeting.</div></li><li><b>Decide on the Voluntary Disclosures Program</b><div class="small muted">Ask the CPA whether to file normally or through the VDP (Form RC199). Applying before CRA contacts you can reduce penalties and some interest.</div></li><li><b>File the oldest year first</b><div class="small muted">TJ: 2024, then 2025. Ola: 2023, 2024, then 2025, claiming her tuition credits and student loan interest. The corporation: every overdue T2, its Ontario annual return, and any HST returns.</div></li><li><b>Record the corporation's tax as a shareholder loan</b><div class="small muted">If TJ pays the corporation's tax personally, the CPA should record it as a loan to the corporation so it can be repaid to him tax-free later.</div></li><li><b>Pay or set up a payment arrangement</b><div class="small muted">Pay what you can as each assessment arrives. For the rest, set up a CRA payment arrangement in My Account so collections stay calm.</div></li><li><b>Update the app from each Notice of Assessment</b><div class="small muted">Mark each year Assessed above, update the CRA balances under Debts & goals, and note your RRSP, TFSA and FHSA room for next year's plan.</div></li><li><b>Stay current from now on</b><div class="small muted">Deadlines: April 30 for both of you (June 15 to file if self-employed, but any balance is still due April 30); the corporation's T2 is due 6 months after its year-end. Upload slips here each February to March as they arrive.</div></li></ol></div></details>
   <details class="card acc" data-acck="taxdocs"><summary><span>📁 Tax documents</span><span class="acc-s" id="sumTaxDocs">slips and CRA papers by year</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <p class="small muted" style="margin:0 0 10px">Your slips (added above) and CRA papers: notices of assessment, statements of account, letters and the corporation's T2. Same files as <a href="#import">Your documents</a>, so deleting here deletes there too.</p>
-    <div class="form" style="grid-template-columns:repeat(auto-fit,minmax(140px,1fr));align-items:end">
+    <div class="form">
       <label>Whose<select id="tdWho"><option>TJ</option><option>Ola</option><option>Corporation</option></select></label>
       <label>Tax year<select id="tdYear"></select></label>
       <label>What is it<select id="tdType"></select></label>
@@ -693,7 +734,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   </div>
   <details class="card acc hh" id="esopCard"><summary><span>Employee share plans</span><span class="acc-s" id="sumEsop"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <div class="row"><div class="chips" id="esopWho"><button type="button" data-ew="TJ">TJ</button><button type="button" data-ew="Ola">Ola</button></div></div>
-    <p class="small muted" style="margin:4px 0 12px">When you buy BMO shares through work, BMO adds free money on top. This shows how much you get, when the free shares become yours to keep, and the best % to choose.</p>
+    <p class="small muted" style="margin:4px 0 12px">Shares you get through work. Add every plan you have: matching, discount purchase (ESPP), RSUs or stock options.</p>
     <div id="esopBody"></div>
   </div></details>
   <details class="card acc"><summary><span>Our holdings</span><span class="acc-s" id="sumHold"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
@@ -717,9 +758,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   </div></details>
   <details class="card acc" id="chkCard"><summary><span>🔎 Check an investment</span><span class="acc-s" id="sumChk">Scorecard for any stock, ETF or fund</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <p class="small muted" style="margin:0 0 10px">Type a company name or ticker, or pick another kind of investment. The app checks it against fixed rules, then whether it fits your plan. Every check explains what it means and why it matters. Education, not advice.</p>
-    <div class="form">
+    <div class="form chkform">
       <label>What is it<select id="chkType"><option value="listed">Stock, ETF or listed fund</option><option value="code">Mutual fund code (e.g. TDB902)</option><option value="gic">GIC or high-interest savings</option><option value="bond">Bond</option></select></label>
-      <label style="position:relative">Name or ticker<input id="chkTicker" placeholder="Company name or ticker, e.g. Enbridge, XEQT" autocomplete="off" spellcheck="false"></label>
+      <label class="chk-t" style="position:relative">Name or ticker<input id="chkTicker" placeholder="Company name or ticker, e.g. Enbridge, XEQT" autocomplete="off" spellcheck="false"></label>
       <label>Market<select id="chkMkt"><option value="">Find it for me</option><option value="TSX">Canada (TSX)</option><option value="US">US</option></select></label>
       <label>This money is for<select id="chkGoal"><option value="long">Retirement / 5+ years</option><option value="mid">Something in 3–5 years</option><option value="house">The house (within ~3 years)</option></select></label>
       <label>Amount (optional)<input id="chkAmt" type="number" inputmode="decimal" min="0" placeholder="$"></label>
@@ -730,7 +771,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <p class="small muted" id="chkMsg"></p>
     <div id="chkOut"></div>
     <details style="margin-top:12px"><summary class="small"><b>How the scorecard works</b></summary><div class="small" style="margin-top:6px">
-      <p><b>1. Does it fit us?</b> High-interest debt first · emergency fund · timeline (no stocks for house money) · best account · your risk quiz · one stock ≤ 5% of investments · all single stocks ≤ 10% · BMO shares (incl. ESOP) ≤ 10% · extra bank exposure.</p>
+      <p><b>1. Does it fit us?</b> High-interest debt first · emergency fund · timeline (no stocks for house money) · best account · your risk quiz · one stock ≤ 5% of investments · all single stocks ≤ 10% · your employer's shares (incl. share plans) ≤ 10% · extra bank exposure.</p>
       <p><b>2. ETFs and funds:</b> fee ≤ 0.25% ✅, 0.25–0.75% ⚠️, over 0.75% ❌ · size over $500M · tracks its index within 0.5%/yr · 100+ holdings, not a sector bet · overlap with what you own · leveraged/inverse always ❌.</p>
       <p><b>3. Stocks (5 years):</b> revenue and earnings growth · return on equity over 10% · free cash flow positive and backing up profits · debt and interest cover · P/E vs its own 5-yr average · dividend payout under 70% · share count not ballooning · red flags in filings (late filings, restatements, auditor changes, going-concern doubts).</p>
       <p><b>4. Price history</b> is only a reality check: it can flag extreme drops but never adds points.</p>
@@ -855,7 +896,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-04c</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-04d</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -975,8 +1016,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-04c"></script>
-<script src="shim.js?v=2026-12-04c"></script>
-<script src="app.js?v=2026-12-04c"></script>
+<script src="config.js?v=2026-12-04d"></script>
+<script src="shim.js?v=2026-12-04d"></script>
+<script src="app.js?v=2026-12-04d"></script>
 </body>
 </html>
