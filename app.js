@@ -1151,13 +1151,13 @@ function contribSign(c){return c.kind==='withdrawal'?-1:c.kind==='match'?0:1}
 function portfolio(){
   const H=S.holdings,isU=h=>/\(unvested\)/i.test(h.account||'');
   const value=H.filter(h=>!isU(h)).reduce((a,h)=>a+hVal(h),0),unvested=H.filter(isU).reduce((a,h)=>a+hVal(h),0),cost=H.filter(h=>!isU(h)).reduce((a,h)=>a+hCost(h),0),day=H.reduce((a,h)=>a+hDay(h),0);
-  const plans={};for(const e of S.esop||[])if(+e.contribEmp>0)plans[esopAcct(e)]=e;
-  const counts=c=>{const e=plans[c.account];if(!e)return true;if(c.kind==='starting')return false;if(c.auto&&e.contribAsOf&&c.date<=e.contribAsOf)return false;return true};
+  const plans={},start={};for(const e of S.esop||[]){if(esopSplitMode(e)){for(const k of ESOP_SUBS){const n=esopSubAcct(e,k);plans[n]=e;start[n]={emp:k==='DPSP'?0:+(e.snap.cost?.[k]||0),match:k==='DPSP'?+(e.snap.cost?.DPSP||0):0,asOf:e.snap.lastPay}}}else if(+e.contribEmp>0){const n=esopAcct(e);plans[n]=e;start[n]={emp:+e.contribEmp||0,match:+e.contribMatch||0,asOf:e.contribAsOf}}}
+  const counts=c=>{const e=plans[c.account];if(!e)return true;if(c.kind==='starting')return false;if(c.auto&&start[c.account].asOf&&c.date<=start[c.account].asOf)return false;return true};
   /* unvested shares sit with their plan account (a.unv) so growth compares like with like: what you put in vs all the shares it bought, match included */
   const acct={};H.forEach(h=>{const k=String(h.account||'').replace(/\s*\(unvested\)/i,''),a=acct[k]=acct[k]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};if(isU(h)){a.unv+=hVal(h);return}a.value+=hVal(h);a.cost+=hCost(h)});
   let matched=0;
   S.contribs.forEach(c=>{if(!counts(c))return;const a=acct[c.account]=acct[c.account]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};a.logged=true;if(c.kind==='match'){a.matched+=+c.amount||0;matched+=+c.amount||0}a.contrib+=contribSign(c)*(+c.amount||0);if(c.auto&&plans[c.account]){a.autoSince=(a.autoSince||0)+(+c.amount||0);a.autoFrom=a.autoFrom&&a.autoFrom<c.date?a.autoFrom:c.date}});
-  for(const [k,e] of Object.entries(plans)){const a=acct[k]=acct[k]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};a.logged=true;a.contrib+=+e.contribEmp||0;a.matched+=+e.contribMatch||0;matched+=+e.contribMatch||0}
+  for(const [k,st] of Object.entries(start)){const a=acct[k]=acct[k]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};a.logged=true;a.contrib+=st.emp;a.matched+=st.match;matched+=st.match}
   let contributed=0,growth=0;for(const a of Object.values(acct)){a.basis=a.logged?a.contrib:a.cost;contributed+=a.basis;growth+=a.value+a.unv-a.basis}
   const loggedAll=Object.values(acct).every(a=>a.logged||!a.value);
   return {value,unvested,cost,day,contributed,matched,growth,acct,loggedAll};
@@ -1246,7 +1246,7 @@ $('#hPrices').addEventListener('click',()=>updatePrices(false));
 $('#hAdd').addEventListener('click',()=>openHold(null));
 /* ---------- holdings list: grouped by account; tap one to edit it in a pop-up ----------
    Share-plan rows come from the share plan card and are edited there. */
-const holdPlan=h=>{const m=/^esop-(.+)-(v|u)$/.exec(String(h.id||''));return m?(S.esop||[]).find(e=>e.id===m[1])||{id:m[1],missing:true}:null};
+const holdPlan=h=>{const m=/^esop-(.+)-(v|u|rr|tf|dp)$/.exec(String(h.id||''));return m?(S.esop||[]).find(e=>e.id===m[1])||{id:m[1],missing:true}:null};
 const holdMissing=h=>!isCashH(h)&&h.cls!=='Cash / GIC / HISA'&&(!(+h.units)||!(+h.price));
 function renderHoldList(){const el=$('#hList');if(!el)return;const H=S.holdings||[];
   if(!H.length){el.innerHTML='<p class="muted small">Nothing here yet. Tap <b>Add holding</b>, or <b>Import from statement</b> and we fill it in for you.</p>';return}
@@ -1331,7 +1331,7 @@ const esopOf=w=>esopsOf(w)[0];
 const esopName=e=>e.employer||e.label||('Share plan '+(Math.max(0,esopsOf(e.person).indexOf(e))+1));
 /* each plan has its own investment account name; TJ's original plan keeps "TJ ESOP" */
 const esopAcct=e=>e.acct||(e.id===String(e.person||'').toLowerCase()?e.person+' ESOP':`${e.person} ${esopName(e)} share plan`);
-const esopForAcct=a=>(S.esop||[]).find(x=>a===esopAcct(x)||a===esopAcct(x)+' (unvested)')||(/ESOP|share plan/i.test(a)?(S.esop||[]).find(x=>a.startsWith(x.person)):null);
+const esopForAcct=a=>(S.esop||[]).find(x=>a===esopAcct(x)||a===esopAcct(x)+' (unvested)'||ESOP_SUBS.some(k=>a===esopSubAcct(x,k)||a===esopSubAcct(x,k)+' (unvested)'))||(/ESOP|share plan/i.test(a)?(S.esop||[]).find(x=>a.startsWith(x.person)):null);
 function esopCalc(e,pct){
   const R=e.rules||{},base=Math.min(+e.bbr||0,+R.cap||0),emp=base*pct/100,matchedEmp=Math.min(emp,base*(+R.maxMatchedPct||0)/100);
   const raw=Math.min(matchedEmp,+R.t1Amt||0)*(+R.t1Rate||0)+Math.max(0,matchedEmp-(+R.t1Amt||0))*(+R.t2Rate||0);
@@ -1367,12 +1367,71 @@ function esopActive(e,k){k=k||ym(todayStr());if(e.endDate&&k>ym(e.endDate))retur
 const esopTotalMonthly=(who0)=>(S.esop||[]).filter(e=>!who0||e.person===who0).filter(e=>esopActive(e)).reduce((a,e)=>{const m=esopMonthly(e);return a+m.emp+m.match},0);
 let esopAutoT=null;
 function esopAutoLog(){clearTimeout(esopAutoT);esopAutoT=setTimeout(async()=>{if(!S.loaded||!S.canWrite||!db)return;const now=ym(todayStr());
-  for(const e of S.esop||[]){const m=esopMonthly(e);if(!m.emp&&!m.match)continue;
+  for(const e of S.esop||[]){if(e.payFreq&&esopType(e)==='match'){if(!esopPaySyncing){esopPaySyncing=true;try{await esopPayLog(e)}finally{esopPaySyncing=false}}continue}const m=esopMonthly(e);if(!m.emp&&!m.match)continue;
     let from=e.autoFrom;if(!from){from=e.contribAsOf?ymAdd(ym(e.contribAsOf),1):now;try{await write('esop/'+e.id,{autoFrom:from},true)}catch(err){}}
     const acct=esopAcct(e);let k=from,n=0;
     while(k<=now&&n<36){n++;if(esopActive(e,k)){for(const [suf,kind,amt,note] of [['e','deposit',m.emp,'Share plan payroll (your share), logged automatically'],['m','match',m.match,esopType(e)==='espp'?'Purchase discount, logged automatically':'Employer match, logged automatically']]){const id=`esop-${e.id}-${k}-${suf}`;
         if(amt>0&&!S.contribs.some(c=>c.id===id)){try{await write('contribs/'+id,{date:k+'-15',account:acct,kind,amount:Math.round(amt*100)/100,note,auto:true,esopId:e.id,who:'App'})}catch(err){}}}}
       k=ymAdd(k,1)}}},2000)}
+/* ---------- share plan paycheques: log each payday exactly, split into RRSP / TFSA / DPSP, estimate dividends ----------
+   A plan with a pay frequency is logged per paycheque instead of monthly averages. The match follows the plan's tiers
+   and yearly cap, counting from the first deduction, and resets each January (assumed unless the plan says otherwise).
+   A statement snapshot (e.snap) holds the exact shares per account; paycheques and dividends after it add estimated
+   shares until the next statement replaces them. */
+const ESOP_SUBS=['RRSP','TFSA','DPSP'];
+const esopSplitMode=e=>!!(e&&e.snap&&e.snap.shares);
+const esopSubAcct=(e,k)=>`${esopAcct(e)} ${k}`;
+const PAYN={weekly:52,biweekly:26,semimonthly:24,monthly:12},PAYLBL={biweekly:'Every 2 weeks',semimonthly:'Twice a month',monthly:'Monthly',weekly:'Weekly'};
+const isoD=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+const r2=v=>Math.round(v*100)/100;
+function esopPayDays(e,to){const f=e.payFreq,a=e.firstDeduction||e.payAnchor;if(!PAYN[f]||!a)return[];const out=[],start=new Date(a+'T12:00:00');
+  if(f==='weekly'||f==='biweekly'){const step=f==='weekly'?7:14;for(let d=new Date(start),i=0;isoD(d)<=to&&i<2000;i++,d.setDate(d.getDate()+step))out.push(isoD(d));return out}
+  for(let y=start.getFullYear(),m=start.getMonth(),i=0;i<600;i++,m++){const yy=y+Math.floor(m/12),mm=m%12,last=new Date(yy,mm+1,0).getDate();
+    const days=f==='semimonthly'?[15,last]:[Math.min(start.getDate(),last)];for(const dd of days){const s=isoD(new Date(yy,mm,dd));if(s>to)return out;if(s>=a)out.push(s)}}return out}
+function esopPerPay(e){const n=PAYN[e.payFreq]||12,R=e.rules||{},base=Math.min(+e.bbr||0,+R.cap||Infinity),pct=+e.pct||0,exact=base*pct/100/n,matchable=base*Math.min(pct,+R.maxMatchedPct||pct)/100/n;
+  const sp=e.split||{},sr=+sp.RRSP||0,st=+sp.TFSA||0,tot=(sr+st+(+sp.EPSP||0))||0,pp=e.perPay||{};
+  const RRSP=pp.RRSP!=null&&pp.RRSP!==''?+pp.RRSP:tot?r2(exact*sr/tot):0,TFSA=pp.TFSA!=null&&pp.TFSA!==''?+pp.TFSA:tot?r2(exact*st/tot):0,other=tot?r2(exact*(+sp.EPSP||0)/tot):r2(exact);
+  return {n,exact,matchable,RRSP,TFSA,other,total:r2(RRSP+TFSA+other)}}
+/* every paycheque from the first deduction up to `to`, with the match worked out on the running total for that year */
+function esopSchedule(e,to){const pp=esopPerPay(e),R=e.rules||{},base=Math.min(+e.bbr||0,+R.cap||Infinity),cap=Math.min(+R.maxMatch||Infinity,R.maxMatchPct?base*(+R.maxMatchPct)/100:Infinity),t1=+R.t1Amt||0;
+  const out=[];let yr='',cE=0,cM=0;for(const d of esopPayDays(e,to)){if(e.endDate&&d>e.endDate)break;const y=d.slice(0,4);if(y!==yr){yr=y;cE=0;cM=0}
+    const emp=pp.matchable,in1=Math.max(0,Math.min(emp,t1-cE));let m=r2(in1*(+R.t1Rate||0)+(emp-in1)*(+R.t2Rate||0));m=Math.max(0,Math.min(m,r2(cap-cM)));cE+=emp;cM=r2(cM+m);
+    out.push({date:d,RRSP:pp.RRSP,TFSA:pp.TFSA,other:pp.other,emp:pp.total,match:m})}return out}
+function esopYearPlan(e,y){const L=esopSchedule(e,y+'-12-31').filter(p=>p.date.startsWith(y));const phases=[];for(const p of L){const l=phases[phases.length-1];if(l&&Math.abs(l.amt-p.match)<.005){l.to=p.date;l.n++}else phases.push({from:p.date,to:p.date,amt:p.match,n:1})}
+  return {pays:L.length,emp:r2(L.reduce((a,p)=>a+p.emp,0)),match:r2(L.reduce((a,p)=>a+p.match,0)),phases}}
+const esopVestedOn=(e,d)=>{const v=esopVestDate(e);return !v||d>=isoD(v)};
+function esopDivDates(e,from,to){const ms=e.divMonths||[2,5,8,11],day=+e.divDay||26,out=[];const y0=+String(from).slice(0,4);for(let y=y0;y<=+to.slice(0,4);y++)for(const m of ms){const d=`${y}-${String(m).padStart(2,'0')}-${String(day).padStart(2,'0')}`;if(d>from&&d<=to)out.push(d)}return out}
+/* shares in each account: statement + estimated shares from paycheques and dividends since */
+function esopSubShares(e,upTo){const s={...(e.snap?.shares||{})};for(const k of ESOP_SUBS)s[k]=+s[k]||0;const lp=e.snap?.lastPay||'';
+  for(const c of S.contribs||[])if(c.esopId===e.id&&c.auto&&c.sub&&c.date>lp&&(!upTo||c.date<=upTo))s[c.sub]+=+c.shares||0;
+  for(const [d,v] of Object.entries(e.divLog||{}))if(!upTo||d<=upTo)for(const k of ESOP_SUBS)s[k]+=+v[k]||0;return s}
+function esopSubCost(e){const c={...(e.snap?.cost||{})};for(const k of ESOP_SUBS)c[k]=+c[k]||0;const lp=e.snap?.lastPay||'';for(const x of S.contribs||[])if(x.esopId===e.id&&x.auto&&x.sub&&x.date>lp)c[x.sub]+=+x.amount||0;return c}
+let esopPaySyncing=false;
+async function esopPayLog(e){const today=todayStr(),lp=e.snap?.lastPay||e.contribAsOf||'',split=esopSplitMode(e),pr=esopPrice(e);if(!lp||!e.pct)return 0;let n=0;
+  /* monthly averages logged before switching to paycheques would count twice */
+  for(const c of S.contribs||[])if(c.esopId===e.id&&c.auto&&!c.sub&&!c.payday&&c.date>lp){try{await db.doc('contribs/'+c.id).delete();n++}catch(err){}}
+  for(const p of esopSchedule(e,today))if(p.date>lp){const parts=split?[['r','deposit','RRSP',p.RRSP],['t','deposit','TFSA',p.TFSA],['m','match',e.matchAcct||'DPSP',p.match]]:[['e','deposit',null,p.emp],['m','match',null,p.match]];if(split)parts[2][2]=ESOP_SUBS.includes(e.matchAcct)?e.matchAcct:'DPSP';
+    for(const [suf,kind,sub,amt] of parts){const id=`esop-${e.id}-${p.date}-${suf}`;if(!(amt>0)||S.contribs.some(c=>c.id===id))continue;
+      try{await write('contribs/'+id,{date:p.date,account:sub?esopSubAcct(e,sub):esopAcct(e),kind,amount:amt,note:kind==='match'?'Employer match on this payday, logged automatically':'Payroll contribution on this payday, logged automatically',auto:true,payday:true,esopId:e.id,who:'App',...(sub?{sub,shares:pr?Math.round(amt/pr*1e6)/1e6:0}:{})});n++}catch(err){}}}
+  if(split&&+e.divPerShare>0&&pr){const from=e.snap.asOf||lp,log={...(e.divLog||{})};let ch=false;for(const d of esopDivDates(e,from,today)){if(log[d])continue;const sh=esopSubShares({...e,divLog:log},d),v={perShare:+e.divPerShare,price:pr,est:true};for(const k of ESOP_SUBS)v[k]=Math.round(sh[k]*(+e.divPerShare)/pr*1e6)/1e6;log[d]=v;ch=true}
+    if(ch){try{await write('esop/'+e.id,{divLog:log},true);e.divLog=log;n++}catch(err){}}}
+  if(split)await esopSyncSubs(e);return n}
+async function esopSyncSubs(e,force){const sh=esopSubShares(e),cost=esopSubCost(e),pr=esopPrice(e),today=todayStr(),vest=esopVestedOn(e,today);
+  const rows={rr:['RRSP',esopSubAcct(e,'RRSP')],tf:['TFSA',esopSubAcct(e,'TFSA')],dp:['DPSP',esopSubAcct(e,'DPSP')+(vest?'':' (unvested)')]};
+  for(const [suf,[k,acct]] of Object.entries(rows)){const id=`esop-${e.id}-${suf}`,h=S.holdings.find(x=>x.id===id),units=Math.round(sh[k]*1e6)/1e6,c=r2(cost[k]);
+    if(force||!h||Math.abs((+h.units||0)-units)>1e-6||h.account!==acct||Math.abs((+h.cost||0)-c)>.005){try{await write('holdings/'+id,{account:acct,ticker:e.ticker,market:e.market||'TSX',cls:'Canadian stocks',units,price:+(h?.price)||pr,cost:c,note:k==='DPSP'?(vest?'Matched shares (yours)':'Matched shares, locked until '+isoD(esopVestDate(e))):'Your shares',...(h?.priceAsOf?{}:{priceAsOf:e.snap?.asOf||today})},true)}catch(err){}}}
+  for(const suf of ['v','u']){const h=S.holdings.find(x=>x.id===`esop-${e.id}-${suf}`);if(h){try{await db.doc('holdings/'+h.id).delete()}catch(err){}}}
+  const tot=Math.round((sh.RRSP+sh.TFSA+sh.DPSP)*1e6)/1e6,vd=Math.round((sh.RRSP+sh.TFSA+(vest?sh.DPSP:0))*1e6)/1e6;
+  if(Math.abs((+e.sharesTotal||0)-tot)>1e-6||Math.abs((+e.sharesVested||0)-vd)>1e-6){try{await write('esop/'+e.id,{sharesTotal:tot,sharesVested:vd},true)}catch(err){}}}
+function esopPayHTML(e){if(!e.payFreq)return '';const today=todayStr(),y=today.slice(0,4),ny=String(+y+1),next=esopSchedule(e,ny+'-12-31').find(p=>p.date>today),P=esopYearPlan(e,ny),fd=d=>new Date(d+'T12:00:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'});
+  const sh=esopSplitMode(e)?esopSubShares(e):null,pr=esopPrice(e),vd=esopVestDate(e);
+  return `<div class="esop-pay"><h3 style="margin:0 0 6px">Paycheques</h3>
+   ${next?`<p style="margin:0 0 8px">Next payday <b>${esc(fd(next.date))}</b>: you ${esc($c(next.emp))}${next.RRSP||next.TFSA?` (RRSP ${esc($c(next.RRSP))} · TFSA ${esc($c(next.TFSA))})`:''}, ${esc(e.employer||'employer')} ${esc($c(next.match))}.</p>`:''}
+   <div class="small"><b>${esc(ny)}:</b> ${P.pays} paydays · you ${esc($m(P.emp))} · match ${esc($m(P.match))}</div>
+   <ul class="small" style="margin:4px 0 0;padding-left:18px">${P.phases.map(f=>`<li>${esc(fd(f.from))}${f.n>1?' to '+esc(fd(f.to)):''}: match ${esc($c(f.amt))}${f.n>1?' a pay':''}${f.amt===0?' (yearly maximum reached)':''}</li>`).join('')}</ul>
+   <p class="small muted" style="margin:6px 0 0">${e.resetConfirmed?'':'Assumes the $'+(+e.rules?.t1Amt||0).toLocaleString()+' at 100% and the yearly maximum restart every January. Your first statement of '+esc(ny)+' will confirm it. '}Each payday is logged automatically on the day.</p>
+   ${sh?`<div class="esop-subs">${ESOP_SUBS.map(k=>`<div><span class="small muted">${k==='DPSP'?'DPSP (matched)':k}</span><b>${(+sh[k]).toFixed(4)} sh</b><span class="small">${esc($m(sh[k]*pr))}${k==='DPSP'&&vd&&!esopVestedOn(e,today)?' · locked until '+esc(vd.toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'})):''}</span></div>`).join('')}</div>
+    <p class="small muted" style="margin:6px 0 0">From your ${esc(e.snap.asOf?new Date(e.snap.asOf+'T12:00:00').toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'}):'')} statement${Object.keys(e.divLog||{}).length||S.contribs.some(c=>c.esopId===e.id&&c.sub&&c.date>(e.snap.lastPay||''))?', plus estimated shares from paydays and dividends since. Your next statement replaces the estimates':''}.</p>`:''}</div>`}
 /* Budget setup "Investing" that just repeats the ESOP payroll deduction would take the money out twice */
 function esopBudgetClash(){const inv=+((S.settings?.plan||[]).find(p=>p.id==='invest')?.amount||0);if(!inv)return null;
   for(const e of S.esop||[]){const m=esopMonthly(e);if(!m.emp)continue;if(Math.abs(inv-m.emp)<=15||Math.abs(inv-(m.emp+m.match))<=15)return {inv,emp:m.emp,person:e.person,employer:e.employer||'ESOP'}}return null}
@@ -1387,10 +1446,10 @@ function esopMatchHTML(e){
   <h3>Which % gets the most free money</h3>
   <div class="scroll"><table class="compact esopt"><thead><tr><th>You</th><th class="n">You put in/yr</th><th class="n">/month</th><th class="n">Match/yr</th><th class="n">Total/yr</th><th class="n">Rate</th><th></th></tr></thead><tbody>${rows.map(([p,c])=>`<tr style="${best&&p===best.p?'background:rgba(63,191,95,.12)':''}"><td><b>${p}%</b>${best&&p===best.p?'<span class="pp pill p-g">Best</span>':''}${String(e.pct)===String(p)?'<span class="pp pill">Now</span>':''}</td><td class="n">${esc($m(c.emp))}</td><td class="n">${esc($m(c.emp/12))}</td><td class="n num">${esc($m(c.match))}</td><td class="n"><b>${esc($m(c.emp+c.match))}</b></td><td class="n">${(c.rate*100).toFixed(0)}%</td><td>${best&&p===best.p?'<span class="pill p-g">Best value</span>':''}${String(e.pct)===String(p)?' <span class="pill">Current</span>':''}</td></tr>`).join('')}</tbody></table></div>
   <h3 style="margin-top:16px">Plan details</h3>
-  <div class="form esop-form">${f('employer','Employer (optional)','text')}${f('label','Nickname (optional)','text')}${f('ticker','Share ticker','text','style="text-transform:uppercase"')}${['RRSP','TFSA','EPSP'].map(k=>`<label>% to ${k}${k==='EPSP'?' (taxable)':''}<input type="number" inputmode="numeric" min="0" max="100" step="1" data-esplit="${k}" value="${esc(e.split?.[k]??(k===e.empAcct?e.pct:0)??0)}"></label>`).join('')}<label>Employer match goes to<select data-ek="matchAcct">${[['same','Same split as mine'],['RRSP','RRSP'],['TFSA','TFSA'],['EPSP','EPSP (taxable)']].map(([v,l])=>`<option value="${v}" ${(e.matchAcct||'same')===v?'selected':''}>${l}</option>`).join('')}</select></label>${f('bbr','Eligible earnings (BBR) $')}${f('firstDeduction','First ESOP payroll date','date')}${f('sharesTotal','Total shares')}${f('sharesVested','Vested (available) shares')}${f('contribEmp','Your contributions so far $')}${f('contribMatch','Employer match so far $')}${f('endDate','Last payroll date (only if leaving)','date')}</div>
-  <p class="small muted" style="margin:6px 0 0">🔁 Contributions are logged automatically every month${e.autoFrom?' from '+esc(e.autoFrom):''}${e.endDate?' until '+esc(e.endDate):' until you leave'}: ${esc($m(esopMonthly(e).emp))} yours + ${esc($m(esopMonthly(e).match))} match. ${e.contribAsOf?`"So far" amounts are as of ${esc(e.contribAsOf)}.`:`Enter "Your contributions so far" from your plan portal so "Money you put in" is exact.`}</p>
+  <div class="form esop-form">${f('employer','Employer (optional)','text')}${f('label','Nickname (optional)','text')}${f('ticker','Share ticker','text','style="text-transform:uppercase"')}${['RRSP','TFSA','EPSP'].map(k=>`<label>% to ${k}${k==='EPSP'?' (taxable)':''}<input type="number" inputmode="numeric" min="0" max="100" step="1" data-esplit="${k}" value="${esc(e.split?.[k]??(k===e.empAcct?e.pct:0)??0)}"></label>`).join('')}<label>Employer match goes to<select data-ek="matchAcct">${[['same','Same split as mine'],['DPSP','DPSP (locked, taxed like an RRSP)'],['RRSP','RRSP'],['TFSA','TFSA'],['EPSP','EPSP (taxable)']].map(([v,l])=>`<option value="${v}" ${(e.matchAcct||'same')===v?'selected':''}>${l}</option>`).join('')}</select></label>${f('bbr','Eligible earnings (BBR) $')}${f('firstDeduction','First payroll deduction','date')}<label>How often you're paid<select data-ek="payFreq"><option value="">Not set (log a monthly average)</option>${Object.entries(PAYLBL).map(([v,l])=>`<option value="${v}" ${e.payFreq===v?'selected':''}>${l}</option>`).join('')}</select></label>${e.payFreq?`<label>Each pay to RRSP $ (from a statement)<input type="number" inputmode="decimal" step="any" data-ek="pp.RRSP" value="${esc(e.perPay?.RRSP??'')}"></label><label>Each pay to TFSA $ (from a statement)<input type="number" inputmode="decimal" step="any" data-ek="pp.TFSA" value="${esc(e.perPay?.TFSA??'')}"></label>`:''}${esopSplitMode(e)?'':f('sharesTotal','Total shares')+f('sharesVested','Vested (available) shares')}${f('contribEmp','Your contributions so far $')}${f('contribMatch','Employer match so far $')}${f('endDate','Last payroll date (only if leaving)','date')}</div>
+  ${e.payFreq?esopPayHTML(e):''}<p class="small muted" style="margin:6px 0 0" ${e.payFreq?'hidden':''}>🔁 Contributions are logged automatically every month${e.autoFrom?' from '+esc(e.autoFrom):''}${e.endDate?' until '+esc(e.endDate):' until you leave'}: ${esc($m(esopMonthly(e).emp))} yours + ${esc($m(esopMonthly(e).match))} match. ${e.contribAsOf?`"So far" amounts are as of ${esc(e.contribAsOf)}.`:`Enter "Your contributions so far" from your plan portal so "Money you put in" is exact.`}</p>
   ${e.notes?`<p class="small muted" style="margin:10px 0 0">${esc(e.notes)}</p>`:''}
-  <div class="chips" style="margin-top:14px"><button type="button" class="pri" id="esopSync">Copy shares to holdings &amp; get today's price</button><button type="button" class="ghost" id="esopLog">Log this month now</button><button type="button" class="ghost" id="esopDel" style="color:#e23c55">Remove plan</button></div>
+  <div class="chips" style="margin-top:14px"><button type="button" class="pri" id="esopSync">Copy shares to holdings &amp; get today's price</button>${e.payFreq?'':`<button type="button" class="ghost" id="esopLog">Log this month now</button>`}<button type="button" class="ghost" id="esopDel" style="color:#e23c55">Remove plan</button></div>
   <p class="small muted" style="margin:8px 0 0">Plan value is estimated from shares × the latest delayed price. Check your plan portal for exact vesting.</p>`;
 }
 /* ---------- share plans: ask first, then add any number of plans (matching, ESPP, RSUs, options) ----------
@@ -1518,6 +1577,7 @@ $('#esopBody').addEventListener('click',async ev=>{
   if(t.dataset.eplan){esopSel[w]=t.dataset.eplan;renderEsop();return}
   const e=esopCur(w);if(!e)return;
   if(t.id==='esopDel'){if(!confirm(`Remove ${esopName(e)}? Its logged contributions and holdings stay.`))return;const {id,...data}=e;try{await db.doc('esop/'+e.id).delete();offerUndo('Plan removed',()=>write('esop/'+e.id,data))}catch(err){}return}
+  if(t.id==='esopSync'&&esopSplitMode(e)){await esopSyncSubs(e,true);toast('Shares copied to your RRSP, TFSA and DPSP holdings; fetching the latest price');updatePrices(true);return}
   if(t.id==='esopSync'){const acct=esopAcct(e),vested=+e.sharesVested||0,unv=Math.max(0,(+e.sharesTotal||0)-vested),pr=esopPrice(e),tc=(+e.contribEmp||0)+(+e.contribMatch||0),tot=(+e.sharesTotal||0)||1,hv=S.holdings.find(h=>h.id==='esop-'+e.id+'-v'),hu=S.holdings.find(h=>h.id==='esop-'+e.id+'-u');
     try{await write('holdings/esop-'+e.id+'-v',{account:acct,ticker:e.ticker,market:e.market||'TSX',cls:'Canadian stocks',units:vested,price:pr,cost:tc?Math.round(tc*vested/tot*100)/100:+(hv?.cost||0),note:'Vested'});
       await write('holdings/esop-'+e.id+'-u',{account:acct+' (unvested)',ticker:e.ticker,market:e.market||'TSX',cls:'Canadian stocks',units:unv,price:pr,cost:tc?Math.round(tc*unv/tot*100)/100:+(hu?.cost||0),note:'Unvested'});
@@ -1532,7 +1592,7 @@ $('#esopBody').addEventListener('change',async ev=>{const dk=ev.target.dataset.d
   if(ev.target.id==='esopDocs'){const f=[...ev.target.files];ev.target.value='';esopReadDocs(esopWho,f);return}
   if(ev.target.id==='esopStub'){const f=ev.target.files[0];ev.target.value='';if(f)esopCheckStub(esopWho,f);return}
   ev.target.blur();if(['contribEmp','contribMatch'].includes(ev.target.dataset.ek)){const e=esopCur(esopWho);if(e){const t=todayStr();try{await write('esop/'+e.id,{[ev.target.dataset.ek]:+ev.target.value||0,contribAsOf:t,...(!e.autoFrom||e.autoFrom<=ym(t)?{autoFrom:ymAdd(ym(t),1)}:{})},true)}catch(err){}}return}const e0=esopCur(esopWho),sk=ev.target.dataset.esplit;if(sk&&e0){const split={RRSP:0,TFSA:0,EPSP:0,...(e0.split||{}),[sk]:Math.max(0,Math.round(+ev.target.value||0))};try{await write('esop/'+e0.id,{split},true)}catch(err){}return}
-  const k=ev.target.dataset.ek,e=esopCur(esopWho);if(!k||!e)return;let v=ev.target.value;if(k.startsWith('r.')){try{await write('esop/'+e.id,{rules:{...(e.rules||{}),[k.slice(2)]:v===''?null:+v}},true)}catch(err){}return}if(ESOP_NUM.has(k))v=k==='pct'&&v===''?'':v===''?null:+v;if(k==='ticker')v=v.toUpperCase().trim();try{await write('esop/'+e.id,{[k]:v},true)}catch(err){}});
+  const k=ev.target.dataset.ek,e=esopCur(esopWho);if(!k||!e)return;let v=ev.target.value;if(k.startsWith('pp.')){try{await write('esop/'+e.id,{perPay:{...(e.perPay||{}),[k.slice(3)]:v===''?null:+v}},true)}catch(err){}return}if(k==='payFreq'&&v&&!e.contribAsOf&&!e.snap){try{await write('esop/'+e.id,{payFreq:v,contribAsOf:todayStr()},true)}catch(err){}return}if(k.startsWith('r.')){try{await write('esop/'+e.id,{rules:{...(e.rules||{}),[k.slice(2)]:v===''?null:+v}},true)}catch(err){}return}if(ESOP_NUM.has(k))v=k==='pct'&&v===''?'':v===''?null:+v;if(k==='ticker')v=v.toUpperCase().trim();try{await write('esop/'+e.id,{[k]:v},true)}catch(err){}});
 
 /* ---------- taxes ---------- */
 S.slips=S.slips||[];S.taxstatus=S.taxstatus||{};
@@ -1629,7 +1689,7 @@ function esopImportBox(){const ep=ESOPIMP;if(!ep)return'';const who=$('#hImpWho'
   <div class="row"><button type="button" class="go" id="esopImpApply">${e?'Update '+esc(who)+"'s "+esc(esopName(e)):'Add as a new share plan for '+esc(who)}</button></div></div>`}
 const IMP_PROMPT=()=>`Read this Canadian investment or brokerage statement (or screenshot). Return ONLY JSON:
 {"statementDate":"YYYY-MM-DD","institution":"","accounts":[{"type":"TFSA|RRSP|FHSA|RESP|Non-registered|Corporate|DPSP|EPSP|LIRA|Other","owner":"TJ|Ola|unknown","positions":[{"ticker":"","name":"","units":0,"price":0,"marketValue":0,"bookCost":0,"currency":"CAD|USD","assetClass":"${ACLS.join('|')}"}],"cash":0}],"employeePlan":null}
-If this is an employee share purchase plan statement (ESOP/ESPP, e.g. Computershare/EquatePlus, Solium, Shareworks), ALSO fill "employeePlan":{"employer":"","ticker":"","price":0,"priceDate":"YYYY-MM-DD","sharesTotal":0,"sharesAvailable":0,"sharesLocked":0,"lockedUntil":"YYYY-MM-DD","employeeContributionsTotal":0,"employerContributionsTotal":0,"dividendsReinvested":0,"matchAccount":"DPSP|EPSP|unknown","firstContributionDate":"YYYY-MM-DD"} where sharesAvailable = vested/available-for-trading shares, sharesLocked = unvested/locked matching shares, the contribution totals add up every purchase in the statement period by who paid (Participant vs Company/Employer), and lockedUntil is the earliest "available from" date of locked shares. Otherwise leave it null.
+If this is an employee share purchase plan statement (ESOP/ESPP, e.g. Computershare/EquatePlus, Solium, Shareworks), ALSO fill "employeePlan":{"employer":"","ticker":"","price":0,"priceDate":"YYYY-MM-DD","sharesTotal":0,"sharesAvailable":0,"sharesLocked":0,"lockedUntil":"YYYY-MM-DD","employeeContributionsTotal":0,"employerContributionsTotal":0,"dividendsReinvested":0,"matchAccount":"DPSP|EPSP|unknown","firstContributionDate":"YYYY-MM-DD","lastContributionDate":"YYYY-MM-DD","payFrequency":"weekly|biweekly|semimonthly|monthly|unknown","accounts":{"RRSP":{"shares":0,"value":0},"TFSA":{"shares":0,"value":0},"DPSP":{"shares":0,"value":0}},"employeeByAccount":{"RRSP":0,"TFSA":0},"latestPay":{"RRSP":0,"TFSA":0,"company":0},"dividendPerShare":0} where sharesAvailable = vested/available-for-trading shares, sharesLocked = unvested/locked matching shares, the contribution totals add up every purchase in the statement period by who paid (Participant vs Company/Employer), and lockedUntil is the earliest "available from" date of locked shares. accounts = shares and value in each plan account (participant RRSP, participant TFSA, matching/DPSP); employeeByAccount = participant contribution totals per account; latestPay = the amounts on the most recent contribution date (participant RRSP, participant TFSA, company); lastContributionDate = that most recent contribution date (the "Contribution Date" column, not the trade date); payFrequency from the spacing of contribution dates; dividendPerShare = the per-share dividend rate shown (e.g. "at 1.71 CAD rate" → 1.71). Otherwise leave it null.
 Rules: one entry per account on the statement. Use the exchange ticker without suffix (e.g. XEQT, VFV, AAPL); for mutual funds use the fund code; for GICs use "GIC" and put the principal in units with price 1. units and price as numbers. bookCost is the total book/ACB value for the position if shown, else 0. Classify all-in-one asset allocation ETFs (XEQT, VEQT, VGRO, XGRO, VBAL, ZEQT...) as "All-in-one ETF". NEVER include account numbers, SIN, addresses or dates of birth.`;
 function mapAcct(type,owner){const o=owner==='Ola'?'Ola':owner==='TJ'?'TJ':($('#hImpWho')?.value||'TJ');
   return {TFSA:o+' TFSA',RRSP:o+' RRSP',FHSA:o+' FHSA',DPSP:o+' ESOP',EPSP:o+' ESOP','Non-registered':'Non-registered',Corporate:'Corporation'}[type]||'Non-registered'}
@@ -1674,11 +1734,17 @@ $('#hImpOut').addEventListener('click',async e=>{
   if(e.target.id==='hImpCancel'){HIMP=null;ESOPIMP=null;drawInvImport();return}
   if(e.target.id==='esopImpApply'&&ESOPIMP){const ep=ESOPIMP,who=$('#hImpWho')?.value||'TJ',ex=esopMatchFor(who,ep),id=ex?ex.id:who.toLowerCase()+'-'+Date.now().toString(36);
     const tot=+ep.sharesTotal||((+ep.sharesAvailable||0)+(+ep.sharesLocked||0)),vest=+ep.sharesAvailable||Math.max(0,tot-(+ep.sharesLocked||0));
-    const data={sharesTotal:Math.round(tot*1e6)/1e6,sharesVested:Math.round(vest*1e6)/1e6,...(+ep.price?{lastPrice:+ep.price,lastPriceDate:ep.priceDate||HIMP.date}:{}),...(+ep.employeeContributionsTotal?{contribEmp:Math.round(+ep.employeeContributionsTotal*100)/100}:{}),...(+ep.employerContributionsTotal?{contribMatch:Math.round(+ep.employerContributionsTotal*100)/100}:{}),...(ep.firstContributionDate&&!ex?.firstDeduction?{firstDeduction:ep.firstContributionDate}:{})};
-    const prev=ex?{sharesTotal:ex.sharesTotal,sharesVested:ex.sharesVested,lastPrice:ex.lastPrice,contribEmp:ex.contribEmp,contribMatch:ex.contribMatch}:null;
+    const A=ep.accounts||{},hasSubs=['RRSP','TFSA','DPSP'].some(k=>+A[k]?.shares>0),EB=ep.employeeByAccount||{},LP=ep.latestPay||{};
+    const lpSum=(+LP.RRSP||0)+(+LP.TFSA||0),payBase=ex?.bbr?Math.min(+ex.bbr,+ex.rules?.cap||Infinity)/(PAYN[ep.payFrequency]||26):0,pctGuess=lpSum&&payBase?Math.round(lpSum/payBase*100):0;
+    const subs=hasSubs?{snap:{asOf:ep.priceDate||HIMP.date||todayStr(),lastPay:ep.lastContributionDate||HIMP.date||todayStr(),price:+ep.price||0,shares:{RRSP:+A.RRSP?.shares||0,TFSA:+A.TFSA?.shares||0,DPSP:+A.DPSP?.shares||0},cost:{RRSP:+EB.RRSP||0,TFSA:+EB.TFSA||0,DPSP:+ep.employerContributionsTotal||0}},divLog:{},contribAsOf:ep.lastContributionDate||HIMP.date||todayStr(),
+      ...(PAYN[ep.payFrequency]?{payFreq:ep.payFrequency}:{}),...(+LP.RRSP||+LP.TFSA?{perPay:{RRSP:+LP.RRSP||0,TFSA:+LP.TFSA||0}}:{}),...(+ep.dividendPerShare?{divPerShare:+ep.dividendPerShare}:{}),...(ep.matchAccount==='DPSP'?{matchAcct:'DPSP'}:{}),
+      ...(pctGuess&&!(+ex?.pct)?{pct:pctGuess}:{}),...(lpSum&&(pctGuess||+ex?.pct)?{split:{RRSP:Math.round((pctGuess||+ex.pct)*(+LP.RRSP||0)/lpSum*10)/10,TFSA:Math.round((pctGuess||+ex.pct)*(+LP.TFSA||0)/lpSum*10)/10,EPSP:0}}:{})}:{};
+    const data={...subs,sharesTotal:Math.round(tot*1e6)/1e6,sharesVested:Math.round(vest*1e6)/1e6,...(+ep.price?{lastPrice:+ep.price,lastPriceDate:ep.priceDate||HIMP.date}:{}),...(+ep.employeeContributionsTotal?{contribEmp:Math.round(+ep.employeeContributionsTotal*100)/100}:{}),...(+ep.employerContributionsTotal?{contribMatch:Math.round(+ep.employerContributionsTotal*100)/100}:{}),...(ep.firstContributionDate&&!ex?.firstDeduction?{firstDeduction:ep.firstContributionDate}:{})};
+    if(hasSubs&&!data.firstDeduction&&!ex?.firstDeduction&&ep.firstContributionDate)data.firstDeduction=ep.firstContributionDate;
+    const prev=ex?{sharesTotal:ex.sharesTotal,sharesVested:ex.sharesVested,lastPrice:ex.lastPrice,contribEmp:ex.contribEmp,contribMatch:ex.contribMatch,snap:ex.snap||null,divLog:ex.divLog||null,payFreq:ex.payFreq||null,perPay:ex.perPay||null,contribAsOf:ex.contribAsOf||null}:null;
     try{if(!ex)await write('app/esopwho',{[who]:'yes'},true);if(ex)await write('esop/'+id,data,true);else{const pr=ESOP_PRESETS.BMO&&/bmo/i.test(ep.employer||ep.ticker||'')?ESOP_PRESETS.BMO:ESOP_PRESETS.Custom;await write('esop/'+id,{person:who,type:'match',createdAt:Date.now(),acct:`${who} ${ep.employer||pr.employer||'Share plan '+(esopsOf(who).length+1)} share plan`,preset:pr===ESOP_PRESETS.BMO?'BMO':'Custom',employer:ep.employer||pr.employer,ticker:(ep.ticker||pr.ticker||'').toUpperCase(),market:pr.market,rules:pr.rules,notes:pr.notes,...data})}
       notify(`${who}'s share plan updated from a statement`,`Statement dated ${HIMP?.date||''}.`,[['Total shares',prev?.sharesTotal,data.sharesTotal,'num'],['Vested shares',prev?.sharesVested,data.sharesVested,'num'],['Your contributions',prev?.contribEmp,data.contribEmp],['Employer match',prev?.contribMatch,data.contribMatch],['Share price',prev?.lastPrice,data.lastPrice]].filter(r=>r[2]!=null).map(r=>({label:r[0],from:r[1]??null,to:r[2],...(r[3]?{fmt:r[3]}:{})})),'import');
-      ESOPIMP=null;if(!HIMP.rows.some(r=>r.use))HIMP=null;drawInvImport();toast('Share plan updated');if(prev)offerUndo('Share plan updated',()=>write('esop/'+id,prev,true))}catch(err){}
+      ESOPIMP=null;if(!HIMP.rows.some(r=>r.use))HIMP=null;drawInvImport();toast('Share plan updated');if(hasSubs){setTimeout(()=>{const e2=(S.esop||[]).find(x=>x.id===id);if(e2){if(e2.payFreq)esopPayLog(e2);else esopSyncSubs(e2,true)}},600)}if(prev)offerUndo('Share plan updated',()=>write('esop/'+id,prev,true))}catch(err){}
     return}
   if(e.target.id!=='hImpApply'||!HIMP)return;
   const b=e.target;b.disabled=true;let n=0;const startAccts={};const impChg=HIMP.rows.filter(r=>r.use).map(r=>{const ex=S.holdings.find(h=>h.account===r.account&&(h.ticker||'').toUpperCase()===r.ticker);return {label:`${r.ticker} (${r.account}) units`,from:ex?+ex.units:null,to:r.units,fmt:'num'}});
@@ -2733,13 +2799,13 @@ const rrifMin=age=>age<72?0:(age-1>=95?.2:RRIF_F[age-1]||.2); /* RRSP becomes a 
 function esopSplitFrac(e){if(esopType(e)!=='match'){const z={rr:0,tf:0,nr:1};return {own:z,match:z,blend:z}}const sp=e.split||{},r=+sp.RRSP||0,t=+sp.TFSA||0,n=+sp.EPSP||0,tot=r+t+n,emp=esopMonthly(e).emp,mat=esopMonthly(e).match;
   const own=tot?{rr:r/tot,tf:t/tot,nr:n/tot}:{rr:0,tf:0,nr:1},md=e.matchAcct||'same',mo=md==='RRSP'?{rr:1,tf:0,nr:0}:md==='TFSA'?{rr:0,tf:1,nr:0}:md==='EPSP'?{rr:0,tf:0,nr:1}:own;
   const w=emp+mat||1;return {own,match:mo,blend:{rr:(own.rr*emp+mo.rr*mat)/w,tf:(own.tf*emp+mo.tf*mat)/w,nr:(own.nr*emp+mo.nr*mat)/w}}}
-function acctKind(a){return /RRSP|RRIF|LIRA|LIF\b|RPP|\bDC\b|pension/i.test(a)?'rr':/TFSA/i.test(a)?'tf':'nr'}
+function acctKind(a){return /RRSP|RRIF|LIRA|LIF\b|RPP|DPSP|\bDC\b|pension/i.test(a)?'rr':/TFSA/i.test(a)?'tf':'nr'}
 function retPools(){const z=()=>({rr:{g:0,s:0},tf:{g:0,s:0},nr:{g:0,s:0}}),B={TJ:z(),Ola:z()};let grow=0,safe=0,unv=0,bmo=0;
   const add=(who,k,v,isSafe)=>{const ws=who==='TJ'||who==='Ola'?[[who,1]]:[['TJ',.5],['Ola',.5]];for(const [w,f] of ws)B[w][k][isSafe?'s':'g']+=v*f};
   for(const h of S.holdings){const a=h.account||'';if(/FHSA/i.test(a)||/^Savings \(HISA\)/i.test(a)||/corporation|holdco|corp\b/i.test(a))continue;const v=hVal(h),isSafe=h.cls==='Cash / GIC / HISA',who=/^TJ\b/.test(a)?'TJ':/^Ola\b/.test(a)?'Ola':'Joint';
     if(isSafe)safe+=v;else grow+=v;if(/\(unvested\)/i.test(a))unv+=v;
     const e=esopForAcct(a);
-    if(e){bmo+=v;const f=esopSplitFrac(e).blend;for(const k of ['rr','tf','nr'])add(who,k,v*f[k],isSafe)}else add(who,acctKind(a),v,isSafe)}
+    if(e&&!esopSplitMode(e)){bmo+=v;const f=esopSplitFrac(e).blend;for(const k of ['rr','tf','nr'])add(who,k,v*f[k],isSafe)}else{if(e)bmo+=v;add(who,acctKind(a),v,isSafe)}}
   if(!S.holdings.some(h=>String(h.id||'').startsWith('esop-')))for(const e of S.esop||[]){const v=(+e.sharesTotal||0)*esopPrice(e),f=esopSplitFrac(e).blend;grow+=v;bmo+=v;for(const k of ['rr','tf','nr'])add(e.person,k,v*f[k],false)}
   const sum=k=>Math.round(B.TJ[k].g+B.TJ[k].s+B.Ola[k].g+B.Ola[k].s),total=grow+safe;
   return {B,grow:Math.round(grow),safe:Math.round(safe),total:Math.round(total),unvested:Math.round(unv),bmo:Math.round(bmo),rr:sum('rr'),tf:sum('tf'),nr:sum('nr'),tfsaShare:total?sum('tf')/total:0}}
