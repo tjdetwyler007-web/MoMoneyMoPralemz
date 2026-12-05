@@ -437,6 +437,32 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 
 .esop-subs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 0}.esop-subs>div{display:flex;flex-direction:column;gap:2px;padding:10px;border-radius:12px;background:var(--soft)}.esop-subs b{font:700 16px "Space Grotesk"}
 .esop-pay{margin:14px 0 0;padding:14px;border:1px solid var(--line);border-radius:16px}
+.glegend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px}.glegend span{display:inline-flex;align-items:center;gap:6px}.glegend i{display:inline-block;width:18px;height:4px;border-radius:2px}.glegend i.lk{height:10px;background:repeating-linear-gradient(45deg,rgba(255,183,3,.6) 0 2px,rgba(255,183,3,.2) 2px 5px)}.glegend i.dash{background:repeating-linear-gradient(90deg,#8b5cf6 0 6px,transparent 6px 10px)}
+/* less scrolling: jump bar and folds inside cards */
+.jumpbar{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;position:sticky;top:var(--hdrH,64px);z-index:9;margin:0 calc(-1*max(4vw,16px)) 12px;padding:8px max(4vw,16px);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px)}
+.jumpbar::-webkit-scrollbar{display:none}.jumpbar:empty{display:none}
+.jumpbar button{flex:none;min-height:36px!important;padding:0 14px;border-radius:99px;font-size:13.5px;font-weight:700;background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:none;position:relative}
+.jumpbar button::after{content:"";position:absolute;inset:-4px 0}
+.jumpbar button.on{background:var(--blue);color:#fff;border-color:var(--blue)}
+details.subfold{border-top:1px solid var(--line);margin-top:12px;padding-top:4px}
+details.subfold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;cursor:pointer;list-style:none;min-height:44px;font-weight:700;font-size:15px}
+details.subfold>summary::-webkit-details-marker{display:none}
+details.subfold>summary::after{content:"";width:9px;height:9px;border-right:2.4px solid currentColor;border-bottom:2.4px solid currentColor;transform:rotate(45deg);margin:-4px 6px 0 auto;opacity:.7;transition:transform .2s;flex:none}
+details.subfold[open]>summary::after{transform:rotate(-135deg);margin-top:4px}
+details.subfold>summary .sfh{font-weight:500;font-size:13px;color:var(--mut);margin-left:6px}
+.showall{margin-top:8px}
+.ins-need{gap:0 18px;align-items:start}
+
+/* desktop: Invest in two columns, news in two columns, insurance per person side by side */
+@media(min-width:1100px){
+ .inv-cols{display:grid;grid-template-columns:minmax(0,1.55fr) minmax(0,1fr);gap:0 18px;align-items:start}
+ .inv-main>:first-child,.inv-side>:first-child{margin-top:0}
+ .inv-main details[data-sf=growth-more] .g2{grid-template-columns:minmax(0,1fr)}
+ .news-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 14px;align-items:start}
+ .ins-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;align-items:start}
+ .ins-cols>details.subfold:nth-child(-n+2){margin-top:12px}
+}
+
 /* share plans */
 .esop-plans{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
 .esop-plans button{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 14px}
@@ -755,30 +781,34 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <!-- INVEST -->
 <section class="view" id="v-invest">
   <h2>Invest &amp; grow</h2>
+  <div class="jumpbar" id="invJump" role="navigation" aria-label="Jump to a section"></div>
   <div class="card" id="corpPassive" hidden></div>
   <p class="muted" style="margin-top:0">See what your investments are worth, how much they've grown, and what to do next. Warren can look up today's markets for you. He explains things clearly, but he isn't a licensed advisor, so check big decisions with one.</p>
-  <div class="card">
+  <div class="inv-cols">
+  <div class="inv-main">
+  <div class="card" id="invOverview" data-jump="Overview">
     <div class="row"><h3 style="margin:0">How your investments are growing</h3><button class="pri" id="hPrices" type="button" title="Gets today's price for every fund or stock in your holdings (like XEQT or BMO) and the US-dollar rate">Get today's prices</button></div>
     <p class="small muted" style="margin:4px 0 12px">We check prices once a day when you open this page (they're about 15 minutes delayed). "Get today's prices" refreshes every fund or stock you own right now. No need to log in to your bank or broker.</p>
     <div class="grid g4" id="gTiles"></div>
     <div class="fig" style="min-height:240px;margin-top:14px"><svg id="gChart" aria-label="Investment value versus money put in"></svg></div>
-    <div class="chips small" style="margin-top:6px"><span><span class="sw" style="display:inline-block;background:#00b8a9;vertical-align:middle"></span> What it's worth</span><span><span class="sw" style="display:inline-block;background:#8b5cf6;vertical-align:middle"></span> Money you put in</span></div>
-    <div class="grid g2" style="margin-top:14px"><div><h3>By account (where it's kept)</h3><div id="gAccts"></div></div><div><h3>What it could grow to</h3><div id="gProj"></div></div></div>
+    <div class="glegend small" id="gLegend"></div><p class="small muted" id="gNote" style="margin:4px 0 0"></p>
+    <details class="subfold" data-sf="growth-more"><summary>By account, and what it could grow to</summary><div class="grid g2" style="margin-top:10px"><div><h3>By account (where it's kept)</h3><div id="gAccts"></div></div><div><h3>What it could grow to</h3><div id="gProj"></div></div></div></details>
   </div>
-  <details class="card acc hh" id="esopCard"><summary><span>Employee share plans</span><span class="acc-s" id="sumEsop"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+  <details class="card acc hh" id="esopCard" data-jump="Share plans"><summary><span>Employee share plans</span><span class="acc-s" id="sumEsop"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <div class="row"><div class="chips" id="esopWho"><button type="button" data-ew="TJ">TJ</button><button type="button" data-ew="Ola">Ola</button></div></div>
     <p class="small muted" style="margin:4px 0 12px">Shares you get through work. Add every plan you have: matching, discount purchase (ESPP), RSUs or stock options.</p>
     <div id="esopBody"></div>
   </div></details>
-  <details class="card acc"><summary><span>Our holdings</span><span class="acc-s" id="sumHold"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+  <details class="card acc" id="holdCard" data-jump="Holdings"><summary><span>Our holdings</span><span class="acc-s" id="sumHold"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <div class="row"><div class="chips"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button><button id="hAdd" type="button">Add holding</button><select id="hImpWho" class="hh" aria-label="Whose statement" style="width:auto;min-height:44px"><option>TJ</option><option>Ola</option></select><label class="btn pri" style="cursor:pointer">Import from statement<input type="file" id="hImpIn" accept=".pdf,.csv,.txt,image/*" multiple hidden></label></div></div>
     <p class="small muted" style="margin:4px 0 0">Each row is one thing you own. The ticker is its short name (like XEQT). Units are how many you have, and book cost is what you paid in total. Easiest: tap Import from statement and we fill it in for you. For GICs or savings, pick "Cash / GIC / HISA" and type the balance as units.</p>
     <div class="grid g2" style="margin-top:12px;align-items:center"><div class="donutWrap"><svg class="donut" id="hDonut" viewBox="0 0 200 200"></svg><div class="leg" id="hLeg"></div></div><div id="hStats"></div></div>
     <p class="small muted" id="hImpMsg"></p><div id="hImpOut" hidden></div><div id="hList" style="margin-top:12px"></div>
   </div></details>
-  <details class="card acc"><summary><span>Contributions log</span><span class="acc-s" id="sumContrib"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+  <details class="card acc" id="contribCard" data-jump="Contributions"><summary><span>Contributions log</span><span class="acc-s" id="sumContrib"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <div class="row"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button></div>
-    <form class="form" id="cForm" style="margin-top:10px">
+    <button type="button" class="ghost" id="cFormBtn" style="margin-top:10px">+ Log a contribution</button>
+    <form class="form" id="cForm" style="margin-top:10px" hidden>
       <label>Date<input type="date" id="cDate"></label>
       <label>Account<select id="cAcct"></select></label>
       <label>Type<select id="cKind"><option value="deposit">Deposit</option><option value="withdrawal">Withdrawal</option><option value="starting">Starting balance</option><option value="match">Employer match</option></select></label>
@@ -789,7 +819,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <p class="small muted" style="margin:8px 0 0">Write down each time you add money to (or take money out of) an investment account. That's how we tell real growth apart from your own deposits. After you buy something with a deposit, add or update it in Our holdings.</p>
     <div class="scroll" id="cList" style="margin-top:12px"></div>
   </div></details>
-  <details class="card acc" id="chkCard"><summary><span>🔎 Check an investment</span><span class="acc-s" id="sumChk">Scorecard for any stock, ETF or fund</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+  </div>
+  <div class="inv-side">
+  <details class="card acc" id="chkCard" data-jump="Check"><summary><span>🔎 Check an investment</span><span class="acc-s" id="sumChk">Scorecard for any stock, ETF or fund</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <p class="small muted" style="margin:0 0 10px">Type a company name or ticker, or pick another kind of investment. The app checks it against fixed rules, then whether it fits your plan. Every check explains what it means and why it matters. Education, not advice.</p>
     <div class="form chkform">
       <label>What is it<select id="chkType"><option value="listed">Stock, ETF or listed fund</option><option value="code">Mutual fund code (e.g. TDB902)</option><option value="gic">GIC or high-interest savings</option><option value="bond">Bond</option></select></label>
@@ -812,7 +844,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     </div></details>
     <h4 style="margin:14px 0 6px">Saved checks</h4><div id="chkList"></div><div id="chkClearRow" class="row" style="margin-top:8px" hidden><span class="small muted">Checking the same investment again replaces its old check.</span><button type="button" class="ghost" id="chkClear" style="color:#e23c55;min-height:32px">Clear all</button></div>
   </div></details>
-  <h3 style="margin:24px 0 12px">Ask Warren about investing <span class="pill p-t">live web research</span></h3>
+  <details class="card acc" id="invWarren" data-jump="Warren"><summary><span>Ask Warren about investing <span class="pill p-t">live web research</span></span><span class="acc-s" id="sumInvWarren">Market review, top investors, our plan</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
   <div class="coachBtns" id="invBtns">
     <button data-i="market" style="background:linear-gradient(135deg,#3157ff,#00b8a9)">Market review<span>What the markets did, in plain words</span></button>
     <button data-i="whales" style="background:linear-gradient(135deg,#8b5cf6,#c84bd6)">What top investors bought<span>Buffett, Ackman, Burry and more (13F)</span></button>
@@ -821,22 +853,25 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <button data-i="opps" style="background:linear-gradient(135deg,#ff5d73,#ff8a5c)">Opportunities now<span>Good deals and deadlines right now</span></button>
     <button data-i="review" style="background:linear-gradient(135deg,#3157ff,#8b5cf6)">Review our holdings<span>Are we paying too much? Too much of one thing?</span></button>
   </div>
-  <div class="card" style="margin-top:16px">
+  <div class="sub" style="margin-top:14px">
     <div class="row"><h3 style="margin:0" id="invTitle">Latest investment note</h3><span class="muted small" id="invMeta"></span></div>
     <div class="ai" id="invOut" data-wkey="inv"><span class="muted">Tap a button above. Notes are saved so you both see them.</span></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost" data-askabout="inv">💬 Ask about this</button><button type="button" class="ghost" data-wfold="inv">▲ Hide</button><button type="button" class="ghost delnote" data-notedel="app/invcoach"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete note</button></div><div id="invChat" class="wchatwrap" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"></div>
     <div id="invSrc" style="margin-top:10px"></div>
   </div>
-  <details class="card acc" id="whales"><summary><span>Top investors' latest moves</span><span class="acc-s" id="sumWhales">SEC 13F filings, delayed up to 45 days</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+  </div></details>
+  <details class="card acc" id="whales" data-jump="Top investors"><summary><span>Top investors' latest moves</span><span class="acc-s" id="sumWhales">SEC 13F filings, delayed up to 45 days</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <div class="row"><button id="wRefresh">Load latest filings</button></div>
     <p class="small muted">From SEC 13F filings, published up to 45 days after each quarter ends. By the time you see them, positions may have changed.</p>
     <div class="grid g2" id="wOut"></div>
   </div></details>
-  <details class="card acc"><summary><span>Where our money goes next</span><span class="acc-s" id="sumLadder"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><p class="small muted" style="margin-top:0">The order most families follow: protect yourselves first, then clear expensive debt, then save and invest. It moves forward as your numbers change.</p><div class="steps" id="ladder"></div></div></details>
-  <details class="card acc"><summary><span>Investor profile &amp; goal strategies</span><span class="acc-s" id="sumProfile"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="grid g2">
-    <div class="sub"><h3>Our investor profile</h3><div id="riskQuiz"></div><div id="riskOut"></div></div>
-    <div class="sub"><h3>Each goal gets its own strategy</h3><div class="list" id="buckets"></div></div>
+  <details class="card acc" id="reviewCard" data-jump="Review"><summary><span>What to review, and when</span><span class="acc-s" id="sumReview"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="reviewList"></div></div></details>
+  </div>
+  </div>
+  <details class="card acc" id="ladderCard" data-jump="Next steps"><summary><span>Where our money goes next</span><span class="acc-s" id="sumLadder"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><p class="small muted" style="margin-top:0">The order most families follow: protect yourselves first, then clear expensive debt, then save and invest. It moves forward as your numbers change.</p><div class="steps" id="ladder"></div></div></details>
+  <details class="card acc" id="profCard" data-jump="Profile"><summary><span>Investor profile &amp; goal strategies</span><span class="acc-s" id="sumProfile"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="grid g2">
+    <details class="subfold" data-sf="inv-profile"><summary>Our investor profile</summary><div id="riskQuiz"></div><div id="riskOut"></div></details>
+    <details class="subfold" data-sf="inv-buckets"><summary>Each goal gets its own strategy</summary><div class="list" id="buckets"></div></details>
   </div></div></details>
-  <details class="card acc"><summary><span>What to review, and when</span><span class="acc-s" id="sumReview"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="reviewList"></div></div></details>
 </section>
 
 <!-- COACH -->
@@ -929,7 +964,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-04i</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-04k</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -1062,8 +1097,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-04i"></script>
-<script src="shim.js?v=2026-12-04i"></script>
-<script src="app.js?v=2026-12-04i"></script>
+<script src="config.js?v=2026-12-04k"></script>
+<script src="shim.js?v=2026-12-04k"></script>
+<script src="app.js?v=2026-12-04k"></script>
 </body>
 </html>
