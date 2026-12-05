@@ -201,7 +201,7 @@ function render(){
   if(!S.loaded) return;
   applyEst();fillPayPickers();
   applyPendingIfDue();syncBudgetSnap();quarterReminder();autoTickTasks();taskReminders();esopAutoLog();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
-  renderLevel();try{renderProfileUI();syncStanding()}catch(e){console.warn(e)}try{sendRuleBase()}catch(e){}setTimeout(()=>{try{applyWFold();applySubfolds();buildJump()}catch(e){}},0);
+  renderLevel();try{renderProfileUI();syncStanding()}catch(e){console.warn(e)}try{sendRuleBase()}catch(e){}setTimeout(()=>{try{applyWFold();applySubfolds();buildJump();vsAll()}catch(e){console.warn(e)}},0);
   const v=(location.hash.slice(1))||'today';
   if(LITE&&!['today','plan'].includes(v)){location.hash='#today';return}
   if(v==='today'||!VIEWS.includes(v)) {renderToday();try{CORP?renderCorpToday():renderCorpsHome()}catch(e){console.warn(e)}}
@@ -3122,6 +3122,21 @@ function insStrategies(){const hi=S.debts.some(d=>['card','tax'].includes(d.kind
 function insGroups(P){const g={};for(const p of P){const w=p.insured||'Other';(g[w]=g[w]||[]).push(p)}return Object.entries(g).sort((a,b)=>{const o=x=>x==='TJ'?0:x==='Ola'?1:2;return o(a[0])-o(b[0])||a[0].localeCompare(b[0])})}
 function insHint(L){const life=L.filter(isLife).reduce((a,p)=>a+(+p.coverage||0),0),dis=L.filter(isDis).reduce((a,p)=>a+(+p.coverage||0),0),prem=L.reduce((a,p)=>a+(+p.premium||0),0);
   return [L.length+' polic'+(L.length===1?'y':'ies'),life?$m(life)+' life':'',dis?$m(dis)+'/mo disability':'',prem?$m(prem)+'/mo':''].filter(Boolean).join(' · ')}
+function insStackify(el){
+  const CH='<svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>';
+  const cards=[...el.children].filter(c=>c.classList.contains('card'));if(cards.length<2)return;
+  const st=document.createElement('div');st.className='vstack';st.dataset.vs='insurance';st.setAttribute('role','region');st.setAttribute('aria-label','Insurance');
+  const P=S.policies||[],N=insNeeds(),gap=w=>{const x=N[w]?.life;return x&&x[1]<x[0]?$m(x[0]-x[1]):null},strat=insStrategies();
+  const hint={'Your coverage':P.length?`${P.length} polic${P.length===1?'y':'ies'} · ${$m(P.reduce((a,p)=>a+(+p.premium||0),0))}/mo`:'none yet · add work coverage first',
+    "What you'd need":[gap('TJ')?`${gap('TJ')} TJ life gap`:'TJ covered',gap('Ola')?`${gap('Ola')} Ola life gap`:'Ola covered'].join(' · '),
+    'Strategies, explained simply':`${strat.length} options · ${strat.filter(x=>/Look at now/.test(x[1])).length} to look at now`,
+    'Ask Warren':S.inscoach?.at?`reviewed ${new Date(S.inscoach.at).toLocaleDateString('en-CA',{month:'short',day:'numeric'})} · tap to read`:'review our insurance'};
+  for(const c of cards){const h=c.querySelector('h3');if(!h)continue;const t=h.textContent.trim(),key='ins-sec-'+t.toLowerCase().replace(/[^a-z]+/g,'-');
+    const d=document.createElement('details');d.className='card acc';d.dataset.acck=key;d.id=key;if(openAcc.has(key))d.open=true;
+    d.innerHTML=`<summary><span>${esc(t)}</span><span class="acc-s">${esc(hint[t]||'')}</span>${CH}</summary><div class="acc-b"></div>`;
+    const row=h.closest('.row');h.remove();if(row&&!row.textContent.trim()&&!row.querySelector('button'))row.remove();else if(row)row.style.justifyContent='flex-end';
+    const b=d.querySelector('.acc-b');while(c.firstChild)b.appendChild(c.firstChild);c.replaceWith(d);st.appendChild(d)}
+  el.prepend(st);vsLayout(st)}
 function renderInsurance(){const el=$('#insBody');if(!el)return;if(CORP){renderCorpInsurance();return}const polRow=p=>`<div class="drow" style="--k:${isLife(p)?'#3157ff':isDis(p)?'#00b8a9':isCI(p)?'#8b5cf6':'#868e96'}"><div class="drow-h"><div style="min-width:0"><b>${esc(p.type)}</b> · ${esc(p.insured||'')} <span class="muted small">${esc(p.provider||'')}</span>
      <div class="small">${isDis(p)?`${$m(+p.coverage||0)}/month`:`${$m(+p.coverage||0)} coverage`} · ${+p.premium?`${$m(+p.premium)}/mo premium`:'premium not set'} · paid by ${esc(p.paidBy||'—')}${+p.cashValue?` · cash value ${$m(+p.cashValue)}`:''}</div>
      <div class="small muted">${isGroup(p)?'Through work: usually ends if you leave the job. ':''}${p.owner?`Owner: ${esc(p.owner)}. `:''}${p.beneficiary?`Beneficiary: ${esc(p.beneficiary)}. `:''}${p.ends?`Ends ${esc(p.ends)}.`:''}</div></div>
@@ -3137,7 +3152,7 @@ function renderInsurance(){const el=$('#insBody');if(!el)return;if(CORP){renderC
    <div class="grid g2 ins-need">${['TJ','Ola'].map(w=>{const gap=[['life',N[w].life,''],['disability',N[w].dis,'/mo'],['critical illness',N[w].ci,'']].filter(([,x])=>x[1]<x[0]).map(([l,x,u])=>$m(x[0]-x[1])+u+' '+l);return subfold('ins-need-'+w,w,`${N[w].groupOnly?'<span class="pill p-y">work coverage only</span>':N[w].none?'<span class="pill p-r">nothing recorded</span>':''}${needRow('Life',N[w].life,'')}${needRow('Disability',N[w].dis,'/mo')}${needRow('Critical illness',N[w].ci,'')}`,gap.length?'gap: '+gap.join(', '):'covered')}).join('')}</div></div>
   <div class="card"><h3 style="margin:0 0 4px">Strategies, explained simply</h3><p class="small muted" style="margin:0 0 6px">Education, not advice. Insurance products can carry high fees and sales commissions: before buying, talk to a licensed advisor, ideally fee-only, and Ola's accountant for anything corporate.</p>
    ${insStrategies().map(([k,pill,t,body,yours])=>`<details class="rrow" data-acck="ins-${k}" ${openAcc.has('ins-'+k)?'open':''}><summary><span><b>${esc(t)}</b></span><span>${pill}</span></summary><p class="small" style="margin:6px 0">${esc(body)}</p><p class="small" style="margin:0 0 6px"><b>For you:</b> ${esc(yours)}</p>${sample?`<button type="button" class="ghost small" data-insmore="${k}" style="min-height:30px">🔍 Tell me more</button>`:''}<div data-insout="${k}"></div></details>`).join('')}</div>
-  ${sample?`<div class="card"><div class="row"><h3 style="margin:0">Ask Warren</h3><button type="button" class="ghost" id="insWarren">🤖 Review our insurance</button></div><div class="ai" id="insOut" data-wkey="ins" style="margin-top:8px">${S.inscoach?.text?mdLite(S.inscoach.text):'<span class="muted">Warren checks your coverage against your debts, income and goals, and explains what to look at first.</span>'}</div><div id="insBar" ${S.inscoach?.text?'':'hidden'}>${wbar('ins','data-notedel="app/inscoach"',S.inscoach?.who?`<span class="small muted" style="margin-right:auto">${esc(S.inscoach.who)} · ${esc(new Date(S.inscoach.at).toLocaleDateString('en-CA',{month:'short',day:'numeric'}))}</span>`:'')}</div></div>`:''}`}
+  ${sample?`<div class="card"><div class="row"><h3 style="margin:0">Ask Warren</h3><button type="button" class="ghost" id="insWarren">🤖 Review our insurance</button></div><div class="ai" id="insOut" data-wkey="ins" style="margin-top:8px">${S.inscoach?.text?mdLite(S.inscoach.text):'<span class="muted">Warren checks your coverage against your debts, income and goals, and explains what to look at first.</span>'}</div><div id="insBar" ${S.inscoach?.text?'':'hidden'}>${wbar('ins','data-notedel="app/inscoach"',S.inscoach?.who?`<span class="small muted" style="margin-right:auto">${esc(S.inscoach.who)} · ${esc(new Date(S.inscoach.at).toLocaleDateString('en-CA',{month:'short',day:'numeric'}))}</span>`:'')}</div></div>`:''}`;insStackify(el)}
 function insData(){return {today:todayStr(),household:snapshot().household,incomes:S.settings?.income,debts:S.debts.map(d=>({name:d.name,kind:d.kind,balance:d.balance})),goals:S.goals.map(g=>({name:g.name,current:g.current,target:g.target})),policies:S.policies.map(p=>({type:p.type,insured:p.insured,coverage:p.coverage,premium:p.premium,paidBy:p.paidBy,owner:p.owner,cashValue:p.cashValue,ends:p.ends})),needs:insNeeds(),olaStaffYear:retCfg().olaStaffYear}}
 let polEditing=null;
 function openPolicy(p){polEditing=p||null;const d=$('#polDlg');$('#polTitle').textContent=p?'Edit policy':'Add a policy';
@@ -3903,6 +3918,7 @@ const perMo=v=>$m(v)+'/mo';
 function renderOpps(){const el=$('#oppBody');if(!el||!CORP)return;const pr=oppPrefs(),L=(S.opps||[]).filter(o=>!o.hidden).map(o=>({...o,_s:oppScore(o,pr),_e:oppEntry(o)}));
   const by={best:(a,b)=>(b.star-a.star)||(b._s.score-a._s.score),profit:(a,b)=>(+b.profitTypical||-1)-(+a.profitTypical||-1),capital:(a,b)=>(+a.capitalLow||0)-(+b.capitalLow||0),effort:(a,b)=>(+a.hoursPerWeek||0)-(+b.hoursPerWeek||0),soonest:(a,b)=>a._e.ym<b._e.ym?-1:a._e.ym>b._e.ym?1:b._s.score-a._s.score}[oppSort]||((a,b)=>b._s.score-a._s.score);L.sort(by);
   const missing=L.filter(o=>!hasEarn(o)).length;
+  {const top=[...L].sort((a,b)=>(b.star-a.star)||(b._s.score-a._s.score))[0],oc=$('#oppCard');if(oc)oc.dataset.vskv=JSON.stringify(top?[[String(top.name||'Idea'),'top-ranked idea'],[(+top.profitTypical)?$m(+top.profitTypical)+'/yr':'—','estimated yearly profit']]:[])}
   $('#sumOpp').textContent=L.length?`${L.length} ideas · ${L.filter(o=>o.star).length} shortlisted`:'ranked by money, effort, risk, payback, fit and profit';
   const st=S.standing;
   const card=(o,i)=>{const sc=o._s.score,col=sc>=70?'#3fbf5f':sc>=50?'#ffb703':'#ff5d73',pp=o._s.payback,at=hasEarn(o)?oppAfterTax(o):null,open=oppOpen.has(o.id);
@@ -4298,14 +4314,78 @@ function buildJump(){const v=document.querySelector('.view.on');if(!v)return;con
   const T=[...v.querySelectorAll('[data-jump]')].filter(t=>t.offsetParent!==null||t.getClientRects().length);
   const sig=T.map(t=>t.id).join('|');if(nav.dataset.sig===sig)return;nav.dataset.sig=sig;
   nav.innerHTML=T.map(t=>`<button type="button" data-jumpto="${esc(t.id)}">${esc(t.dataset.jump)}</button>`).join('')}
-document.addEventListener('click',e=>{const b=e.target.closest('[data-jumpto]');if(!b)return;const t=document.getElementById(b.dataset.jumpto);if(!t)return;if(t.tagName==='DETAILS'&&!t.open){t.open=true;if(t.dataset.acck)openAcc.add(t.dataset.acck)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-jumpto]');if(!b)return;const t=document.getElementById(b.dataset.jumpto);if(!t)return;const vst=t.closest('.vstack');if(vst&&!vst.classList.contains('vs-list')){vsGo(vst,t,'pick')}if(t.tagName==='DETAILS'&&!t.open){t.open=true;if(t.dataset.acck)openAcc.add(t.dataset.acck)}
   const nav=b.closest('.jumpbar'),off=(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hdrH'))||64)+(nav?.offsetHeight||0)+8;
-  requestAnimationFrame(()=>window.scrollTo({top:t.getBoundingClientRect().top+scrollY-off,behavior:'smooth'}));
+  requestAnimationFrame(()=>{const se=t.closest('.vstack:not(.vs-list)')||t;window.scrollTo({top:se.getBoundingClientRect().top+scrollY-off,behavior:'smooth'})});
   nav?.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))});
 addEventListener('scroll',()=>{const nav=document.querySelector('.view.on .jumpbar');if(!nav||!nav.children.length)return;const off=(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hdrH'))||64)+nav.offsetHeight+20;let cur=null;
   for(const b of nav.children){const t=document.getElementById(b.dataset.jumpto);if(t&&t.getBoundingClientRect().top<=off)cur=b}nav.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===cur))},{passive:true});
 document.addEventListener('click',e=>{if(e.target.closest('#cFormBtn')){const f=$('#cForm'),open=f.hidden;f.hidden=!open;e.target.closest('#cFormBtn').textContent=open?'Cancel':'+ Log a contribution';if(open)$('#cDate')?.focus()}});
 document.addEventListener('submit',e=>{if(e.target.id==='cForm')setTimeout(()=>{const f=$('#cForm');if(f){f.hidden=true;const b=$('#cFormBtn');if(b)b.textContent='+ Log a contribution'}},50)});
+
+/* ---------- layered up/down stacks (Plan, Spending, Accounts, Invest, Taxes, Insurance, Documents) ---------- */
+const VS=(()=>{try{return JSON.parse(localStorage.getItem('omp-vs')||'{}')}catch(e){return{}}})();
+const VSLIST=new Set((()=>{try{return JSON.parse(localStorage.getItem('omp-vslist')||'[]')}catch(e){return[]}})());
+const vsSave=()=>{try{localStorage.setItem('omp-vs',JSON.stringify(VS));localStorage.setItem('omp-vslist',JSON.stringify([...VSLIST]))}catch(e){}};
+const vsKey=d=>d.id||d.dataset.acck||(d.querySelector(':scope>summary>span')?.textContent||'').trim();
+const vsItems=st=>[...st.children].filter(d=>d.tagName==='DETAILS'&&getComputedStyle(d).display!=='none');
+function vsName(st){return (st.dataset.vs||'')+(CORP?'-'+CORP:'')}
+function vsKV(t){t=(t||'').replace(/\s+/g,' ').trim();if(!t)return[];
+  return t.split(' · ').slice(0,2).map(x=>{x=x.trim();let m=x.match(/^(\d+ of \d+)\s*(.*)$/);if(m)return[m[1],m[2]];
+    m=x.match(/^((?:top:\s*)?[−\-+]?\$?[\d.,]+(?:\s?[%kKM])?(?:\/mo|\/yr| put in)?|\$…|•+)\s*(.*)$/);if(m)return[m[1],m[2]];
+    m=x.match(/^(.*?)\b(20\d\d)\b(.*)$/);if(m)return[m[2],(m[1]+m[3]).trim()];
+    m=x.match(/^(Step \d+(?: of \d+)?|Phase \d+ of \d+):?\s*(.*)$/);if(m)return[m[1],m[2]];
+    return[x,'']})}
+function vsLayout(st){
+  if(!st.isConnected)return;const L=vsItems(st),name=vsName(st),list=VSLIST.has(name)||L.length<2;
+  st.classList.toggle('vs-list',list&&L.length>=2);st.classList.toggle('vs-off',L.length<2);
+  let ctl=st.nextElementSibling?.classList.contains('vs-ctl')?st.nextElementSibling:null;
+  if(!ctl){ctl=document.createElement('div');ctl.className='vs-ctl';ctl.innerHTML=`<button type="button" class="ghost vs-up" aria-label="Previous card">↑</button><div class="vs-mid"><span class="vs-count" aria-live="polite"></span><button type="button" class="linkbtn vs-listbtn"></button></div><button type="button" class="ghost vs-dn" aria-label="Next card">↓</button>`;st.after(ctl)}
+  ctl.hidden=L.length<2;
+  [...st.children].forEach(d=>{if(d.tagName!=='DETAILS')return;d.classList.remove('vs-front');d.style.removeProperty('--i');d.style.order=''});
+  if(L.length<2)return;
+  let fi=Math.max(0,L.findIndex(d=>vsKey(d)===VS[name]));
+  const ord=L.slice(fi).concat(L.slice(0,fi));
+  ord.forEach((d,i)=>{d.style.order=list?'':i;if(!list){d.style.setProperty('--i',Math.min(i,6));if(i===0)d.classList.add('vs-front')}
+    const sm=d.querySelector(':scope>summary');if(!sm)return;
+    let n=sm.querySelector(':scope>.vs-n');if(!n){n=document.createElement('span');n.className='vs-n';sm.querySelector(':scope>span')?.after(n)}
+    n.textContent=`${L.indexOf(d)+1} of ${L.length}`;
+    let kv=sm.querySelector(':scope>.vs-kv');if(!kv){kv=document.createElement('span');kv.className='vs-kv';sm.appendChild(kv)}
+    const src=sm.querySelector(':scope>.acc-s');let pairs;try{pairs=d.dataset.vskv?JSON.parse(d.dataset.vskv):null}catch(e){}if(!pairs||!pairs.length)pairs=vsKV(src?.textContent);const VSL={'Debts':['total owed','monthly payments'],'Your accounts':['','total in accounts'],'Cash buffer':['set aside for emergencies',''],'Operating float':['kept for running costs',''],'Employee share plans':['','worth now'],'Our holdings':['','worth now'],'Transactions':['',''],'Subscriptions':['subscriptions','a month']}[(sm.querySelector(':scope>span')?.textContent||'').replace(/^[^A-Za-z]+/,'').trim()];if(VSL)pairs=pairs.map(([v,l],i)=>[v,l||VSL[i]||'']);
+    kv.innerHTML=pairs.map(([v,l])=>`<span><b class="${v.length>14?'vs-long':''}">${esc(v)}</b>${l?`<i>${esc(l)}</i>`:''}</span>`).join('');kv.classList.toggle('vs-one',pairs.length===1);
+    if(!sm.querySelector(':scope>.vs-go')){const g=document.createElement('span');g.className='vs-go';g.innerHTML='<span class="vs-openl">Open</span><span class="vs-back">↩ Back to stack</span>';sm.appendChild(g)}});
+  const cur=list?null:ord[0];
+  ctl.querySelector('.vs-count').textContent=list?`${L.length} sections`:`${L.indexOf(cur)+1} of ${L.length}`;
+  ctl.querySelector('.vs-listbtn').textContent=list?'Show as stack':'Show as list';
+  ctl.querySelector('.vs-up').disabled=list;ctl.querySelector('.vs-dn').disabled=list;
+  st.classList.toggle('vs-live',!list&&!cur?.open);
+}
+function vsAll(){document.querySelectorAll('.vstack').forEach(vsLayout)}
+function vsGo(st,target,how){const L=vsItems(st);if(L.length<2)return;const name=vsName(st);
+  const curKey=VS[name]&&L.some(d=>vsKey(d)===VS[name])?VS[name]:vsKey(L[0]);let ci=L.findIndex(d=>vsKey(d)===curKey);
+  let nd=typeof target==='number'?L[(ci+target+L.length)%L.length]:target;if(!nd)return;
+  L.forEach(d=>{if(d!==nd&&d.open){d.open=false}});
+  VS[name]=vsKey(nd);vsSave();vsLayout(st);
+  nd.classList.remove('vs-picked','vs-rise');void nd.offsetWidth;nd.classList.add(how==='pick'?'vs-picked':'vs-rise');
+  if(how!=='pick')setTimeout(()=>nd.classList.remove('vs-rise'),400)}
+addEventListener('click',e=>{const sm=e.target.closest?.('.vstack:not(.vs-list):not(.vs-off)>details>summary');if(!sm)return;const d=sm.parentElement,st=d.parentElement;
+  if(st._dragged){e.preventDefault();e.stopPropagation();st._dragged=false;return}
+  if(!d.classList.contains('vs-front')&&!d.open){e.preventDefault();e.stopPropagation();vsGo(st,d,'pick')}},true);
+document.addEventListener('click',e=>{const c=e.target.closest('.vs-ctl');if(!c)return;const st=c.previousElementSibling;if(!st?.classList.contains('vstack'))return;
+  if(e.target.closest('.vs-up'))vsGo(st,-1);else if(e.target.closest('.vs-dn'))vsGo(st,1);
+  else if(e.target.closest('.vs-listbtn')){const n=vsName(st);VSLIST.has(n)?VSLIST.delete(n):VSLIST.add(n);vsSave();vsLayout(st)}});
+document.addEventListener('toggle',e=>{const st=e.target?.parentElement;if(st?.classList?.contains('vstack'))vsLayout(st)},true);
+document.addEventListener('keydown',e=>{const st=e.target.closest?.('.vstack.vs-live');if(!st||e.target.closest('input,select,textarea')||e.altKey||e.ctrlKey||e.metaKey)return;
+  if(e.key==='ArrowDown'){vsGo(st,1);e.preventDefault()}else if(e.key==='ArrowUp'){vsGo(st,-1);e.preventDefault()}});
+(()=>{let g=null;
+  document.addEventListener('pointerdown',e=>{const st=e.target.closest?.('.vstack.vs-live');if(!st||e.button>0||e.target.closest('button,a,input,select,textarea,label'))return;g={st,y:e.clientY,x:e.clientX,id:e.pointerId,on:false,f:st.querySelector(':scope>.vs-front')}});
+  document.addEventListener('pointermove',e=>{if(!g||e.pointerId!==g.id)return;const dy=e.clientY-g.y;
+    if(!g.on&&Math.abs(dy)>10&&Math.abs(dy)>Math.abs(e.clientX-g.x)){g.on=true;g.f?.classList.add('vs-drag')}
+    if(g.on&&g.f&&!matchMedia('(prefers-reduced-motion:reduce)').matches)g.f.style.transform=`translateY(${Math.max(-90,Math.min(90,dy))}px) scale(${1-Math.min(Math.abs(dy),90)/900})`});
+  const end=e=>{if(!g)return;const dy=e.clientY-g.y,{st,on,f}=g;g=null;if(f){f.classList.remove('vs-drag');f.style.transform=''}
+    if(on){st._dragged=true;setTimeout(()=>st._dragged=false,60);if(Math.abs(dy)>45)vsGo(st,dy<0?1:-1)}};
+  document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
+})();
 /* ---------- tax & rule changes ----------
    Every tax rate and limit the app uses lives here, by year. A change found by the weekly check (supabase/functions/rules)
    shows up as a proposal; nothing changes the math until TJ or Ola taps Apply. Applied values are saved in "app/rules"
