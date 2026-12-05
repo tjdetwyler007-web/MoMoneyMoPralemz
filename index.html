@@ -10,7 +10,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="CTRL + Fin">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta name="theme-color" content="#2340ff">
+<meta name="theme-color" content="#000000">
 <title>CTRL + Fin</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -163,7 +163,17 @@ dialog::backdrop{background:rgba(10,14,40,.6);backdrop-filter:blur(3px)}
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:linear-gradient(135deg,#3157ff,#8b5cf6);color:#fff;padding:12px 20px;border-radius:999px;font-weight:700;z-index:50;opacity:0;transition:all .3s;pointer-events:none;max-width:90vw;box-shadow:0 12px 30px -10px rgba(49,87,255,.7)}
 .toast.on{opacity:1;transform:translateX(-50%)}
 
-.gate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:linear-gradient(135deg,#2340ff,#3157ff 40%,#00b8a9)}
+.gate{position:fixed;inset:0;z-index:100;display:grid;place-items:center;padding:16px;background:radial-gradient(circle at 50% 42%,#121a06 0,#000 58%);overflow:auto}
+.gate-wrap{width:min(480px,100%);display:grid;justify-items:center;gap:18px}
+.gate-brand{display:grid;justify-items:center;gap:4px;color:#fff}.gate-mark svg{width:72px;height:72px;display:block}
+.gate-wm{font:800 34px Inter,system-ui,sans-serif;letter-spacing:-1px;margin-top:10px}.gate-wm b{color:#C8F52A}
+.gate-tag{font:700 12px Inter,system-ui,sans-serif;letter-spacing:.38em;text-transform:uppercase;color:#C8F52A}
+.gate.loading .gate-brand{display:none}
+.gate.loading .gatecard{background:none!important;box-shadow:none!important;border:0!important;width:auto;overflow:visible}
+.boot{display:grid;justify-items:center;gap:26px}.boot-mark svg{width:96px;height:96px;display:block;border-radius:22px;box-shadow:0 0 0 1px rgba(200,245,42,.25),0 0 60px rgba(200,245,42,.28)}
+.boot-dots{display:flex;gap:6px}.boot-dots i{width:6px;height:6px;border-radius:50%;background:#C8F52A;opacity:.3;animation:bootDot 1.2s infinite}.boot-dots i:nth-child(2){animation-delay:.2s}.boot-dots i:nth-child(3){animation-delay:.4s}
+@keyframes bootDot{0%,100%{opacity:.25}40%{opacity:1}}
+@media(prefers-reduced-motion:reduce){.boot-dots i{animation:none;opacity:.7}}
 .gate[hidden]{display:none!important}
 /* navigation: 5 tabs + More */
 #nav button#moreBtn{flex:none;display:flex;align-items:center;gap:7px;color:#fff;font:600 14px Inter;padding:9px 14px;border-radius:999px;background:rgba(255,255,255,.14);border:0;cursor:pointer;min-height:0;box-shadow:none}
@@ -419,7 +429,7 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 
 @media(min-width:601px){.stack td select{min-width:130px}}
 /* ⓘ info buttons */
-.ib{display:inline-grid;place-items:center;width:22px;height:22px;min-height:0!important;padding:0!important;margin-left:6px;border-radius:50%;border:1px solid var(--line);background:var(--soft);color:var(--blue);font:700 12px Inter;vertical-align:middle;cursor:pointer;position:relative}
+.ib{display:inline-grid;place-items:center;width:18px;height:18px;min-width:0!important;min-height:0!important;padding:0!important;margin-left:6px;border-radius:50%;border:1.5px solid var(--mut);background:transparent!important;box-shadow:none!important;color:var(--mut);font:italic 800 11px Georgia,'Times New Roman',serif;line-height:1;flex:none;vertical-align:middle;cursor:pointer;position:relative}
 .ib::after{content:"";position:absolute;inset:-11px}
 .lt{display:flex;align-items:center;gap:0;flex-wrap:wrap}.rulestbl td{vertical-align:top}
 .ihelp{font-size:13px;font-weight:500;line-height:1.45;color:var(--mut);background:var(--soft);border-radius:10px;padding:8px 10px;margin-top:6px}
@@ -457,7 +467,7 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 .today-more>*{margin:0!important}
 .today-more>.card,.today-more>details.card{box-shadow:none;border:1px solid var(--line)}
 /* Smart suggestions deck (phones) */
-#smartCard.deck #smart{position:relative;touch-action:pan-y}
+#smartCard.deck #smart{position:relative;touch-action:none;user-select:none;-webkit-user-select:none}
 #smartCard.deck .sg{display:none}
 #smartCard.deck .sg.deck-on{display:block;position:relative;z-index:2;transition:transform .2s ease-out}
 #smartCard.deck .sg.deck-drag{transition:none}
@@ -504,7 +514,23 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 .vs-kv>span{display:block;min-width:0}
 .vs-kv b{display:block;font-size:23px;line-height:1.2;color:#fff;overflow-wrap:anywhere;font-family:'Space Grotesk',Inter,system-ui,sans-serif}
 .vs-kv b.vs-long{font-size:16px}
-@media(min-width:900px){.vstack:not(.vs-list):not(.vs-off)>details{max-width:480px}.vstack:not(.vs-list):not(.vs-off)>details.vs-edge:not([open]){max-width:calc(480px - var(--i) * 24px)}.vstack:not(.vs-list):not(.vs-off)>details.vs-front:not([open])>summary{min-height:200px!important}.vs-ctl{max-width:480px}}
+@media(min-width:900px){.vstack:not(.vs-list):not(.vs-off)>details{max-width:760px}.vstack:not(.vs-list):not(.vs-off)>details.vs-edge:not([open]){max-width:calc(760px - var(--i) * 34px);height:34px}.vstack:not(.vs-list):not(.vs-off)>details.vs-edge:not([open])>summary{font-size:11.5px!important;padding:3px 16px 0!important}
+ .vstack:not(.vs-list):not(.vs-off)>details.vs-front:not([open])>summary{min-height:250px!important;padding:20px 22px!important}
+ .vstack:not(.vs-list):not(.vs-off)>details.vs-front:not([open])>summary>span:first-child{font-size:24px}
+ .vstack:not(.vs-list):not(.vs-off)>details.vs-front .vs-kv b{font-size:28px}
+ .vstack:not(.vs-list):not(.vs-off)>details.vs-front.vs-haspv:not([open])>summary{grid-template-columns:minmax(0,1fr) auto minmax(0,1.05fr);column-gap:22px;align-content:stretch}
+ .vstack:not(.vs-list):not(.vs-off)>details.vs-front.vs-haspv:not([open])>summary>span:first-child{grid-column:1;grid-row:1}
+ .vstack:not(.vs-list):not(.vs-off)>details.vs-front.vs-haspv:not([open])>summary .vs-n{grid-column:2;grid-row:1}
+ .vstack:not(.vs-list):not(.vs-off)>details.vs-front.vs-haspv:not([open])>summary .vs-kv{grid-column:1/3;grid-row:2}
+ .vstack:not(.vs-list):not(.vs-off)>details.vs-front.vs-haspv:not([open])>summary .vs-go{grid-column:1/3;grid-row:3}
+ .vstack:not(.vs-list):not(.vs-off)>details.vs-front.vs-haspv:not([open])>summary .vs-pv{display:block;grid-column:3;grid-row:1/4;align-self:start}
+ .vs-ctl{max-width:760px}}
+.vstack .vs-pv{display:none;background:rgba(0,0,0,.18);border-radius:14px;padding:12px 14px;font-weight:500;font-size:14px;color:#fff}
+.vs-pvh{display:block;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;opacity:.85;margin-bottom:4px}
+.vs-pvr{display:flex;justify-content:space-between;gap:10px;padding:7px 0 3px;border-top:1px solid rgba(255,255,255,.16)}.vs-pvh+.vs-pvr{border-top:0}
+.vs-pvr>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.vs-pvr b{white-space:nowrap}
+.vs-pvb{display:block;height:5px;border-radius:5px;background:rgba(255,255,255,.2);margin:3px 0 2px}.vs-pvb i{display:block;height:100%;border-radius:5px;background:#fff}
+.vstack details.vs-front[open] .vs-pv{display:none!important}
 .vs-kv i{display:block;font-style:normal;font-size:11.5px;color:rgba(255,255,255,.88);margin-top:1px}
 .vstack:not(.vs-list):not(.vs-off)>details.vs-front>summary .vs-go{display:block;grid-column:1/-1}
 .vs-go .vs-openl{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:10px;background:rgba(255,255,255,.95);color:#141614;font-weight:800;font-size:14px}
@@ -577,7 +603,7 @@ details.subfold>summary .sfh{font-weight:500;font-size:13px;color:var(--mut);mar
 .esop-form{grid-template-columns:repeat(auto-fill,minmax(210px,1fr))!important;align-items:end}
 table.rulestbl a{color:var(--ink);text-decoration:underline dotted;text-underline-offset:3px}
 table.rulestbl td{white-space:normal!important;overflow-wrap:anywhere}table.rulestbl td.n{min-width:96px;text-align:right}
-@media(max-width:480px){#themeBtn{display:none!important}#themeBtn2 span{display:inline!important}}
+#themeBtn2{display:none!important}
 @media(max-width:400px){header h1{font-size:17px}}
 #profStrip{position:relative;z-index:5;display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 14px;background:linear-gradient(90deg,#3157ff22,#8b5cf622);border-bottom:1px solid var(--line);font-size:14px}
 #profSwitch{display:grid;gap:4px;padding:4px 0 8px;border-bottom:1px solid var(--line);margin-bottom:6px;grid-column:1/-1}
@@ -734,14 +760,21 @@ body.hidemoney header .bar #hideBtn{background:var(--ctrl-accent)!important;colo
 }
 /* bottom menu labels on small phones */
 @media(max-width:380px){#nav a span,#nav #moreBtn span{font-size:10.5px;letter-spacing:-.2px}#nav a,#nav #moreBtn{padding-inline:2px!important}}
+
+/* new logo mark */
+header .logo.brandlogo{background:none!important;box-shadow:none!important;padding:0;overflow:visible}
+header .logo.brandlogo::before,header .logo.brandlogo::after{display:none!important;content:none!important}
+header .logo.brandlogo svg{visibility:visible!important;opacity:1!important;width:100%;height:100%;display:block}
+.ib[aria-expanded=true]{border-color:light-dark(#527900,#c5fa54);color:light-dark(#527900,#c5fa54)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<div id="gate" class="gate"><div class="gatecard" id="gateBody"><h2>CTRL + Fin</h2><p class="muted">Loading…</p></div></div>
+<div id="gate" class="gate loading"><div class="gate-wrap"><div class="gate-brand"><span class="gate-mark"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#C8F52A"/><path d="M68 25H35A13 13 0 0 0 22 38V61A13 13 0 0 0 35 74H53M62 33V67M43 50.5H81" fill="none" stroke="#0B0B0B" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="gate-wm">CTRL<b>+</b>Fin</div><div class="gate-tag">Master your money</div></div><div class="gatecard" id="gateBody"><div class="boot" role="status" aria-label="Loading"><span class="boot-mark"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#C8F52A"/><path d="M68 25H35A13 13 0 0 0 22 38V61A13 13 0 0 0 35 74H53M62 33V67M43 50.5H81" fill="none" stroke="#0B0B0B" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="boot-dots"><i></i><i></i><i></i></span></div></div></div></div>
+<script>(()=>{const g=document.getElementById("gate"),b=document.getElementById("gateBody");new MutationObserver(()=>{if(!b.querySelector(".boot"))g.classList.remove("loading")}).observe(b,{childList:true})})()</script>
 <header class="top">
   <div class="bar" style="position:relative">
-    <div class="logo"><svg width="22" height="22" viewBox="0 0 24 24"><path d="M3 20 L10 8 L14 14 L17 10 L21 20 Z" fill="#3157ff"/><path d="M17 10 L17 4 L21 5.5 L17 7" fill="#ffb703"/></svg></div>
+    <div class="logo brandlogo"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#C8F52A"/><path d="M68 25H35A13 13 0 0 0 22 38V61A13 13 0 0 0 35 74H53M62 33V67M43 50.5H81" fill="none" stroke="#0B0B0B" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
     <h1>CTRL + Fin</h1>
     <div class="lvl"><div class="t"><span id="lvlName">Level 1</span><b id="lvlXp">0 XP</b></div><div class="xp"><i id="xpBar" style="width:0"></i></div></div>
     <span class="today" id="todayDate"></span>
@@ -1226,7 +1259,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-05c</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-05d</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -1359,8 +1392,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-05c"></script>
-<script src="shim.js?v=2026-12-05c"></script>
-<script src="app.js?v=2026-12-05c"></script>
+<script src="config.js?v=2026-12-05d"></script>
+<script src="shim.js?v=2026-12-05d"></script>
+<script src="app.js?v=2026-12-05d"></script>
 </body>
 </html>
