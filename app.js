@@ -4352,11 +4352,12 @@ function vsLayout(st){
   let ctl=st.nextElementSibling?.classList.contains('vs-ctl')?st.nextElementSibling:null;
   if(!ctl){ctl=document.createElement('div');ctl.className='vs-ctl';ctl.innerHTML=`<b class="vs-next"></b><div class="vs-dots" role="group" aria-label="Choose a card"></div><span class="vs-count" aria-live="polite"></span><button type="button" class="linkbtn vs-listbtn"></button>`;st.after(ctl)}
   ctl.hidden=L.length<2;
-  [...st.children].forEach(d=>{if(d.tagName!=='DETAILS')return;d.classList.remove('vs-front','vs-edge','vs-hid');d.style.removeProperty('--i');d.style.order='';d.style.removeProperty('--c1');d.style.removeProperty('--c2')});
+  [...st.children].forEach(d=>{if(d.tagName!=='DETAILS')return;d.classList.remove('vs-front','vs-edge','vs-hid');d.style.removeProperty('--i');d.style.order='';d.style.removeProperty('background-image')});
   if(L.length<2)return;
   let fi=Math.max(0,L.findIndex(d=>vsKey(d)===VS[name]));
   const ord=L.slice(fi).concat(L.slice(0,fi));
-  ord.forEach((d,i)=>{const [c1,c2]=vsColor(d);d.style.setProperty('--c1',c1);d.style.setProperty('--c2',c2);
+  ord.forEach((d,i)=>{if(!d.dataset.vsc){const [c1,c2]=vsColor(d);d.dataset.vsc=1;d.style.setProperty('--c1',c1);d.style.setProperty('--c2',c2)}const cc=d.style.getPropertyValue('--c1'),c2c=d.style.getPropertyValue('--c2');
+    if(!list&&(i===0||(i<=3&&!d.open)))d.style.setProperty('background-image',`linear-gradient(135deg,${cc},${c2c})`,'important');
     if(!list){if(i===0){d.classList.add('vs-front');d.style.order=100}else if(d.open){d.style.order=100+i}else if(i<=3){d.classList.add('vs-edge');d.style.setProperty('--i',i);d.style.order=100-i}else d.classList.add('vs-hid')}
     const sm=d.querySelector(':scope>summary');if(!sm)return;
     let n=sm.querySelector(':scope>.vs-n');if(!n){n=document.createElement('span');n.className='vs-n';sm.querySelector(':scope>span')?.after(n)}
@@ -4394,7 +4395,7 @@ document.addEventListener('keydown',e=>{const st=e.target.closest?.('.vstack.vs-
   document.addEventListener('pointerdown',e=>{const st=e.target.closest?.('.vstack.vs-live');if(!st||e.button>0||e.target.closest('button,a,input,select,textarea,label'))return;g={st,y:e.clientY,x:e.clientX,id:e.pointerId,on:false,f:st.querySelector(':scope>.vs-front')}});
   document.addEventListener('pointermove',e=>{if(!g||e.pointerId!==g.id)return;const dy=e.clientY-g.y;
     if(!g.on&&Math.abs(dy)>10&&Math.abs(dy)>Math.abs(e.clientX-g.x)){g.on=true;g.f?.classList.add('vs-drag')}
-    if(g.on&&g.f&&!matchMedia('(prefers-reduced-motion:reduce)').matches)g.f.style.transform=`translateY(${Math.max(-90,Math.min(90,dy))}px) scale(${1-Math.min(Math.abs(dy),90)/900})`});
+    if(g.on&&g.f&&!matchMedia('(prefers-reduced-motion:reduce)').matches)g.f.style.transform=`translateY(${Math.max(-36,Math.min(36,dy*.4))}px) scale(${1-Math.min(Math.abs(dy),90)/1200})`});
   const end=e=>{if(!g)return;const dy=e.clientY-g.y,{st,on,f}=g;g=null;if(f){f.classList.remove('vs-drag');f.style.transform=''}
     if(on){st._dragged=true;setTimeout(()=>st._dragged=false,60);if(Math.abs(dy)>45)vsGo(st,dy<0?1:-1)}};
   document.addEventListener('pointerup',end);document.addEventListener('pointercancel',end);
