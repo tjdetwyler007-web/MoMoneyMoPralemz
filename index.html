@@ -610,6 +610,7 @@ table.rulestbl td{white-space:normal!important;overflow-wrap:anywhere}table.rule
 #profSwitch button{text-align:left;background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:10px;min-height:36px;padding:4px 10px;font-weight:600}
 #profSwitch button.on{background:var(--soft);border-color:var(--blue,#3157ff)}
 body.corp header .bar{background:linear-gradient(135deg,#1b2b6b,#5b3cc4)}
+#dataBody .dgrp{border-top:1px solid var(--line,#e6e6e6);padding-top:12px;margin-top:12px}#dataBody .dgrp:first-child{border:0;margin:0;padding:0}#dataBody .dbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 6px}#dataBody .dbtns button{width:100%}.danger,#wpGo{background:#d92d3a!important;color:#fff!important;border-color:#d92d3a!important}.danger:disabled,#wpGo:disabled{opacity:.45}#dataBody .dangerline{color:#d92d3a!important;border-color:#d92d3a!important;width:100%}#wipeDlg{max-width:460px}#wpLogin{width:22px!important;height:22px!important;min-height:0!important;min-width:0!important;flex:none;padding:0!important;accent-color:#d92d3a}
 </style>
 <style id="theme-css">
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
@@ -990,7 +991,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <div class="card" id="corpTax" hidden></div>
   <div class="vstack" data-vs="taxes" role="region" aria-label="Tax sections">
   <details class="card acc"><summary><span>Filing status</span><span class="acc-s">set each year as you go</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="scroll" id="taxMatrix"></div></div></details>
-  <details class="card acc"><summary><span>Slips &amp; receipts</span><span class="acc-s">T4, T2202, RRSP, FHSA and more</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+  <details class="card acc" id="slipsCard"><summary><span>Slips &amp; receipts</span><span class="acc-s">T4, T2202, RRSP, FHSA and more</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <div class="row" style="margin-bottom:10px"><label style="max-width:160px">Tax year<select id="taxYear"></select></label><button type="button" class="editBtn" data-edit="slipList" aria-pressed="false">Edit</button></div>
     <div class="grid g2">
       <div><div class="drop" id="slipDrop"><b>Drop slips here</b><br><span class="small muted">PDF or a clear photo. The AI reads the box amounts. The original file is kept privately in Your documents; your SIN and account numbers are never copied into the app's data.</span><input type="file" id="slipIn" multiple accept=".pdf,image/*" style="max-width:300px;margin:10px auto 0"></div><p class="small muted" id="slipMsg"></p></div>
@@ -998,7 +999,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     </div>
     <div class="grid g3" id="slipTotals" style="margin:12px 0"></div>
     <div class="grp-b" id="slipList" style="padding:0"></div></div></details>
-  <details class="card acc"><summary><span>How to get filed: step by step</span><span class="acc-s">8 steps</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><ol class="guide"><li><b>Get your slips from CRA</b><div class="small muted">Sign in to CRA My Account (each of you, and My Business Account for the corporation). Under Tax information slips, download every T4, T5, T2202, RRSP and FHSA slip for each missing year. Upload them here so the app can check them.</div></li><li><b>Book one CPA for all three</b><div class="small muted">One accountant for TJ, Ola and the corporation keeps everything consistent. Send them the CPA package (button above) before the first meeting.</div></li><li><b>Decide on the Voluntary Disclosures Program</b><div class="small muted">Ask the CPA whether to file normally or through the VDP (Form RC199). Applying before CRA contacts you can reduce penalties and some interest.</div></li><li><b>File the oldest year first</b><div class="small muted">TJ: 2024, then 2025. Ola: 2023, 2024, then 2025, claiming her tuition credits and student loan interest. The corporation: every overdue T2, its Ontario annual return, and any HST returns.</div></li><li><b>Record the corporation's tax as a shareholder loan</b><div class="small muted">If TJ pays the corporation's tax personally, the CPA should record it as a loan to the corporation so it can be repaid to him tax-free later.</div></li><li><b>Pay or set up a payment arrangement</b><div class="small muted">Pay what you can as each assessment arrives. For the rest, set up a CRA payment arrangement in My Account so collections stay calm.</div></li><li><b>Update the app from each Notice of Assessment</b><div class="small muted">Mark each year Assessed above, update the CRA balances under Debts & goals, and note your RRSP, TFSA and FHSA room for next year's plan.</div></li><li><b>Stay current from now on</b><div class="small muted">Deadlines: April 30 for both of you (June 15 to file if self-employed, but any balance is still due April 30); the corporation's T2 is due 6 months after its year-end. Upload slips here each February to March as they arrive.</div></li></ol></div></details>
+  <details class="card acc" id="taxStepsCard"><summary><span>How to get filed: step by step</span><span class="acc-s">8 steps</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><ol class="guide" id="taxSteps"><li><b>Get your slips from CRA</b><div class="small muted">Sign in to CRA My Account (each of you, and My Business Account for the corporation). Under Tax information slips, download every T4, T5, T2202, RRSP and FHSA slip for each missing year. Upload them here so the app can check them.</div></li><li><b>Book one CPA for all three</b><div class="small muted">One accountant for TJ, Ola and the corporation keeps everything consistent. Send them the CPA package (button above) before the first meeting.</div></li><li><b>Decide on the Voluntary Disclosures Program</b><div class="small muted">Ask the CPA whether to file normally or through the VDP (Form RC199). Applying before CRA contacts you can reduce penalties and some interest.</div></li><li><b>File the oldest year first</b><div class="small muted">TJ: 2024, then 2025. Ola: 2023, 2024, then 2025, claiming her tuition credits and student loan interest. The corporation: every overdue T2, its Ontario annual return, and any HST returns.</div></li><li><b>Record the corporation's tax as a shareholder loan</b><div class="small muted">If TJ pays the corporation's tax personally, the CPA should record it as a loan to the corporation so it can be repaid to him tax-free later.</div></li><li><b>Pay or set up a payment arrangement</b><div class="small muted">Pay what you can as each assessment arrives. For the rest, set up a CRA payment arrangement in My Account so collections stay calm.</div></li><li><b>Update the app from each Notice of Assessment</b><div class="small muted">Mark each year Assessed above, update the CRA balances under Debts & goals, and note your RRSP, TFSA and FHSA room for next year's plan.</div></li><li><b>Stay current from now on</b><div class="small muted">Deadlines: April 30 for both of you (June 15 to file if self-employed, but any balance is still due April 30); the corporation's T2 is due 6 months after its year-end. Upload slips here each February to March as they arrive.</div></li></ol></div></details>
   <details class="card acc" data-acck="taxdocs"><summary><span>📁 Tax documents</span><span class="acc-s" id="sumTaxDocs">slips and CRA papers by year</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <p class="small muted" style="margin:0 0 10px">Your slips (added above) and CRA papers: notices of assessment, statements of account, letters and the corporation's T2. Same files as <a href="#import">Your documents</a>, so deleting here deletes there too.</p>
     <div class="form">
@@ -1114,7 +1115,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <p class="small muted" style="margin:8px 0 0">Write down each time you add money to (or take money out of) an investment account. That's how we tell real growth apart from your own deposits. After you buy something with a deposit, add or update it in Our holdings.</p>
     <div class="scroll" id="cList" style="margin-top:12px"></div>
   </div></details>
-  <details class="card acc" id="ladderCard" data-jump="Next steps"><summary><span>Where our money goes next</span><span class="acc-s" id="sumLadder"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><p class="small muted" style="margin-top:0">The order most families follow: protect yourselves first, then clear expensive debt, then save and invest. It moves forward as your numbers change.</p><div class="steps" id="ladder"></div></div></details>
+  <details class="card acc" id="ladderCard" data-jump="Next steps"><summary><span>Where our money goes next</span><span class="acc-s" id="sumLadder"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><p id="ladderIntro" class="small muted" style="margin-top:0">The order most families follow: protect yourselves first, then clear expensive debt, then save and invest. It moves forward as your numbers change.</p><div class="steps" id="ladder"></div></div></details>
   <details class="card acc" id="profCard" data-jump="Profile"><summary><span>Investor profile &amp; goal strategies</span><span class="acc-s" id="sumProfile"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="grid g2">
     <details class="subfold" data-sf="inv-profile"><summary>Our investor profile</summary><div id="riskQuiz"></div><div id="riskOut"></div></details>
     <details class="subfold" data-sf="inv-buckets"><summary>Each goal gets its own strategy</summary><div class="list" id="buckets"></div></details>
@@ -1259,7 +1260,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-05d</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-05f</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -1269,9 +1270,19 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     </form>
     <button id="signOut" class="ghost">Sign out</button>
   </div></details>
+  <details class="card acc" id="dataCard" data-jump="Your data"><summary><span>Your data</span><span class="acc-s" id="sumData">download a copy or delete it</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b" id="dataBody"></div></details>
 </section>
 </main>
 
+<dialog id="wipeDlg"><div class="dlg">
+  <h2 style="font-size:24px;margin:0 0 6px" id="wpTitle">Delete all our data?</h2>
+  <div class="small" id="wpWhat"></div>
+  <button type="button" class="ghost" id="wpDl" style="width:100%;margin:12px 0">⬇ Download a copy first</button>
+  <label class="small hh" id="wpLoginRow" style="display:flex;gap:10px;align-items:flex-start;margin:0 0 12px"><input type="checkbox" id="wpLogin" style="width:20px;min-height:0;margin-top:2px"> <span>Also delete my login (<b id="wpEmail"></b>). Your partner's login stays until they delete it.</span></label>
+  <label class="small" for="wpType" style="display:block"><span style="display:block;margin-bottom:6px">Type <b style="display:inline">DELETE</b> to confirm</span><input id="wpType" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="DELETE"></label>
+  <p class="small" id="wpMsg" style="margin:10px 0 0;min-height:1em" role="status"></p>
+  <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" class="ghost" id="wpCancel">Cancel</button><button type="button" id="wpGo" class="danger" disabled>Delete forever</button></div>
+</div></dialog>
 <dialog id="debtDlg"><form class="dlg" id="debtForm">
   <h2 style="font-size:26px" id="dfTitle">Add a debt</h2>
   <div class="form">
@@ -1392,8 +1403,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-05d"></script>
-<script src="shim.js?v=2026-12-05d"></script>
-<script src="app.js?v=2026-12-05d"></script>
+<script src="config.js?v=2026-12-05f"></script>
+<script src="shim.js?v=2026-12-05f"></script>
+<script src="app.js?v=2026-12-05f"></script>
 </body>
 </html>

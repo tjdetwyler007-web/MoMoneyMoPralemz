@@ -201,7 +201,7 @@ function render(){
   if(!S.loaded) return;
   applyEst();fillPayPickers();
   applyPendingIfDue();syncBudgetSnap();quarterReminder();autoTickTasks();taskReminders();esopAutoLog();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
-  renderLevel();try{renderProfileUI();syncStanding()}catch(e){console.warn(e)}try{sendRuleBase()}catch(e){}setTimeout(()=>{try{applyWFold();applySubfolds();buildJump();vsAll()}catch(e){console.warn(e)}},0);
+  renderLevel();try{renderDataCard()}catch(e){}try{renderProfileUI();syncStanding()}catch(e){console.warn(e)}try{sendRuleBase()}catch(e){}setTimeout(()=>{try{applyWFold();applySubfolds();buildJump();vsAll()}catch(e){console.warn(e)}},0);
   const v=(location.hash.slice(1))||'today';
   if(LITE&&!['today','plan'].includes(v)){location.hash='#today';return}
   if(v==='today'||!VIEWS.includes(v)) {renderToday();try{CORP?renderCorpToday():renderCorpsHome()}catch(e){console.warn(e)}}
@@ -1077,10 +1077,30 @@ const QUIZ=[
  ['q3','How secure is our future income?',['Uncertain','Fairly stable','Very secure (e.g. Ola as staff surgeon)']],
  ['q4','For money we won\'t touch for 15+ years, we care most about…',['Protecting it','A balance of growth and safety','Maximum long-term growth']]
 ];
+const QUIZ_CORP=[
+ ['q1','If the corporation\'s investments fell 30% in a year, it would…',['Sell to stop the losses','Hold and wait','Invest more while prices are low']],
+ ['q2','When might the corporation need this money?',['Within 2 years (costs, taxes)','In 3–10 years (equipment, expansion)','Not for 10+ years (your retirement)']],
+ ['q3','How steady is the business\'s income?',['Uneven or just starting','Fairly steady','Very steady contracts']],
+ ['q4','For money it won\'t need for 10+ years, what matters most?',['Protecting it','A balance of growth and safety','Maximum long-term growth']]
+];
+const quizQ=()=>CORP?QUIZ_CORP:QUIZ;
 const PROFILES=[[6,'Conservative',40],[8,'Balanced',60],[10,'Growth',80],[12,'Aggressive growth',95]];
-function riskProfile(){const r=S.invest.risk||{};const vals=QUIZ.map(q=>+r[q[0]]||0);if(vals.some(v=>!v))return null;const s=vals.reduce((a,b)=>a+b,0);const p=PROFILES.find(x=>s<=x[0]);return {score:s,name:p[1],equity:p[2]}}
+function riskProfile(){const r=S.invest.risk||{};const vals=quizQ().map(q=>+r[q[0]]||0);if(vals.some(v=>!v))return null;const s=vals.reduce((a,b)=>a+b,0);const p=PROFILES.find(x=>s<=x[0]);return {score:s,name:p[1],equity:p[2]}}
 const yrsUntil=y=>Math.max(0,y-new Date().getFullYear());
-function ladder(){
+function ladderCorp(){
+  const cra=S.debts.filter(d=>d.kind==='tax'&&(+d.balance||0)>0),other=S.debts.filter(d=>d.kind!=='tax'&&(+d.balance||0)>0),P=profMeta(PROFILE);
+  const ty=Object.entries(S.taxstatus||{}).filter(([k])=>k.startsWith('Corporation-')),current=ty.length&&ty.every(([,v])=>/Filed|Assessed|Not required/.test(v));
+  const float=(S.accounts||[]).reduce((a,x)=>a+(+x.balance||0),0),costs=(S.settings?.fixed||[]).reduce((a,f)=>a+(+f.amount||0),0);
+  return [
+   ['Get current with CRA','Every overdue T2 and HST return filed. Mark each year under Taxes, Filing status.',!!current],
+   ['Set aside the tax you owe','Corporate tax and HST owing, kept in their own savings account so it is never spent.',current&&!cra.length],
+   ['Keep an operating float','About 3 months of running costs in a business savings account.',costs>0&&float>=3*costs],
+   ['Pay down corporate debts','Including any shareholder loan the corporation owes you.',!other.length&&!cra.length],
+   ['Pay yourself','Salary or dividends, as planned with your accountant. Log them under Taxes.',(S.payouts||[]).length>0],
+   ['Invest retained earnings','Keep passive income under $50,000 a year to protect the small-business tax rate.',false]
+  ];
+}
+function ladder(){if(CORP)return ladderCorp();
   const g=id=>S.goals.find(x=>x.id===id)||{};
   const cards=S.debts.filter(d=>d.kind==='card'&&(+d.balance||0)>0),cra=S.debts.filter(d=>d.kind==='tax'&&(+d.balance||0)>0);
   const em=g('emergency'),fh=(+g('fhsa-tj').current||0)+(+g('fhsa-ola').current||0),fht=(+g('fhsa-tj').target||0)+(+g('fhsa-ola').target||0);
@@ -1102,13 +1122,18 @@ function renderInvest(){
   $('#ladder').innerHTML=L.map((s,i)=>`<div class="step ${s[2]?'done':i===cur?'now':''}"><div class="yr">Step ${i+1}</div><div class="dot"></div><div><b>${esc(s[0])}</b>${i===cur?' <span class="pill p-y">You are here</span>':s[2]?' <span class="pill p-g">Done</span>':''}<div class="small muted">${esc(s[1])}</div></div></div>`).join('');
   const r=S.invest.risk||{};
   {
-    $('#riskQuiz').innerHTML=QUIZ.map(q=>`<fieldset style="border:0;padding:0;margin:0 0 12px"><legend style="font-weight:700;margin-bottom:6px">${esc(q[1])}</legend><div class="chips">${q[2].map((o,i)=>`<button type="button" class="${+r[q[0]]===i+1?'pri':'ghost'}" data-rq="${q[0]}" data-rv="${i+1}">${esc(o)}</button>`).join('')}</div></fieldset>`).join('');
+    $('#riskQuiz').innerHTML=quizQ().map(q=>`<fieldset style="border:0;padding:0;margin:0 0 12px"><legend style="font-weight:700;margin-bottom:6px">${esc(q[1])}</legend><div class="chips">${q[2].map((o,i)=>`<button type="button" class="${+r[q[0]]===i+1?'pri':'ghost'}" data-rq="${q[0]}" data-rv="${i+1}">${esc(o)}</button>`).join('')}</div></fieldset>`).join('');
   }
   const p=riskProfile();
-  $('#riskOut').innerHTML=p?`<div class="wi"><div class="small muted">Your long-term profile</div><div class="res">${esc(p.name)}</div><div class="small">Example long-term mix: about <b>${p.equity}% stocks / ${100-p.equity}% bonds and cash</b>. This applies only to retirement money, not the house fund.</div></div>`:'<p class="small muted">Answer all four to see your profile. The AI coach uses it.</p>';
+  $('#riskOut').innerHTML=p?`<div class="wi"><div class="small muted">${CORP?'The corporation\'s long-term profile':'Your long-term profile'}</div><div class="res">${esc(p.name)}</div><div class="small">Example long-term mix: about <b>${p.equity}% stocks / ${100-p.equity}% bonds and cash</b>. ${CORP?'This applies only to money the corporation won\'t need for 10+ years, not the float or the tax reserve.':'This applies only to retirement money, not the house fund.'}</div></div>`:'<p class="small muted">Answer all four to see your profile. The AI coach uses it.</p>';
   const g=id=>S.goals.find(x=>x.id===id)||{};
   const eq=p?p.equity:null;
-  const B=[
+  const B=CORP?[
+   ['#3fbf5f','Operating float','Now','Business savings or HISA','3 months of running costs. 0% stocks: bills and payroll come from here.'],
+   ['#ff5d73','Tax reserve','Until paid','Its own HISA','Corporate tax and HST you owe, set aside. Never invested.'],
+   ['#ffb703','Retained earnings, medium term','3–10 yrs','GICs, bond ETFs','Money for equipment or expansion: safer investments or a cautious mix.'],
+   ['#3157ff','Long-term, for your retirement','10+ yrs','Corp investment account',eq?`About ${eq}% stocks for the corporation's ${p.name} profile, low-fee and diversified. Keep passive income under $50,000 a year to protect the small-business tax rate.`:'Mostly diversified stock index funds. Take the corporation\'s profile quiz to tune it. Keep passive income under $50,000 a year.']
+  ]:[
    ['#3fbf5f','Emergency fund','Now',`${$m(g('emergency').current)} of ${$m(g('emergency').target)}`,'High-interest savings (like your EQ account). 0% stocks: it must be there when you need it.'],
    ['#ffb703','House','~2029 · '+yrsUntil(2029)+' yrs',`${$m((+g('house').current||0)+(+g('fhsa-tj').current||0)+(+g('fhsa-ola').current||0))} of ${$m(g('house').target)}`,'Short horizon, so keep it safe: HISA ETFs, GICs or money-market funds inside your FHSAs. A market drop in 2028 could delay the purchase.'],
    ['#3157ff','TJ retirement','2045 · '+yrsUntil(2045)+' yrs','RRSP + TFSA',eq?`Long horizon: about ${eq}% stocks for your ${p.name} profile, broadly diversified and low-fee.`:'Long horizon: mostly diversified stock index funds. Take the profile quiz to tune it.'],
@@ -1120,8 +1145,13 @@ function renderInvest(){
   renderEsop();
   const ticks=S.invest.reviewed||{};
   renderInvCoach();
-  $('#reviewList').innerHTML=REVIEW.map(([cad,items])=>`<h3 style="margin-top:12px">${esc(cad)}</h3>`+items.map((t,i)=>{const id=cad[0]+i;return `<label class="task ${ticks[id]?'done':''}"><input type="checkbox" data-rv-id="${id}" ${ticks[id]?'checked':''}><span>${esc(t)}${ticks[id]?` <span class="muted small">· ${esc(ticks[id])}</span>`:''}</span></label>`}).join('')).join('');
+  $('#reviewList').innerHTML=(CORP?REVIEW_CORP:REVIEW).map(([cad,items])=>`<h3 style="margin-top:12px">${esc(cad)}</h3>`+items.map((t,i)=>{const id=cad[0]+i;return `<label class="task ${ticks[id]?'done':''}"><input type="checkbox" data-rv-id="${id}" ${ticks[id]?'checked':''}><span>${esc(t)}${ticks[id]?` <span class="muted small">· ${esc(ticks[id])}</span>`:''}</span></label>`}).join('')).join('');
 }
+const REVIEW_CORP=[
+ ['Monthly',['Books up to date: bank and card transactions sorted','HST collected is set aside','Operating float still covers 3 months']],
+ ['Quarterly',['Corporate tax instalments, if CRA asked for them','HST return, if you file quarterly','Passive income so far this year vs $50,000','Rebalance if any investment type is 5%+ off target']],
+ ['Yearly',['T2 due 6 months after year-end; tax owing due 2–3 months after','T4 and T5 slips by the end of February','Salary vs dividend mix with your accountant','Minute book: record dividends and resolutions','Corporate-owned insurance still fits']]
+];
 const REVIEW=[
  ['Monthly',['Cash flow: did we hit the monthly spending budget?','Debt balances updated and the extra payment made','Automatic contributions went in (FHSA, TFSA, RRSP)','Read the AI market review: anything that changes our plan?']],
  ['Quarterly',['Allocation drift: rebalance if any asset type is 5%+ off target','Fees: are we paying more than ~0.25% a year on funds?','Top investors\' 13F filings: themes worth researching','HISA and GIC rates: is the house money earning a competitive rate?']],
@@ -1632,8 +1662,8 @@ const SLIPTYPES=['T4','T4A','T5','T3','T5008','T2202','RRSP receipt','FHSA (T4FH
 const KEYBOX={T4:{'14':'Employment income','22':'Income tax deducted','16':'CPP contributions','18':'EI premiums','20':'RPP contributions','44':'Union / professional dues','52':'Pension adjustment'},T2202:{'23':'Tuition (eligible)','24':'Months part-time','25':'Months full-time'},T5:{'13':'Interest','24':'Eligible dividends','18':'Capital gains dividends'},'RRSP receipt':{amount:'Contribution'},'FHSA (T4FHSA)':{amount:'Contribution'}};
 const EXPECTED={TJ:[['T4','T4 from BMO (and any other employer)'],['RRSP receipt','RRSP receipts, including ESOP RRSP contributions'],['T5','T5 for bank interest or dividends over $50'],['FHSA (T4FHSA)','FHSA slip, from the year you open one'],['Donation receipt','Donation receipts (optional)']],
  Ola:[['T4','T4 from the hospital / residency program'],['T2202','T2202 tuition slips from medical school (unused credits carry forward)'],['Student loan interest','Interest paid on government student loans (NSLSC / OSAP)'],['Professional dues receipt','CPSO, OMA/PARO or CMPA receipts not already on the T4 (box 44)'],['FHSA (T4FHSA)','FHSA slip, from the year she opens one']],
- Corporation:[['Financial statements','Financial statements from your accountant (year-end)'],['T2','T2 corporate return and schedules'],['HST return','HST returns, if registered'],['T4/T5 summary','T4 or T5 summary for what the corporation paid you'],['CRA notice','CRA notices of assessment and letters'],['Other','Bank statements, invoices and receipts for the fiscal year']]};
-let taxWho='TJ',taxYear='2025';
+ Corporation:[['Bank statements','Bank and credit card statements, every month of the year'],['Receipts','Receipts for expenses (keep 6 years)'],['Financial statements','Financial statements from your accountant (year-end)'],['T2','T2 corporate return and schedules'],['HST return','HST returns, if registered'],['T4/T5 summary','T4 or T5 summary for what the corporation paid you'],['CRA notice','CRA notices of assessment and letters'],['Minute book','Minute book: dividend and director resolutions'],['Shareholder loan','Shareholder loan record: money in and out']]};
+let taxWho=CORP?'Corporation':'TJ',taxYear='2025';
 const slipKey=(w,y)=>w+'-'+y;
 function renderTaxes(){
   $$('#taxWho button').forEach(b=>b.classList.toggle('pri',b.dataset.tw===taxWho));
@@ -1647,7 +1677,7 @@ function renderTaxes(){
   const exp=[...(EXPECTED[taxWho]||[]),...(fromCorp.some(p=>p.type==='salary')?[['T4','T4 from your corporation (salary)']]:[]),...(fromCorp.some(p=>p.type==='dividend')?[['T5','T5 from your corporation (dividends)']]:[]),...((S.esop||[]).some(e=>e.person===taxWho&&(+e.split?.EPSP>0||e.matchAcct==='EPSP'))?[['T4PS','T4PS from the share plan (EPSP part)']]:[])];
   $('#slipExpected').innerHTML=exp.map(([t,label])=>{const ok=L.some(s=>s.type===t);return `<div class="task ${ok?'done':''}" style="cursor:default"><input type="checkbox" disabled ${ok?'checked':''} aria-label="${esc(label)}"><span>${esc(label)}</span></div>`}).join('');
   $('#slipList').innerHTML=L.length?L.map(s=>{const names=KEYBOX[s.type]||{};const rows=Object.entries(s.boxes||{}).slice(0,12).map(([b,v])=>`<div class="kv"><span>${esc(names[b]||(/^\d+$/.test(b)?'Box '+b:b))}</span><b>${typeof v==='number'?esc($c(v)):esc(String(v).slice(0,40))}</b></div>`).join('');
-    return `<div class="drow" style="--k:#3157ff"><div class="drow-h"><div><b>${esc(s.type)}</b> <span class="muted small">${esc(s.issuer||'')}</span></div><div class="chips">${s.fileId&&S.files.some(f=>f.id===s.fileId)?`<button type="button" class="ghost" data-fopen="${esc(s.fileId)}">View original</button>`:''}${X('slips/'+s.id,'slip')}</div></div><div class="slipg">${rows||'<span class="muted small">No amounts read</span>'}</div>${s.summary?`<div class="small muted">${esc(s.summary)}</div>`:''}</div>`}).join(''):`<p class="muted small">No slips saved for ${esc(taxWho)} ${esc(taxYear)} yet.</p>`;
+    return `<div class="drow" style="--k:#3157ff"><div class="drow-h"><div><b>${esc(s.type)}</b> <span class="muted small">${esc(s.issuer||'')}</span></div><div class="chips">${s.fileId&&S.files.some(f=>f.id===s.fileId)?`<button type="button" class="ghost" data-fopen="${esc(s.fileId)}">View original</button>`:''}${X('slips/'+s.id,'slip')}</div></div><div class="slipg">${rows||'<span class="muted small">No amounts read</span>'}</div>${s.summary?`<div class="small muted">${esc(s.summary)}</div>`:''}</div>`}).join(''):`<p class="muted small">${CORP?`No documents saved for ${esc(taxYear)} yet.`:`No slips saved for ${esc(taxWho)} ${esc(taxYear)} yet.`}</p>`;
   const inc=L.filter(s=>s.type==='T4').reduce((a,s)=>a+(+s.boxes?.['14']||0),0),ded=L.filter(s=>s.type==='T4').reduce((a,s)=>a+(+s.boxes?.['22']||0),0),rrsp=L.filter(s=>s.type==='RRSP receipt').reduce((a,s)=>a+(+s.boxes?.amount||0),0);
   $('#slipTotals').innerHTML=L.length?[['t3','Employment income',$m(inc)],['t1','Tax already deducted',$m(ded)],['t2','RRSP contributions',$m(rrsp)]].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])} · ${esc(taxYear)}</div><div class="v">${esc(t[2])}</div></div>`).join(''):'';
   renderTaxCoach();try{renderTaxDocs()}catch(e){console.warn(e)}
@@ -1801,7 +1831,7 @@ function accSums(){const set=(id,t)=>{const e=document.getElementById(id);if(e&&
     if(typeof esopValue==='function'){const L=S.esop||[];set('sumEsop',L.length?`${L.length} plan${L.length>1?'s':''} · ${$m(L.reduce((a,e)=>a+esopValue(e),0))}`:'tell us if you have one')}
     if(typeof ladder==='function'){const L=ladder(),i=L.findIndex(x=>!x[2]);set('sumLadder',i<0?'all done':`Step ${i+1}: ${L[i][0]}`)}
     if(typeof riskProfile==='function'){const p=riskProfile();set('sumProfile',p?p.name+' · '+p.equity+'% stocks long-term':'take the 4-question quiz')}
-    if(typeof REVIEW!=='undefined'){const r=Object.values(S.invest?.reviewed||{}).filter(Boolean).length,n=REVIEW.reduce((a,x)=>a+x[1].length,0);set('sumReview',`${r} of ${n} checked`)}
+    if(typeof REVIEW!=='undefined'){const r=Object.values(S.invest?.reviewed||{}).filter(Boolean).length,n=(CORP?REVIEW_CORP:REVIEW).reduce((a,x)=>a+x[1].length,0);set('sumReview',`${r} of ${n} checked`)}
     set('sumIncome',CORP?`${$m(b.income)}/mo revenue · ${$m(b.fixed)} costs`:`${$m(b.income)}/mo take-home · ${$m(b.fixed)} bills`);
     set('sumTransfers',b.useLimits?`${$m(b.plan)} of ${$m(Math.max(0,b.availGoals))} available`:`${$m(b.plan)}/mo · today ${$m(b.dailyStart)}`);
     set('sumCats',Object.keys(cb).length?`${Object.keys(cb).length} limits set`:'none set');
@@ -3807,6 +3837,53 @@ async function corpSetup(){if(!CORP||!S.canWrite)return;if(!S.settings){await wr
     await write('goals/emergency',{name:'Operating reserve (3–6 months of costs)',target:0,current:0,kind:'emergency'});await write('goals/house',{name:'Opportunity fund',target:0,current:0,kind:'opportunity'})}
   if(!(S.profiles||{})[PROFILE])await write('app/profiles',{[PROFILE]:{name:PROFS[PROFILE].name,owner:PROFS[PROFILE].owner,kind:PROFS[PROFILE].kind,status:PROFILE==='olacorp'?'planned':'inactive',yearEnd:'12-31',startYear:PROFILE==='olacorp'?2029:null,hst:'none'}},true)}
 /* header strip + More-menu switcher */
+
+/* ---------- Your data: download a copy, or delete it ---------- */
+const dataPrefix=()=>CORP?'p/'+PROFILE+'/':'';
+function myDocs(){const all=window.OMP?.data?.all?.()||{},pre=dataPrefix();return Object.fromEntries(Object.entries(all).filter(([k])=>pre?k.startsWith(pre):true))}
+function saveBlob(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
+const dataStamp=()=>todayStr();
+const dataName=()=>CORP?profMeta(PROFILE).name:(window.OMP?.data?.household?.().name||'Our household');
+const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
+function dataCounts(){const D=myDocs(),pre=dataPrefix(),n=re=>Object.keys(D).filter(k=>re.test(k.slice(pre.length))).length;
+  const tx=Object.entries(D).filter(([k])=>/^txns\//.test(k.slice(pre.length))).reduce((a,[,v])=>a+((v?.items)||[]).length,0);
+  return {docs:Object.keys(D).length,tx,months:n(/^txns\//),debts:n(/^debts\//),accounts:n(/^accounts\//),files:n(/^files\//),holdings:n(/^holdings\//)}}
+function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-05f',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
+  saveBlob(`ctrlfin-${CORP?PROFILE:'household'}-${dataStamp()}.json`,JSON.stringify(out,null,1),'application/json');toast('Downloaded your data')}
+function downloadCSV(){const D=myDocs(),pre=dataPrefix(),q=v=>{const t=String(v??'');return /[",\n]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t};
+  const rows=Object.entries(D).filter(([k])=>/^txns\//.test(k.slice(pre.length))).flatMap(([,v])=>(v?.items)||[]).sort((a,b)=>a.date<b.date?-1:1);
+  const csv=['Date,Description,Amount,Category,Account,Who',...rows.map(t=>[t.date,t.desc,t.amt,t.cat,t.acct,t.who].map(q).join(','))].join('\n');
+  saveBlob(`ctrlfin-${CORP?PROFILE:'household'}-transactions-${dataStamp()}.csv`,csv,'text/csv');toast(`Downloaded ${rows.length} transaction${rows.length===1?'':'s'}`)}
+function renderDataCard(){const el=$('#dataBody');if(!el)return;const c=dataCounts(),nm=dataName();
+  {const e=$('#sumData');if(e)e.textContent=`${c.docs} item${c.docs===1?'':'s'} · download or delete`}
+  el.innerHTML=`<div class="dgrp"><h3 style="font-size:16px;margin:0 0 4px">Download a copy</h3>
+   <p class="small muted" style="margin:0">${CORP?`Everything in ${esc(nm)}`:'Everything in your household, including the corporation profiles'}: ${pl(c.tx,'transaction')} over ${pl(c.months,'month')}, ${pl(c.debts,'debt')}, ${pl(c.accounts,'account')}, ${pl(c.holdings,'holding')}, settings and notes.</p>
+   <div class="dbtns"><button type="button" id="dlJson">⬇ Everything (.json)</button><button type="button" class="ghost" id="dlCsv">⬇ Transactions (.csv)</button></div>
+   <p class="small muted" style="margin:0">The .json file is complete and can be loaded back when you set up a household. The .csv opens in Excel or Numbers. ${c.files?`Your ${c.files} original document${c.files===1?'':'s'} (statements, slips) download one by one from <a href="#import">Your documents</a>.`:''} Keep these files private: never upload them to GitHub or email them unprotected.</p></div>
+   <div class="dgrp"><h3 style="font-size:16px;margin:0 0 4px">Delete</h3>
+   <p class="small muted" style="margin:0 0 10px">${CORP?`Deletes everything in ${esc(nm)}: its numbers, settings and uploaded documents. The household and the other profiles stay. It can't be undone.`:"Deletes the household for both of you: every number, setting, profile and uploaded document. It can't be undone."}</p>
+   <button type="button" class="ghost dangerline" id="wipeOpen">${CORP?`Delete ${esc(nm)} data`:'Delete all our data'}</button></div>`}
+function openWipe(){const c=dataCounts(),nm=dataName();$('#wpTitle').textContent=CORP?`Delete ${nm} data?`:'Delete all our data?';
+  $('#wpWhat').innerHTML=`<p style="margin:0 0 6px">This permanently deletes:</p><ul style="margin:0;padding-left:20px"><li>${pl(c.tx,'transaction')} and ${pl(c.months,'month')} of spending</li><li>${pl(c.debts,'debt')}, ${pl(c.accounts,'account')} and ${pl(c.holdings,'holding')}</li><li>${pl(c.files,'uploaded document')}</li><li>${CORP?'Its settings, tax records and plans':'All settings, plans, tax records and both corporation profiles'}</li></ul>${CORP?'':'<p style="margin:8px 0 0"><b>This deletes it for both of you.</b> Your partner will see an empty app.</p>'}`;
+  const em=$('#hhEmail')?.textContent||'';$('#wpEmail').textContent=em;$('#wpLogin').checked=false;$('#wpType').value='';$('#wpGo').disabled=true;$('#wpMsg').textContent='';$('#wpCancel').disabled=false;$('#wipeDlg').showModal()}
+async function runWipe(){const msg=t=>{$('#wpMsg').textContent=t};$('#wpGo').disabled=true;$('#wpCancel').disabled=true;const D=window.OMP?.data;
+  try{if(!D)throw new Error('Not connected');
+   if(CORP){const pre=dataPrefix(),paths=Object.values(myDocs()).map(d=>d?.path).filter(p=>typeof p==='string'&&p.startsWith(D.household().id+'/'));
+    msg(`Deleting ${paths.length} document${paths.length===1?'':'s'}…`);if(paths.length)await D.removeFiles(paths);msg('Deleting the numbers…');await D.wipe(pre);
+    try{for(const k of Object.keys(localStorage))if(k.endsWith('-'+PROFILE)||k.includes('-'+PROFILE+'-'))localStorage.removeItem(k)}catch(e){}
+    msg('Done. Starting fresh…');setTimeout(()=>{location.hash='#today';location.reload()},1200);return}
+   const paths=await D.filePaths();msg(`Deleting ${paths.length} document${paths.length===1?'':'s'}…`);if(paths.length)await D.removeFiles(paths);
+   msg('Deleting the household…');let needsSql=false;
+   try{await D.deleteHousehold($('#wpLogin').checked)}catch(e){if(e.message==='NEEDS_SQL'){needsSql=true;await D.wipe()}else throw e}
+   try{for(const k of Object.keys(localStorage))if(/^omp-/.test(k))localStorage.removeItem(k)}catch(e){}
+   if(needsSql){msg('Your data is deleted. To also remove the empty household'+($('#wpLogin').checked?' and your login':'')+', run delete-my-data.sql once in Supabase. Signing you out…');setTimeout(async()=>{await D.signOut();location.reload()},5000);return}
+   msg('Done. Signing you out…');setTimeout(async()=>{await D.signOut();location.hash='';location.reload()},1500)}
+  catch(e){msg('Could not finish: '+(e.message||e)+'. Nothing else was changed after this point. Try again.');$('#wpGo').disabled=false;$('#wpCancel').disabled=false}}
+document.addEventListener('click',e=>{const t=e.target.closest?.('button');if(!t)return;
+  if(t.id==='dlJson'||t.id==='wpDl')downloadJSON();else if(t.id==='dlCsv')downloadCSV();else if(t.id==='wipeOpen')openWipe();
+  else if(t.id==='wpCancel')$('#wipeDlg').close();else if(t.id==='wpGo')runWipe()});
+document.addEventListener('input',e=>{if(e.target.id==='wpType')$('#wpGo').disabled=e.target.value.trim().toUpperCase()!=='DELETE'});
+document.addEventListener('toggle',e=>{if(e.target.id==='dataCard'&&e.target.open)renderDataCard()},true);
 function renderProfileUI(){const P=profMeta(PROFILE);document.body.classList.toggle('corp',CORP);document.body.classList.toggle('lite',LITE);applyCorpText();
   let strip=$('#profStrip');if(!strip){strip=document.createElement('div');strip.id='profStrip';document.querySelector('header')?.after(strip)}
   strip.hidden=!CORP;if(CORP)strip.innerHTML=`<span>${P.icon} <b>${esc(P.name)}</b> <span class="muted small">${esc({inactive:'inactive',planned:'planned'+(P.startYear?' for '+P.startYear:''),active:'active'}[P.status]||'')}</span></span><button type="button" class="ghost" data-prof="home" style="min-height:30px;padding:2px 12px">🏠 Back to Household</button>`;
@@ -4180,10 +4257,15 @@ const CORP_TEXT=[['#v-plan > p.muted','Your corporation\'s debts, goals, roadmap
   ['#v-coach > h2','Warren, your business coach'],['#v-coach > p.muted','He reads the corporation\'s live numbers and knows the household plan. He isn\'t an accountant or lawyer, so confirm tax and legal moves with yours.'],
   ['#sumIncome','expected revenue and fixed costs'],['#qaTitle','Log a business expense']];
 let corpTextDone=false;
+const CORP_STEPS=[['Gather every bank and card statement','For each overdue year.'],['Bring the books up to date','Sort income and expenses for each year.'],['Accountant prepares financial statements','One set per year.'],['File any overdue HST returns','If the corporation is registered.'],['File each overdue T2, oldest first','Plus any provincial annual return.'],['Issue T4/T5 slips','For any salary or dividends the corporation paid.'],['Pay, or set up a payment plan with CRA','Pay what you can as each assessment arrives.'],['Keep everything for 6 years','Statements, receipts, returns and the minute book.']];
 function applyCorpText(){if(!CORP||corpTextDone)return;corpTextDone=true;for(const [sel,t] of CORP_TEXT){const e=$(sel);if(!e)continue;if(e.children.length&&e.firstChild?.nodeType===3)e.firstChild.textContent=t+' ';else if(!e.children.length)e.textContent=t}
   const inc=$('#v-budget details summary span');if(inc)inc.textContent='Expected revenue & fixed costs';
   $$('#v-budget h3').forEach(h=>{if(h.textContent==='Fixed bills')h.textContent='Fixed business costs'});$('#addFixed')&&($('#addFixed').textContent='Add a cost');
   $$('#v-budget p.small.muted').forEach(p=>{if(/Set aside first/.test(p.textContent))p.textContent='Set aside from profit each month, after costs and tax.'});
+  {const l=$('#ladderCard>summary>span');if(l)l.textContent="Where the corporation's money goes next";const a=$('[data-sf="inv-profile"]>summary');if(a)a.textContent="The corporation's investor profile";const b=$('[data-sf="inv-buckets"]>summary');if(b)b.textContent='Each bucket gets its own strategy';
+   const sl=$('#slipsCard>summary>span');if(sl)sl.textContent='Corporate documents';const ss=$('#slipsCard>summary .acc-s');if(ss)ss.textContent='T2, financial statements, HST and more';const sh=$('#slipExpected')?.previousElementSibling;if(sh)sh.textContent='Documents you should have';
+   const li=$('#ladderIntro');if(li)li.textContent='The usual order for a corporation: get current with CRA, protect cash for tax and costs, clear debts, then pay yourself and invest. It moves forward as your numbers change.';const st=$('#taxStepsCard>summary>span');if(st)st.textContent='How to get the corporation filed';const og=$('#taxSteps');if(og)og.innerHTML=CORP_STEPS.map(([t,d])=>`<li><b>${esc(t)}</b>${d?`<div class="small muted">${esc(d)}</div>`:''}</li>`).join('');
+   const tw=$('#taxWho');if(tw)tw.hidden=true;taxWho='Corporation'}
   $$('#v-accounts summary span').forEach(s=>{if(s.textContent==='Net worth over time')s.textContent='Corp equity over time';if(s.textContent==='Cash buffer')s.textContent='Operating float'});
   const g=$('#chkGoal');if(g)g.innerHTML='<option value="long">Retained earnings, 5+ years</option><option value="mid">Opportunity fund, 3–5 years</option><option value="house">Operating reserve, under 3 years</option>';
   $$('#v-invest h3').forEach(h=>{if(h.textContent==='What it could grow to')h.textContent='Growth vs the passive-income limit'});

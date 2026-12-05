@@ -60,6 +60,33 @@ async function boot() {
     remove: async (path) => { const { error } = await sb.storage.from(BUCKET).remove([path]); if (error) throw storageErr(error); }
   };
 
+  // Your data: download a copy, or delete it. Files are removed through Storage; the household
+  // itself (and, if asked, the login) through delete_my_household() in schema.sql.
+  window.OMP.data = {
+    household: () => ({ id: hid, name: hh?.name || 'Our household' }),
+    all: () => api.db.all(),
+    filePaths: async () => {
+      const out = new Set();
+      try {
+        const { data: top } = await sb.storage.from(BUCKET).list(hid, { limit: 1000 });
+        for (const f of top || []) {
+          if (f.id) { out.add(`${hid}/${f.name}`); continue; }
+          const { data: sub } = await sb.storage.from(BUCKET).list(`${hid}/${f.name}`, { limit: 1000 });
+          for (const g of sub || []) if (g.id) out.add(`${hid}/${f.name}/${g.name}`);
+        }
+      } catch (e) {}
+      for (const d of Object.values(api.db.all())) if (typeof d?.path === 'string' && d.path.startsWith(hid + '/')) out.add(d.path);
+      return [...out];
+    },
+    removeFiles: async (paths) => { for (let i = 0; i < paths.length; i += 100) { const { error } = await sb.storage.from(BUCKET).remove(paths.slice(i, i + 100)); if (error) throw storageErr(error); } },
+    wipe: (prefix) => api.db.wipe(prefix),
+    deleteHousehold: async (deleteLogin) => {
+      const { error } = await sb.rpc('delete_my_household', { p_delete_login: !!deleteLogin });
+      if (error) { const m = String(error.message || ''); throw new Error(/function|does not exist|schema cache/i.test(m) ? 'NEEDS_SQL' : m); }
+    },
+    signOut: async () => { try { await sb.auth.signOut(); } catch (e) {} }
+  };
+
   // Household card in Budget setup
   const code = document.getElementById('hhCode'); if (code) code.textContent = hh?.join_code || '';
   const em = document.getElementById('hhEmail'); if (em) em.textContent = user.email || '';
@@ -218,7 +245,16 @@ async function makeDb(sb, hid, uid) {
       add: async data => { const d = doc(cpath + '/' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8)); await d.set(data); return d; },
     };
   };
-  return { doc, collection };
+  const dump = () => Object.fromEntries([...cache.entries()].map(([k, v]) => [k, structuredClone(v)]));
+  // Delete every document (or every one under a prefix, e.g. one corporation's "p/tjcorp/")
+  const wipe = async (prefix) => {
+    let q = sb.from('docs').delete().eq('household_id', hid);
+    if (prefix) q = q.like('path', prefix + '%');
+    const { error } = await q; if (error) throw err(error);
+    for (const k of [...cache.keys()]) if (!prefix || k.startsWith(prefix)) cache.delete(k);
+    notify();
+  };
+  return { doc, collection, all: dump, wipe };
 }
 
 /* ---------- AI calls through the "coach" edge function ---------- */
