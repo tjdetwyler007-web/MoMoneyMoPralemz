@@ -108,6 +108,7 @@ input[type=range]{padding:0;border:0;min-height:32px;accent-color:#3157ff;backgr
 .step.now b{color:#b57d00}
 .task{display:flex;gap:12px;align-items:flex-start;padding:11px 12px;border-radius:14px;cursor:pointer;transition:background .2s}
 .task:hover{background:var(--soft)}
+.tchk{display:inline-flex;flex:none;align-items:flex-start}
 .task input{width:24px;height:24px;min-height:0;margin-top:1px;flex:none;accent-color:#3fbf5f}
 .task.done .tt{text-decoration:line-through;color:var(--mut)}
 .task .ttext{flex:1;min-width:0;cursor:text}.task{cursor:default}.task .ttext:hover .tt{text-decoration:underline dotted;text-underline-offset:3px}
@@ -438,6 +439,42 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 .esop-subs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:12px 0 0}.esop-subs>div{display:flex;flex-direction:column;gap:2px;padding:10px;border-radius:12px;background:var(--soft)}.esop-subs b{font:700 16px "Space Grotesk"}
 .esop-pay{margin:14px 0 0;padding:14px;border:1px solid var(--line);border-radius:16px}
 .glegend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px}.glegend span{display:inline-flex;align-items:center;gap:6px}.glegend i{display:inline-block;width:18px;height:4px;border-radius:2px}.glegend i.lk{height:10px;background:repeating-linear-gradient(45deg,rgba(255,183,3,.6) 0 2px,rgba(255,183,3,.2) 2px 5px)}.glegend i.dash{background:repeating-linear-gradient(90deg,#8b5cf6 0 6px,transparent 6px 10px)}
+/* Today: summary first (spend today, this month, suggestions, mountain, corporations, then More of Today) */
+.today-grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);align-items:start}
+.today-grid>*{margin:0!important;min-width:0}
+.today-grid>[hidden]{display:none!important}
+@media(min-width:900px){.today-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.today-grid>*{grid-column:1/-1}.today-grid>:is(#hero,#monthCard,#todayMtn,#corpsHome,#corpBooks,#corpMiles){grid-column:auto;align-self:stretch}}
+#hero{grid-template-columns:minmax(0,1fr) auto!important;align-items:center}
+#hero .ring{width:150px;height:150px}
+@media(max-width:760px){#hero .ring{width:104px;height:104px}}
+@media(max-width:380px){#hero .ring{width:88px;height:88px}}
+#monthCard #tiles{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 16px}
+#monthCard .tile{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;border-radius:0;color:var(--ink)}
+#monthCard .tile .k{color:var(--mut);opacity:1}
+.today-more{display:grid;gap:12px}
+.today-more>*{margin:0!important}
+.today-more>.card,.today-more>details.card{box-shadow:none;border:1px solid var(--line)}
+/* Smart suggestions deck (phones) */
+#smartCard.deck #smart{position:relative;touch-action:pan-y}
+#smartCard.deck .sg{display:none}
+#smartCard.deck .sg.deck-on{display:block;position:relative;z-index:2;transition:transform .2s ease-out}
+#smartCard.deck .sg.deck-drag{transition:none}
+#smartCard.deck.deck-more #smart{padding-bottom:10px}
+#smartCard.deck.deck-more #smart::before,#smartCard.deck.deck-more #smart::after{content:"";position:absolute;left:12px;right:12px;bottom:4px;height:14px;border-radius:0 0 12px 12px;background:var(--soft);border:1px solid var(--line);border-top:0;z-index:1}
+#smartCard.deck.deck-more #smart::after{left:24px;right:24px;bottom:-2px;opacity:.7}
+#smartMore{margin-top:12px}
+.deck-ctl{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.deck-ctl button{min-width:44px;min-height:44px;padding:0;display:grid;place-items:center;border-radius:12px}
+.deck-ctl button:disabled{opacity:.35}
+.deck-dots{display:flex;justify-content:center;flex-wrap:nowrap;min-width:0}
+.deck-dots button{min-width:28px;width:28px;background:none!important;border:0!important;box-shadow:none!important}
+.deck-dots button::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mut);opacity:.55}
+.deck-dots button[aria-current=true]::before{width:12px;height:12px;background:var(--blue);opacity:1}
+.deck-status{text-align:center;font-size:13px;color:var(--mut);margin-top:2px}
+.deck-urgent{display:block;width:100%;text-align:left;margin:0 0 10px;padding:10px 12px;border-radius:10px;border:1px solid currentColor;background:light-dark(#fce8e8,#3a1d22);color:light-dark(#8a2020,#ffb9b9);font-weight:600;font-size:14px;min-height:44px}
+@media(prefers-reduced-motion:reduce){#smartCard.deck .sg.deck-on{transition:none}}
+@media(min-width:1100px){#smart:not(.deck-list-all){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}#smart:not(.deck-list-all) .sg{margin:0}}
+
 /* less scrolling: jump bar and folds inside cards */
 .jumpbar{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;position:sticky;top:var(--hdrH,64px);z-index:9;margin:0 calc(-1*max(4vw,16px)) 12px;padding:8px max(4vw,16px);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px)}
 .jumpbar::-webkit-scrollbar{display:none}.jumpbar:empty{display:none}
@@ -484,6 +521,156 @@ table.rulestbl td{white-space:normal!important;overflow-wrap:anywhere}table.rule
 #profSwitch button{text-align:left;background:transparent;border:1px solid var(--line);color:var(--ink);border-radius:10px;min-height:36px;padding:4px 10px;font-weight:600}
 #profSwitch button.on{background:var(--soft);border-color:var(--blue,#3157ff)}
 body.corp header .bar{background:linear-gradient(135deg,#1b2b6b,#5b3cc4)}
+</style>
+<style id="theme-css">
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
+/* CTRL Black — presentation only; preserve all application hooks. */
+:root {
+ --bg:light-dark(#f5f6f3,#101110); --ink:light-dark(#141614,#f5f6f3);
+ --mut:light-dark(#505650,#b9bfb8); --card:light-dark(#fff,#1b1d1b);
+ --line:light-dark(#d9ddd6,#424741); --soft:light-dark(#edf0ea,#292d28);
+ --blue:light-dark(#365600,#bff653); --teal:light-dark(#17634a,#8ce3b6);
+ --sun:#886000; --coral:#b52d43; --grape:light-dark(#59428a,#c5b3ff); --lime:#bff653;
+ --sh:none; --ctrl-accent:#c5fa54; --ctrl-black:#141614;
+}
+body {font-family:Inter,system-ui,sans-serif;}
+h1,h2,h3,.num,.big,.tile .v {font-family:'Space Grotesk',Inter,system-ui,sans-serif; font-weight:700;}
+header.top,body.corp header .bar {background:#141614;color:#fff;box-shadow:none;}
+header .bar {gap:8px;padding-inline:12px;}
+header h1 {flex:none;white-space:nowrap;}
+.logo {background:var(--ctrl-accent);border-radius:9px;position:relative;}
+.logo svg {opacity:0;}
+.logo::before {content:'';position:absolute;width:45%;height:52%;left:19%;top:20%;border:3px solid #141614;border-right:0;border-radius:7px 0 0 7px;}
+.logo::after {content:'+';position:absolute;right:12%;top:12%;font:800 23px/1 Inter,sans-serif;color:#141614;}
+.xp i {background:var(--ctrl-accent);}
+.who button.on,nav a.on,nav #moreBtn.on,body.hidemoney #hideBtn {background:var(--ctrl-accent);color:#141614;}
+nav a,nav #moreBtn {border-radius:8px;}
+main {padding-top:16px;}
+.grid,.list {gap:12px;}
+.card,details.acc,.tile,.hero,.gatecard,.ai,.drow,.hgroup,.banner {border-radius:12px;box-shadow:none;}
+.card {padding:16px;}
+.hero,.hero.over {background:var(--card);color:var(--ink);border:1px solid var(--line);box-shadow:none;}
+.hero.over {border-color:#b52d43;}
+.hero::before,.hero::after {display:none;}
+.hero .lbl,.hero .sub {opacity:1;}
+.big {font-size:clamp(40px,7vw,76px);}
+.tile.t1,.tile.t2,.tile.t3,.tile.t4 {background:light-dark(#f1f3ee,#242824);color:var(--ink);border:1px solid var(--line);}
+.tile .k {opacity:1;color:var(--mut);}
+.tile .v {white-space:normal;overflow-wrap:anywhere;}
+button,.btn,input,select,textarea {border-radius:8px;box-shadow:none;}
+button.pri,button.go,.btn.pri,.upbtn,#taxWho button.pri,#esopWho button.pri {background:var(--ctrl-accent);color:#141614;border:1px solid #a1ce40;box-shadow:none;}
+button:hover,.btn:hover {transform:none;}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible,summary:focus-visible {outline:3px solid light-dark(#527900,#c5fa54);outline-offset:2px;}
+input,select,textarea {border-color:light-dark(#858c82,#858c82);}
+input[type=range],input[type=checkbox],input[type=radio] {accent-color:light-dark(#527900,#c5fa54);}
+.meter i {background:light-dark(#527900,#c5fa54);}
+.pill {white-space:normal;border-radius:6px;}
+.p-g,.p-t {background:light-dark(#e2f1e5,#203b2b);color:light-dark(#215c34,#a6e6b5);}
+.p-r {background:light-dark(#fbe6e8,#46252c);color:light-dark(#9d263a,#ffc0c9);}
+.p-y {background:light-dark(#fff1cb,#45391d);color:light-dark(#705000,#ffe0a0);}
+.p-v {background:light-dark(#eee9fa,#342b48);color:light-dark(#59428a,#d6c7ff);}
+#profStrip {background:var(--soft);}
+.jumpbar button.on {background:var(--ctrl-accent);color:#141614;border-color:#a1ce40;}
+.seg a.on,.dc-tabs button.on {color:var(--ink);box-shadow:none;}
+.step.now b,.xpTag {color:light-dark(#765300,#f4d17b);}
+.scroll {max-width:100%;overflow-x:auto;}
+@media(min-width:761px){
+ header .bar {flex-wrap:nowrap;}
+ header .bar .lvl {min-width:90px;flex:1;}
+ header .bar .who {flex:none;}
+ header .bar .themeBtn {flex:none;}
+}
+@media(max-width:760px){
+ main {padding-inline:12px;}
+ .card {padding:12px;}
+ header .bar {flex-wrap:nowrap;gap:5px!important;padding:8px;}
+ header.top h1 {font-size:clamp(13px,3.6vw,17px);}
+ header .logo {width:28px;height:28px;}
+ header .bar .who {margin-left:auto;flex:none;}
+ header .bar .who button {padding-inline:6px!important;}
+ header .bar .themeBtn {width:44px;min-width:44px;padding:0;}
+ header .bar .themeBtn span {display:none;}
+ button,.btn,summary,.linkbtn,.seg a,.jumpbar button,#morePanel a,input:not([type=hidden]):not([type=file]),select,textarea {min-height:44px!important;}
+ button,.btn {min-width:44px;}
+ summary {align-content:center;}
+ .linkbtn,.seg a {display:inline-flex;align-items:center;}
+ input:not([type=hidden]):not([type=file]),select,textarea {font-size:16px!important;}
+ input[type=checkbox],input[type=radio] {min-width:44px;min-height:44px!important;}
+ .form {grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));}
+ .form>label:has(select),.form>label.wide {grid-column:1/-1;}
+ #nav a.on,#nav button#moreBtn.on {color:light-dark(#365600,#c5fa54);box-shadow:inset 0 3px var(--ctrl-accent);}
+ #nav a,#nav button#moreBtn {min-height:52px!important;}
+ .tile .v {font-size:20px;}
+ .hero .big {font-size:clamp(40px,12vw,58px);}
+ .jumpbar {max-width:calc(100% + 24px);margin-inline:-12px;padding-inline:12px;}
+ .jumpbar button::after {display:none;}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important;}}
+
+/* CTRL Black revision: semantic accents and accessible light-mode ring. */
+#ring circle:first-of-type {stroke:light-dark(#8b9387,rgba(255,255,255,.2));}
+#ring text {fill:light-dark(#141614,#fff);}
+#ring text:last-of-type {fill:light-dark(#505650,#fff);}
+/* light-dark() accepts colors only; preserve the original dark SVG paint server. */
+#ring circle:nth-of-type(2) {stroke:var(--ctrl-ring-arc);}
+:root {--ctrl-ring-arc:#365600;}
+:root[data-theme="dark"] {--ctrl-ring-arc:url(#rg);}
+@media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--ctrl-ring-arc:url(#rg);}}
+:root[data-theme="light"] #ring text:last-of-type {fill-opacity:1;}
+@media(prefers-color-scheme:light){:root:not([data-theme="dark"]) #ring text:last-of-type {fill-opacity:1;}}
+.tile.t1 {--ctrl-tile-tone:light-dark(#805000,#f4c66b);}
+.tile.t2 {--ctrl-tile-tone:light-dark(#17633b,#8ce3b6);}
+.tile.t3 {--ctrl-tile-tone:light-dark(#51418a,#c5b3ff);}
+.tile.t4 {--ctrl-tile-tone:light-dark(#a32740,#ff9eac);}
+.tile:is(.t1,.t2,.t3,.t4) {border-inline-start:4px solid var(--ctrl-tile-tone);}
+.tile:is(.t1,.t2,.t3,.t4) .v {color:var(--ctrl-tile-tone);}
+/* CSS mark is independent of SVG loading and uses no external asset. */
+.logo {isolation:isolate;overflow:hidden;}
+.logo svg {visibility:hidden;}
+.logo::before,.logo::after {z-index:1;pointer-events:none;}
+.logo::before {box-sizing:border-box;}
+.logo::after {content:'';width:40%;height:40%;top:30%;right:12%;background:linear-gradient(#141614,#141614) center/100% 3px no-repeat,linear-gradient(#141614,#141614) center/3px 100% no-repeat;}
+@media(max-width:760px){
+ .task:has(>.ttext),.dc-col .task:has(>.ttext) {display:grid;grid-template-columns:44px minmax(0,1fr);gap:4px 8px;padding:8px 4px;align-items:start;}
+ .task:has(>.ttext)>input {grid-column:1;grid-row:1;width:44px;height:44px;margin:0;}
+ .task>.ttext,.dc-col .task>.ttext {grid-column:2;grid-row:1;min-width:0;min-height:44px;overflow-wrap:anywhere;align-content:center;}
+ .task:has(>.ttext)>.tbtns {grid-column:2;grid-row:2;justify-self:start;}
+ .task:has(>.ttext)>button.x {grid-column:1;grid-row:2;width:44px;min-height:44px;}
+ .task:has(>.ttext)>.xpTag {grid-column:2;grid-row:3;justify-self:start;margin:0;}
+ .task .tbtns button {width:44px;min-height:44px;}
+}
+
+/* ---- added by Claude on top of CTRL Black ---- */
+/* jet shiny black dark mode */
+:root{--jet-card:linear-gradient(160deg,rgba(255,255,255,.07) 0%,rgba(255,255,255,.015) 28%,transparent 45%),linear-gradient(180deg,#202020 0%,#0b0b0b 40%,#020202 100%)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#000;--card:#0c0c0c;--line:#2a2a2a;--soft:#161616;--mut:#a9afa7}}
+:root[data-theme=dark]{--bg:#000;--card:#0c0c0c;--line:#2a2a2a;--soft:#161616;--mut:#a9afa7}
+:root[data-theme=dark] body{background:#000}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) body{background:#000}}
+:root[data-theme=dark] :is(.card,details.acc,.hero,.tile,.gatecard,.drow,.hgroup){background:var(--jet-card);border-color:#2c2c2c;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 10px 24px rgba(0,0,0,.6)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.card,details.acc,.hero,.tile,.gatecard,.drow,.hgroup){background:var(--jet-card);border-color:#2c2c2c;box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 10px 24px rgba(0,0,0,.6)}}
+:root[data-theme=dark] :is(.today-more,#monthCard) :is(.card,details.acc,.tile){box-shadow:none}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) :is(.today-more,#monthCard) :is(.card,details.acc,.tile){box-shadow:none}}
+:root[data-theme=dark] :is(header.top,#nav){background:linear-gradient(180deg,#121212,#000)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) :is(header.top,#nav){background:linear-gradient(180deg,#121212,#000)}}
+:root[data-theme=dark] header .bar .themeBtn{background:linear-gradient(180deg,#262626,#0e0e0e);border:1px solid #333;box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) header .bar .themeBtn{background:linear-gradient(180deg,#262626,#0e0e0e);border:1px solid #333;box-shadow:inset 0 1px 0 rgba(255,255,255,.14)}}
+body.hidemoney header .bar #hideBtn{background:var(--ctrl-accent)!important;color:#141614!important;box-shadow:0 0 14px rgba(197,250,84,.35)}
+.tile:is(.t1,.t2,.t3,.t4){border-inline-start-color:var(--ctrl-tile-tone)!important}
+/* theme button stays in the header on phones (round icon) */
+@media(max-width:480px){#themeBtn{display:flex!important}}
+/* checklist rows (box sits in a 44px tap label): 44px tap area, normal-size box, edit buttons on the same line */
+@media(max-width:760px){
+ .task:has(>.ttext),.dc-col .task:has(>.ttext){grid-template-columns:44px minmax(0,1fr) auto auto;padding:2px 0;align-items:center}
+ .task>.tchk{grid-column:1;grid-row:1;width:44px;height:44px;display:grid;place-items:center;cursor:pointer;margin:0}
+ .task>.tchk>input,.task .tchk input[type=checkbox]{width:22px!important;height:22px!important;min-width:22px!important;min-height:22px!important;margin:0}
+ .task:has(>.ttext)>.tbtns{grid-column:3;grid-row:1;align-self:center}
+ .task:has(>.ttext)>button.x{grid-column:4;grid-row:1;align-self:center}
+ .task:has(>.ttext)>.tbtns{display:flex;gap:4px}
+ .task:has(>.ttext)>.xpTag{grid-column:2;grid-row:2}
+}
+/* bottom menu labels on small phones */
+@media(max-width:380px){#nav a span,#nav #moreBtn span{font-size:10.5px;letter-spacing:-.2px}#nav a,#nav #moreBtn{padding-inline:2px!important}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -540,10 +727,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <!-- TODAY -->
 <section class="view" id="v-today">
   <div class="card" id="corpToday" hidden></div>
-  <div class="card" id="corpsHome"></div>
-  <div class="grid g2">
-    <div class="grid">
-      <div class="hero hh" id="hero">
+  <div class="today-grid">
+    <div class="hero hh" id="hero">
         <div>
           <div class="lbl" id="heroLbl">You can spend today</div>
           <div class="big" id="todayLeft">$0</div>
@@ -551,9 +736,11 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
         </div>
         <svg class="ring" viewBox="0 0 200 200" id="ring" aria-label="Month spending used"></svg>
       </div>
+    <div class="card hh" id="monthCard"><h3 style="margin:0 0 10px">This month</h3>
       <div class="grid g4 hh" id="tiles"></div>
-      <div class="card hh" id="setupHint" hidden></div>
-      <details class="card acc"><summary><span id="qaTitle">Log a spend</span><span class="acc-s" id="sumQuick">add a purchase as it happens</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+      </div>
+    <div class="card hh" id="setupHint" hidden></div>
+    <details class="card acc"><summary><span id="qaTitle">Log a spend</span><span class="acc-s" id="sumQuick">add a purchase as it happens</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
         
         <form class="form" id="quickAdd">
           <label>Amount<input id="qaAmt" type="number" inputmode="decimal" step="0.01" min="0" required placeholder="0.00"></label>
@@ -564,23 +751,22 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
         </form>
         <p class="small muted" style="margin:8px 0 0">Watch today's number drop as you log. Pick the card or account it came from and its balance updates right away (as an estimate until the next statement). Imported statements replace matching quick entries.</p>
       </div></details>
-      <div class="card" id="smartCard">
+    <div class="card" id="smartCard">
         <div class="row"><h3 style="margin:0">Smart suggestions</h3><span class="pill p-v" id="smartCount"></span></div>
         <p class="small muted" style="margin:4px 0 12px">Spotted from your statements, debts, goals and share plan. Biggest wins first.</p>
         <div id="smart"></div>
         <button type="button" class="ghost" id="smartMore" hidden style="width:100%">Show all</button>
       </div>
-      
-    </div>
-    <div class="grid">
-      <div class="card co" id="corpBooks"></div>
-      <div class="card co" id="corpMiles"></div>
-      <div class="card hh">
+    <div class="card hh" id="todayMtn">
         <div class="row"><h3 style="margin:0">Climb the debt mountain</h3><span class="pill p-g" id="paidPill"></span></div>
         <svg class="mtn" id="mtn" viewBox="0 0 400 210" aria-label="Debt paid off progress"></svg>
         <div class="row"><div><div class="num" style="font-size:28px" id="debtNow">$0</div><div class="muted small" id="debtSub"></div></div><span class="pill p-v" id="phasePill"></span></div>
         <p class="small" style="margin:10px 0 0" id="phaseTxt"></p>
       </div>
+    <div class="card" id="corpsHome"></div>
+    <div class="card co" id="corpBooks"></div>
+    <div class="card co" id="corpMiles"></div>
+    <details class="card acc" id="todayMore"><summary><span>More of Today</span><span class="acc-s" id="sumMore">net worth, check-in, next up, wins</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b today-more">
       <a class="card nwcard hh" href="#accounts" style="text-decoration:none;color:inherit;display:block">
         <div class="row"><h3 style="margin:0">Net worth</h3><span class="small" style="color:var(--blue);font-weight:700">Accounts</span></div>
         <div class="num" style="font-size:28px" id="nwToday">$0</div><div class="small muted" id="nwTodaySub"></div>
@@ -604,7 +790,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
         <div class="row"><span class="pill p-y" id="badgeCount"></span></div>
         <div class="badges" id="badges" style="margin-top:12px"></div>
       </div></details>
-    </div>
+    </div></details>
   </div>
 </section>
 
@@ -964,7 +1150,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-04k</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-04l</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -1097,8 +1283,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-04k"></script>
-<script src="shim.js?v=2026-12-04k"></script>
-<script src="app.js?v=2026-12-04k"></script>
+<script src="config.js?v=2026-12-04l"></script>
+<script src="shim.js?v=2026-12-04l"></script>
+<script src="app.js?v=2026-12-04l"></script>
 </body>
 </html>

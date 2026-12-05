@@ -364,7 +364,7 @@ function taskDueTag(t){const d=taskDays(t);if(d==null||t.done)return t.due&&t.do
 const taskUrgent=t=>!t.done&&taskDays(t)!=null&&taskDays(t)<=3;
 const taskSort=(a,b)=>(a.done-b.done)||(taskUrgent(b)-taskUrgent(a))||(taskUrgent(a)&&taskUrgent(b)?(a.due<b.due?-1:1):0)||(a.phase-b.phase)||((a.order||0)-(b.order||0));
 function taskRow(t){const c=t.done?null:taskCheck(t);
-  return `<div class="task ${t.done?'done':''}"><input type="checkbox" data-task="${esc(t.id)}" ${t.done?'checked':''} aria-label="Done: ${esc(t.title)}"><span class="ttext" data-tedit="${esc(t.id)}" role="button" tabindex="0"><span class="tt">${esc(t.title)}</span>${t.who&&t.who!=='Both'?` <span class="pill" style="font-size:11px">${esc(t.who)}</span>`:''}${taskDueTag(t)}${t.done&&t.doneBy?` <span class="muted small">· ${esc(t.doneBy)}</span>`:''}${t.note?`<br><span class="muted small">📝 ${esc(String(t.note).slice(0,120))}</span>`:''}${t.done&&t.autoNote?`<br><span class="muted small">📎 ${esc(t.autoNote)}</span>`:''}${c&&!c.done?`<br><span class="muted small">📎 ${esc(c.note)}</span>`:''}</span>${t.done?'':'<span class="xpTag">+50 XP</span>'}<span class="tbtns"><button type="button" class="tmv" data-tmv="up" data-tid="${esc(t.id)}" aria-label="Move up">↑</button><button type="button" class="tmv" data-tmv="down" data-tid="${esc(t.id)}" aria-label="Move down">↓</button><button type="button" class="tpen" data-tedit="${esc(t.id)}" aria-label="Edit ${esc(t.title)}">✏️</button></span>${X('tasks/'+t.id,'task')}</div>`}
+  return `<div class="task ${t.done?'done':''}"><label class="tchk"><input type="checkbox" data-task="${esc(t.id)}" ${t.done?'checked':''} aria-label="Done: ${esc(t.title)}"></label><span class="ttext" data-tedit="${esc(t.id)}" role="button" tabindex="0"><span class="tt">${esc(t.title)}</span>${t.who&&t.who!=='Both'?` <span class="pill" style="font-size:11px">${esc(t.who)}</span>`:''}${taskDueTag(t)}${t.done&&t.doneBy?` <span class="muted small">· ${esc(t.doneBy)}</span>`:''}${t.note?`<br><span class="muted small">📝 ${esc(String(t.note).slice(0,120))}</span>`:''}${t.done&&t.autoNote?`<br><span class="muted small">📎 ${esc(t.autoNote)}</span>`:''}${c&&!c.done?`<br><span class="muted small">📎 ${esc(c.note)}</span>`:''}</span>${t.done?'':'<span class="xpTag">+50 XP</span>'}<span class="tbtns"><button type="button" class="tmv" data-tmv="up" data-tid="${esc(t.id)}" aria-label="Move up">↑</button><button type="button" class="tmv" data-tmv="down" data-tid="${esc(t.id)}" aria-label="Move down">↓</button><button type="button" class="tpen" data-tedit="${esc(t.id)}" aria-label="Edit ${esc(t.title)}">✏️</button></span>${X('tasks/'+t.id,'task')}</div>`}
 let taskEditing=null;
 function openTask(t){taskEditing=t;const f=$('#taskForm');$('#tfHead').textContent='Edit task';f.tfTitle.value=t.title||'';f.tfWho.value=t.who||'Both';f.tfDue.value=t.due||'';
   f.tfPhase.innerHTML=PHASES.map(p=>`<option value="${p.n}">${p.n}. ${esc(p.t)}</option>`).join('')+'<option value="9">Other</option>';f.tfPhase.value=String(t.phase||9);if(!f.tfPhase.value)f.tfPhase.value='9';
@@ -3735,13 +3735,40 @@ function smartSuggestions(){
   const dis=S.sugg.dismissed||{},rank={high:0,med:1,low:2};
   return out.filter(x=>!(dis[x.id]>Date.now())).sort((a,b)=>(rank[a.lvl]-rank[b.lvl])||(b.impact-a.impact));
 }
+const DECKMQ=matchMedia('(max-width:760px)');let SMIDX=0;
+function deckOn(){return DECKMQ.matches&&!CORP&&!showAllSugg}
 function renderSmart(){
-  const L=smartSuggestions(),show=showAllSugg?L:L.slice(0,3),col={high:'#ff5d73',med:'#ffb703',low:'#00b8a9'};
+  const L=smartSuggestions(),deck=deckOn()&&L.length>1,show=deck||showAllSugg?L:L.slice(0,3),col={high:'#ff5d73',med:'#ffb703',low:'#00b8a9'};
   $('#smartCount').textContent=L.length?L.length+' for you':'all clear';
-  $('#smart').innerHTML=show.map(s=>`<div class="sg" style="border-left:5px solid ${col[s.lvl]}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><b>${esc(s.title)}</b>${s.impact>0?`<span class="pill p-g" style="flex:none">≈${esc($m(s.impact))}${s.id.startsWith('fhsa-')?' back':'/yr'}</span>`:''}</div><div class="small" style="margin:4px 0 8px">${esc(s.body)}</div><div class="chips"><a class="btn" style="min-height:34px;padding:4px 12px;font-size:13px" href="#${esc(s.hash)}">Open</a><button type="button" class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-sgask="${esc(s.id)}">Ask Warren</button><button type="button" class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px;color:var(--mut)" data-sgdis="${esc(s.id)}">Hide 30 days</button></div></div>`).join('')||'<p class="muted">Nothing needs your attention right now. Nice work.</p>';
-  $('#smartMore').hidden=L.length<=3;$('#smartMore').textContent=showAllSugg?'Show fewer':`Show all ${L.length}`;
+  SMIDX=Math.max(0,Math.min(SMIDX,L.length-1));
+  const card=$('#smartCard');card.classList.toggle('deck',deck);card.classList.toggle('deck-more',deck&&SMIDX<L.length-1);
+  $('#smart').classList.toggle('deck-list-all',showAllSugg);
+  $('#smart').innerHTML=show.map((s,i)=>`<div class="sg${deck&&i===SMIDX?' deck-on':''}" data-sgi="${i}" style="border-left:5px solid ${col[s.lvl]}" ${deck?`role="group" aria-roledescription="suggestion" aria-label="${i+1} of ${L.length}"`:''}><div class="row" style="flex-wrap:nowrap;align-items:flex-start"><b>${esc(s.title)}</b>${s.impact>0?`<span class="pill p-g" style="flex:none">≈${esc($m(s.impact))}${s.id.startsWith('fhsa-')?' back':'/yr'}</span>`:''}</div><div class="small" style="margin:4px 0 8px">${esc(s.body)}</div><div class="chips"><a class="btn" style="min-height:34px;padding:4px 12px;font-size:13px" href="#${esc(s.hash)}">Open</a><button type="button" class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px" data-sgask="${esc(s.id)}">Ask Warren</button><button type="button" class="ghost" style="min-height:34px;padding:4px 12px;font-size:13px;color:var(--mut)" data-sgdis="${esc(s.id)}">Hide 30 days</button></div></div>`).join('')||'<p class="muted">Nothing needs your attention right now. Nice work.</p>';
+  const urgent=deck?L.map((s,i)=>[s,i]).filter(([s,i])=>s.lvl==='high'&&i!==SMIDX):[];
+  let u=$('#smartUrgent');if(!u){u=document.createElement('button');u.type='button';u.id='smartUrgent';u.className='deck-urgent';$('#smart').before(u)}
+  u.hidden=!urgent.length;if(urgent.length){const [s0,i0]=urgent[0];u.dataset.go=i0;u.innerHTML=`⚠️ ${urgent.length>1?urgent.length+' urgent · ':''}${esc(s0.title)} <span aria-hidden="true">→</span>`}
+  let c=$('#smartCtl');if(!c){c=document.createElement('div');c.id='smartCtl';c.innerHTML='<div class="deck-ctl"><button type="button" class="ghost" data-deck="-1" aria-label="Previous suggestion">←</button><div class="deck-dots" role="group" aria-label="Choose a suggestion"></div><button type="button" class="ghost" data-deck="1" aria-label="Next suggestion">→</button></div><div class="deck-status" aria-live="polite"></div>';$('#smart').after(c)}
+  c.hidden=!deck;
+  if(deck){c.querySelector('[data-deck="-1"]').disabled=SMIDX===0;c.querySelector('[data-deck="1"]').disabled=SMIDX>=L.length-1;
+    c.querySelector('.deck-dots').innerHTML=L.length<=8?L.map((s,i)=>`<button type="button" data-deckto="${i}" aria-label="Suggestion ${i+1}" ${i===SMIDX?'aria-current="true"':''}></button>`).join(''):'';
+    c.querySelector('.deck-status').textContent=`${SMIDX+1} of ${L.length}${SMIDX===L.length-1?' · last one':''}`}
+  $('#smartMore').hidden=deck?false:L.length<=3;$('#smartMore').textContent=showAllSugg?(DECKMQ.matches&&!CORP?'Back to cards':'Show fewer'):`Show all ${L.length}`;
 }
 $('#smartMore').addEventListener('click',()=>{showAllSugg=!showAllSugg;renderSmart()});
+function deckGo(i){const n=smartSuggestions().length;if(!n)return;SMIDX=Math.max(0,Math.min(n-1,i));renderSmart()}
+DECKMQ.addEventListener?.('change',()=>renderSmart());
+document.addEventListener('click',e=>{const b=e.target.closest('[data-deck],[data-deckto],#smartUrgent');if(!b)return;
+  if(b.id==='smartUrgent')deckGo(+b.dataset.go);else if(b.dataset.deckto!=null)deckGo(+b.dataset.deckto);else deckGo(SMIDX+(+b.dataset.deck))});
+$('#smartCard').addEventListener('keydown',e=>{if(!$('#smartCard').classList.contains('deck')||e.altKey||e.ctrlKey||e.metaKey||e.target.closest('input,select,textarea'))return;
+  if(e.key==='ArrowLeft'){deckGo(SMIDX-1);e.preventDefault()}else if(e.key==='ArrowRight'){deckGo(SMIDX+1);e.preventDefault()}});
+(()=>{let g=null;const st=$('#smart');
+  st.addEventListener('pointerdown',e=>{if(!$('#smartCard').classList.contains('deck')||e.target.closest('button,a,input,select'))return;if(e.clientX<24||e.clientX>innerWidth-24)return;g={x:e.clientX,y:e.clientY,h:false,el:st.querySelector('.sg.deck-on'),id:e.pointerId}});
+  st.addEventListener('pointermove',e=>{if(!g||e.pointerId!==g.id)return;const dx=e.clientX-g.x,dy=e.clientY-g.y;
+    if(!g.h){if(Math.abs(dy)>12&&Math.abs(dy)>Math.abs(dx)){g=null;return}if(Math.abs(dx)>12&&Math.abs(dx)>1.5*Math.abs(dy)){g.h=true;try{st.setPointerCapture(e.pointerId)}catch(err){}g.el?.classList.add('deck-drag')}}
+    if(g.h&&g.el&&!matchMedia('(prefers-reduced-motion:reduce)').matches)g.el.style.transform=`translateX(${dx}px) rotate(${dx/40}deg)`});
+  const end=e=>{if(!g)return;const dx=e.clientX-g.x,el=g.el,h=g.h;g=null;if(el){el.classList.remove('deck-drag');el.style.transform=''}if(h&&Math.abs(dx)>55)deckGo(SMIDX+(dx<0?1:-1))};
+  st.addEventListener('pointerup',end);st.addEventListener('pointercancel',e=>{if(g?.el){g.el.classList.remove('deck-drag');g.el.style.transform=''}g=null});
+})();
 $('#smart').addEventListener('click',async e=>{
   const d=e.target.closest('[data-sgdis]'),a=e.target.closest('[data-sgask]');
   if(d){const dismissed={...(S.sugg.dismissed||{}),[d.dataset.sgdis]:Date.now()+30*864e5};try{await write('app/sugg',{...S.sugg,dismissed});const prev=S.sugg;offerUndo('Suggestion hidden',()=>write('app/sugg',{...prev,dismissed:{...(prev.dismissed||{}),[d.dataset.sgdis]:0}}))}catch(err){}return}
