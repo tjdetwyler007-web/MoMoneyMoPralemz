@@ -443,7 +443,8 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 .today-grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr);align-items:start}
 .today-grid>*{margin:0!important;min-width:0}
 .today-grid>[hidden]{display:none!important}
-@media(min-width:900px){.today-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.today-grid>*{grid-column:1/-1}.today-grid>:is(#hero,#monthCard,#todayMtn,#corpsHome,#corpBooks,#corpMiles){grid-column:auto;align-self:stretch}}
+@media(min-width:900px){.today-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.today-grid>*{grid-column:1/-1}.today-grid>:is(#hero,#monthCard,#watchCard,#todayMtn,#corpsHome,#todayMore,#corpBooks,#corpMiles){grid-column:auto;align-self:stretch}.today-grid>#todayMore{align-self:start}}
+@media(max-width:899px){#todayMtn{display:none!important}}
 #hero{grid-template-columns:minmax(0,1fr) auto!important;align-items:center}
 #hero .ring{width:150px;height:150px}
 @media(max-width:760px){#hero .ring{width:104px;height:104px}}
@@ -452,6 +453,7 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 #monthCard .tile{background:none!important;border:0!important;box-shadow:none!important;padding:0!important;border-radius:0;color:var(--ink)}
 #monthCard .tile .k{color:var(--mut);opacity:1}
 .today-more{display:grid;gap:12px}
+@media(min-width:900px){.today-grid>#todayMore[open]{grid-column:1/-1}}
 .today-more>*{margin:0!important}
 .today-more>.card,.today-more>details.card{box-shadow:none;border:1px solid var(--line)}
 /* Smart suggestions deck (phones) */
@@ -463,11 +465,11 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 #smartCard.deck.deck-more #smart::before,#smartCard.deck.deck-more #smart::after{content:"";position:absolute;left:12px;right:12px;bottom:4px;height:14px;border-radius:0 0 12px 12px;background:var(--soft);border:1px solid var(--line);border-top:0;z-index:1}
 #smartCard.deck.deck-more #smart::after{left:24px;right:24px;bottom:-2px;opacity:.7}
 #smartMore{margin-top:12px}
-.deck-ctl{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
+.deck-ctl{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:6px}
 .deck-ctl button{min-width:44px;min-height:44px;padding:0;display:grid;place-items:center;border-radius:12px}
 .deck-ctl button:disabled{opacity:.35}
 .deck-dots{display:flex;justify-content:center;flex-wrap:nowrap;min-width:0}
-.deck-dots button{min-width:28px;width:28px;background:none!important;border:0!important;box-shadow:none!important}
+.deck-dots button{min-width:26px;width:26px;min-height:44px!important;background:none!important;border:0!important;box-shadow:none!important}
 .deck-dots button::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--mut);opacity:.55}
 .deck-dots button[aria-current=true]::before{width:12px;height:12px;background:var(--blue);opacity:1}
 .deck-status{text-align:center;font-size:13px;color:var(--mut);margin-top:2px}
@@ -475,47 +477,60 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 @media(prefers-reduced-motion:reduce){#smartCard.deck .sg.deck-on{transition:none}}
 @media(min-width:1100px){#smart:not(.deck-list-all){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:stretch}#smart:not(.deck-list-all) .sg{margin:0}}
 
-/* layered up/down stacks */
+/* layered up/down stacks: coloured wallet cards */
 .vstack{display:flex;flex-direction:column;margin-top:14px;position:relative}
 .vstack>details{margin:0!important}
 .vstack.vs-list>details+details,.vstack.vs-off>details+details{margin-top:14px!important}
 .vstack.vs-live{touch-action:none;user-select:none;-webkit-user-select:none}
-.vstack:not(.vs-list):not(.vs-off)>details{--i:0;position:relative;z-index:calc(20 - var(--i));transition:transform .28s cubic-bezier(.2,.8,.2,1),width .28s,opacity .28s}
-.vstack:not(.vs-list):not(.vs-off)>details:not(.vs-front):not([open]){width:calc(100% - var(--i) * 4%);align-self:center;margin-top:-6px!important;opacity:calc(1 - var(--i) * .1)}
-.vstack:not(.vs-list):not(.vs-off)>details:not(.vs-front):not([open])>summary{min-height:44px;padding-block:8px;font-size:calc(15.5px - var(--i) * .3px)}
-.vstack:not(.vs-list):not(.vs-off)>details:not(.vs-front):not([open])>summary .chev{display:none}
-.vstack:not(.vs-list):not(.vs-off)>details:not(.vs-front)[open]{margin-top:10px!important}
+.vstack:not(.vs-list):not(.vs-off)>details{width:100%;max-width:440px;align-self:center;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .28s}
+.vstack:not(.vs-list):not(.vs-off)>details[open]{max-width:none}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-hid:not([open]){display:none!important}
 .vstack .vs-n,.vstack .vs-kv,.vstack .vs-go{display:none}
-.vstack:not(.vs-list):not(.vs-off)>details.vs-front{z-index:30}
-.vstack:not(.vs-list):not(.vs-off)>details.vs-front:not([open])>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px;padding-block:16px 14px}
-.vstack:not(.vs-list):not(.vs-off)>details.vs-front:not([open])>summary>span:first-child{font-size:20px;font-weight:800}
-.vstack:not(.vs-list):not(.vs-off)>details.vs-front:not([open])>summary .acc-s,.vstack:not(.vs-list):not(.vs-off)>details.vs-front:not([open])>summary .chev{display:none}
-.vstack:not(.vs-list):not(.vs-off)>details.vs-front>summary .vs-n{display:block;font-size:13px;font-weight:600;color:var(--mut);white-space:nowrap}
+/* edges peeking above the front card */
+.vstack:not(.vs-list):not(.vs-off)>details.vs-edge:not([open]){--i:1;position:relative;z-index:calc(10 - var(--i));width:calc(100% - var(--i) * 5%);max-width:calc(440px - var(--i) * 22px);height:30px;overflow:hidden;margin-bottom:-19px!important;border:0!important;border-radius:12px 12px 0 0;background:linear-gradient(135deg,var(--c1),var(--c2))!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)!important;color:#fff;cursor:pointer}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-edge:not([open])>summary{min-height:30px!important;height:30px;padding:2px 12px 0!important;align-items:flex-start;font-size:10.5px!important;font-weight:700;color:rgba(255,255,255,.95)}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-edge:not([open])>summary>*:not(:first-child),.vstack details.vs-edge summary .pill{display:none!important}
+/* front card */
+.vstack:not(.vs-list):not(.vs-off)>details.vs-front{position:relative;z-index:20;border:0!important;background:linear-gradient(135deg,var(--c1),var(--c2))!important;color:#fff;box-shadow:0 12px 28px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.3)!important;overflow:hidden}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-front::before{content:"";position:absolute;inset:0;background:linear-gradient(140deg,rgba(255,255,255,.2),rgba(255,255,255,0) 40%);pointer-events:none;border-radius:inherit}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-front>summary{color:#fff;position:relative}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-front:not([open])>summary{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 10px;padding:12px 14px!important;min-height:150px}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-front:not([open])>summary>span:first-child{font-size:17px;font-weight:800}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-front:not([open])>summary :is(.acc-s,.chev,.pill){display:none}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-front>summary .vs-n{display:block;font-size:12px;font-weight:700;color:rgba(255,255,255,.85);white-space:nowrap}
 .vstack:not(.vs-list):not(.vs-off)>details.vs-front:not([open])>summary .vs-kv{display:grid;grid-column:1/-1;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .vstack .vs-kv.vs-one{grid-template-columns:minmax(0,1fr)!important}
-.vs-kv>span{display:block;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--soft);min-width:0}
-.vs-kv b{display:block;font-size:19px;line-height:1.2;color:light-dark(#365600,#c5fa54);overflow-wrap:anywhere}
+.vs-kv>span{display:block;min-width:0}
+.vs-kv b{display:block;font-size:20px;line-height:1.2;color:#fff;overflow-wrap:anywhere;font-family:'Space Grotesk',Inter,system-ui,sans-serif}
 .vs-kv b.vs-long{font-size:15px}
-.vs-kv i{display:block;font-style:normal;font-size:12px;color:var(--mut);margin-top:2px}
+.vs-kv i{display:block;font-style:normal;font-size:11.5px;color:rgba(255,255,255,.88);margin-top:1px}
 .vstack:not(.vs-list):not(.vs-off)>details.vs-front>summary .vs-go{display:block;grid-column:1/-1}
-.vs-go .vs-openl{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:10px;background:var(--ctrl-accent,#c5fa54);color:#141614;font-weight:800}
+.vs-go .vs-openl{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:10px;background:rgba(255,255,255,.95);color:#141614;font-weight:800;font-size:14px}
 .vs-go .vs-back{display:none}
-.vstack:not(.vs-list):not(.vs-off)>details.vs-front[open]>summary{flex-wrap:wrap}
-.vstack:not(.vs-list):not(.vs-off)>details.vs-front[open]>summary .vs-go{grid-column:auto;order:5}
+/* opened: coloured header, plain body */
+.vstack:not(.vs-list):not(.vs-off)>details.vs-front[open]>summary{flex-wrap:wrap;padding:14px 16px!important}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-front[open]>summary .acc-s{color:rgba(255,255,255,.9)}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-front[open]>summary .vs-go{grid-column:auto;order:5;margin-left:auto}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-front[open]>.acc-b{background:var(--card);color:var(--ink);padding:14px 16px;margin:0;border-radius:0 0 14px 14px}
 .vstack details.vs-front[open]>summary .vs-openl{display:none}
-.vstack details.vs-front[open]>summary .vs-back{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--line);font-size:13px;font-weight:700}
+.vstack details.vs-front[open]>summary .vs-back{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.95);color:#141614;font-size:13px;font-weight:800}
 .vstack details.vs-front[open]>summary .vs-n{display:none!important}
 .vstack details.vs-front[open]>summary .chev{display:none}
-.vstack>details.vs-picked{box-shadow:0 0 0 2px var(--ctrl-accent,#c5fa54),0 12px 28px rgba(0,0,0,.35)!important;animation:vsGrow .3s cubic-bezier(.2,.8,.2,1)}
+.vstack>details.vs-picked{animation:vsGrow .3s cubic-bezier(.2,.8,.2,1)}
+.vstack>details.vs-picked.vs-front{outline:2px solid var(--ctrl-accent,#c5fa54);outline-offset:2px}
 .vstack>details.vs-rise{animation:vsGrow .3s cubic-bezier(.2,.8,.2,1)}
 .vstack>details.vs-drag{transition:none!important}
-@keyframes vsGrow{from{transform:translateY(26px) scale(.93);opacity:.6}to{transform:none;opacity:1}}
+@keyframes vsGrow{from{transform:translateY(-22px) scale(.94);opacity:.6}to{transform:none;opacity:1}}
 @media(prefers-reduced-motion:reduce){.vstack>details{transition:none!important;animation:none!important}}
-.vs-ctl{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
-.vs-ctl>button{min-width:44px;min-height:44px;padding:0;border-radius:50%;font-size:18px}
-.vs-ctl>button:disabled{opacity:.3}
-.vs-mid{display:flex;flex-direction:column;align-items:center;gap:0;font-size:13px;color:var(--mut)}
-.vs-mid .linkbtn{min-height:32px;font-size:13px}
+/* under the stack: next, colour dots, show as list */
+.vs-ctl{display:flex;flex-direction:column;align-items:center;gap:0;margin:8px auto 0;max-width:440px;font-size:13px}
+.vs-ctl .vs-next{font-size:13.5px;margin-bottom:-4px}
+.vs-dots{display:flex;flex-wrap:wrap;justify-content:center}
+.vs-dots button{min-width:26px!important;width:26px;min-height:44px!important;padding:0;display:grid;place-items:center;background:none!important;border:0!important;box-shadow:none!important}
+.vs-dots button::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--c);opacity:.9}
+.vs-dots button[aria-current=true]::before{width:20px;border-radius:4px;opacity:1}
+.vs-ctl .vs-count{color:var(--mut)}.vs-ctl .vs-count:empty{display:none}
+.vs-ctl .linkbtn{min-height:32px;font-size:13px;font-weight:700;color:light-dark(#527900,#c5fa54)}
 .vs-h{margin:22px 0 0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
 @media(min-width:1100px){.vs-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;align-items:start}}
 @media(min-width:1100px){.vs-pair:has(.vstack>details[open]){grid-template-columns:minmax(0,1fr)}}
@@ -797,12 +812,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
         </form>
         <p class="small muted" style="margin:8px 0 0">Watch today's number drop as you log. Pick the card or account it came from and its balance updates right away (as an estimate until the next statement). Imported statements replace matching quick entries.</p>
       </div></details>
-    <div class="card" id="smartCard">
-        <div class="row"><h3 style="margin:0">Smart suggestions</h3><span class="pill p-v" id="smartCount"></span></div>
-        <p class="small muted" style="margin:4px 0 12px">Spotted from your statements, debts, goals and share plan. Biggest wins first.</p>
-        <div id="smart"></div>
-        <button type="button" class="ghost" id="smartMore" hidden style="width:100%">Show all</button>
-      </div>
+    <div class="card hh" id="watchCard" hidden><div class="row" style="align-items:baseline"><h3 style="margin:0">Category limits</h3><span class="small muted" id="sumWatch"></span></div><div class="list" id="watch" style="margin-top:10px"></div><div style="text-align:center;margin-top:8px"><a href="#spending" class="small" id="watchAll" style="color:var(--blue);font-weight:700">See all categories</a></div></div>
+    
     <div class="card hh" id="todayMtn">
         <div class="row"><h3 style="margin:0">Climb the debt mountain</h3><span class="pill p-g" id="paidPill"></span></div>
         <svg class="mtn" id="mtn" viewBox="0 0 400 210" aria-label="Debt paid off progress"></svg>
@@ -812,7 +823,13 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <div class="card" id="corpsHome"></div>
     <div class="card co" id="corpBooks"></div>
     <div class="card co" id="corpMiles"></div>
-    <details class="card acc" id="todayMore"><summary><span>More of Today</span><span class="acc-s" id="sumMore">net worth, check-in, next up, wins</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b today-more">
+    <details class="card acc" id="todayMore"><summary><span>More of Today</span><span class="acc-s" id="sumMore">suggestions, net worth, check-in, next up, wins</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b today-more">
+      <div class="card" id="smartCard">
+        <div class="row"><h3 style="margin:0">Smart suggestions</h3><span class="pill p-v" id="smartCount"></span></div>
+        <p class="small muted" style="margin:4px 0 12px">Spotted from your statements, debts, goals and share plan. Biggest wins first.</p>
+        <div id="smart"></div>
+        <button type="button" class="ghost" id="smartMore" hidden style="width:100%">Show all</button>
+      </div>
       <a class="card nwcard hh" href="#accounts" style="text-decoration:none;color:inherit;display:block">
         <div class="row"><h3 style="margin:0">Net worth</h3><span class="small" style="color:var(--blue);font-weight:700">Accounts</span></div>
         <div class="num" style="font-size:28px" id="nwToday">$0</div><div class="small muted" id="nwTodaySub"></div>
@@ -823,7 +840,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
         <p class="muted small" id="lastCheck" style="margin:6px 0 12px"></p>
         <button class="go" id="openCheckin" style="width:100%">Start our check-in · +100 XP</button>
       </div>
-      <details class="card acc hh" id="watchCard" hidden><summary><span>Category limits</span><span class="acc-s" id="sumWatch"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="row"><a href="#spending" class="small" style="color:var(--blue);font-weight:700">Details</a></div><div class="list" id="watch" style="margin-top:10px"></div></div></details>
+      
       <details class="card acc"><summary><span>Next up</span><span class="acc-s" id="sumNext"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
         <div class="row"><span class="chips" style="align-items:center"><a href="#plan" class="small" style="color:var(--blue);font-weight:700">See all</a><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button></span></div>
         <div id="nextTasks"></div>
@@ -1207,7 +1224,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-05a</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-05b</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -1340,8 +1357,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-05a"></script>
-<script src="shim.js?v=2026-12-05a"></script>
-<script src="app.js?v=2026-12-05a"></script>
+<script src="config.js?v=2026-12-05b"></script>
+<script src="shim.js?v=2026-12-05b"></script>
+<script src="app.js?v=2026-12-05b"></script>
 </body>
 </html>

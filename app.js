@@ -1794,7 +1794,7 @@ function accSums(){const set=(id,t)=>{const e=document.getElementById(id);if(e&&
     set('sumNext',S.tasks.filter(t=>!t.done).length+' open');
     const lf=S.log[0];set('sumFeed',lf?`${lf.who} ${String(lf.text||'').slice(0,38)}${String(lf.text||'').length>38?'…':''}`:'');
     set('sumBadges',$('#badgeCount')?.textContent||'');
-    const cb=S.settings?.catBudgets||{},sp={};monthTx(k).forEach(t=>{if(FLEX.has(t.cat))sp[t.cat]=(sp[t.cat]||0)+(+t.amt||0)});const near=Object.entries(cb).filter(([c,L])=>L>0&&(sp[c]||0)>=.8*L).length;set('sumWatch',near?near+' near or over':'all on track');
+    const cb=S.settings?.catBudgets||{},sp={};monthTx(k).forEach(t=>{if(FLEX.has(t.cat))sp[t.cat]=(sp[t.cat]||0)+(+t.amt||0)});const near=Object.entries(cb).filter(([c,L])=>L>0&&(sp[c]||0)>=.8*L).length;
     set('sumTx',monthTx(spMonth||k).length+' in '+mLabel(spMonth||k));
     const tm=(()=>{const m={},nm={};monthTx(spMonth||k).forEach(t=>{if(!FLEX.has(t.cat))return;const n=merchantKey(t.desc);m[n]=(m[n]||0)+(+t.amt||0);(nm[n]=nm[n]||[]).push(t)});const e=Object.entries(m).sort((a,b)=>b[1]-a[1])[0];return e?`top: ${merchantName(nm[e[0]])} ${$m(e[1])}`:''})();set('sumMerch',tm);
     if(typeof portfolio==='function'){const P=portfolio();set('sumHold',`${S.holdings.length} holding${S.holdings.length===1?'':'s'} · ${$m(P.value)}`);set('sumContrib',`${S.contribs.length} entr${S.contribs.length===1?'y':'ies'} · ${$m(P.contributed)} put in`)}
@@ -3676,6 +3676,9 @@ function renderWatch(){
   const cb=S.settings?.catBudgets||{},k=todayStr().slice(0,7),spent={};monthTx(k).forEach(t=>{if(FLEX.has(t.cat))spent[t.cat]=(spent[t.cat]||0)+(+t.amt||0)});
   const rows=Object.entries(cb).filter(([,L])=>L>0).map(([c,L])=>[c,spent[c]||0,L]).sort((a,b)=>b[1]/b[2]-a[1]/a[2]).slice(0,4);
   $('#watchCard').hidden=!rows.length;
+  {const all=Object.entries(cb).filter(([,L])=>L>0).map(([c,L])=>[spent[c]||0,L]),ov=all.filter(([v,L])=>v>L).length,nr=all.filter(([v,L])=>v<=L&&v>=.8*L).length,ok=all.length-ov-nr;
+   $('#sumWatch').textContent=[ov?ov+' over':'',nr?nr+' close':'',ok?ok+' on track':''].filter(Boolean).join(' · ');
+   const wa=$('#watchAll');if(wa){wa.textContent=all.length>rows.length?`See all ${all.length} categories`:'Open Spending';}}
   $('#watch').innerHTML=rows.map(([c,v])=>`<div><div class="row small"><b>${esc(c)}</b></div>${limitBar(c,v)}</div>`).join('');
 }
 
@@ -3762,11 +3765,11 @@ function renderSmart(){
   const urgent=deck?L.map((s,i)=>[s,i]).filter(([s,i])=>s.lvl==='high'&&i!==SMIDX):[];
   let u=$('#smartUrgent');if(!u){u=document.createElement('button');u.type='button';u.id='smartUrgent';u.className='deck-urgent';$('#smart').before(u)}
   u.hidden=!urgent.length;if(urgent.length){const [s0,i0]=urgent[0];u.dataset.go=i0;u.innerHTML=`⚠️ ${urgent.length>1?urgent.length+' urgent · ':''}${esc(s0.title)} <span aria-hidden="true">→</span>`}
-  let c=$('#smartCtl');if(!c){c=document.createElement('div');c.id='smartCtl';c.innerHTML='<div class="deck-ctl"><button type="button" class="ghost" data-deck="-1" aria-label="Previous suggestion">←</button><div class="deck-dots" role="group" aria-label="Choose a suggestion"></div><button type="button" class="ghost" data-deck="1" aria-label="Next suggestion">→</button></div><div class="deck-status" aria-live="polite"></div>';$('#smart').after(c)}
+  let c=$('#smartCtl');if(!c){c=document.createElement('div');c.id='smartCtl';c.innerHTML='<div class="deck-ctl"><div class="deck-dots" role="group" aria-label="Choose a suggestion"></div></div><div class="deck-status" aria-live="polite"></div>';$('#smart').after(c)}
   c.hidden=!deck;
-  if(deck){c.querySelector('[data-deck="-1"]').disabled=SMIDX===0;c.querySelector('[data-deck="1"]').disabled=SMIDX>=L.length-1;
-    c.querySelector('.deck-dots').innerHTML=L.length<=8?L.map((s,i)=>`<button type="button" data-deckto="${i}" aria-label="Suggestion ${i+1}" ${i===SMIDX?'aria-current="true"':''}></button>`).join(''):'';
-    c.querySelector('.deck-status').textContent=`${SMIDX+1} of ${L.length}${SMIDX===L.length-1?' · last one':''}`}
+  if(deck){
+    c.querySelector('.deck-dots').innerHTML=L.length<=12?L.map((s,i)=>`<button type="button" data-deckto="${i}" aria-label="Suggestion ${i+1}" ${i===SMIDX?'aria-current="true"':''}></button>`).join(''):'';
+    c.querySelector('.deck-status').textContent=`${SMIDX+1} of ${L.length}${SMIDX===L.length-1?' · last one':' · swipe for more'}`}
   $('#smartMore').hidden=deck?false:L.length<=3;$('#smartMore').textContent=showAllSugg?(DECKMQ.matches&&!CORP?'Back to cards':'Show fewer'):`Show all ${L.length}`;
 }
 $('#smartMore').addEventListener('click',()=>{showAllSugg=!showAllSugg;renderSmart()});
@@ -4311,7 +4314,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-showall]')
 function setHdrH(){const h=document.querySelector('header')?.getBoundingClientRect().height||64;document.documentElement.style.setProperty('--hdrH',Math.round(h)+'px')}
 addEventListener('resize',()=>setHdrH());
 function buildJump(){const v=document.querySelector('.view.on');if(!v)return;const nav=v.querySelector('.jumpbar');if(!nav)return;setHdrH();
-  const T=[...v.querySelectorAll('[data-jump]')].filter(t=>t.offsetParent!==null||t.getClientRects().length);
+  const T=[...v.querySelectorAll('[data-jump]')].filter(t=>t.classList.contains('vs-hid')||t.offsetParent!==null||t.getClientRects().length);
   const sig=T.map(t=>t.id).join('|');if(nav.dataset.sig===sig)return;nav.dataset.sig=sig;
   nav.innerHTML=T.map(t=>`<button type="button" data-jumpto="${esc(t.id)}">${esc(t.dataset.jump)}</button>`).join('')}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-jumpto]');if(!b)return;const t=document.getElementById(b.dataset.jumpto);if(!t)return;const vst=t.closest('.vstack');if(vst&&!vst.classList.contains('vs-list')){vsGo(vst,t,'pick')}if(t.tagName==='DETAILS'&&!t.open){t.open=true;if(t.dataset.acck)openAcc.add(t.dataset.acck)}
@@ -4328,7 +4331,7 @@ const VS=(()=>{try{return JSON.parse(localStorage.getItem('omp-vs')||'{}')}catch
 const VSLIST=new Set((()=>{try{return JSON.parse(localStorage.getItem('omp-vslist')||'[]')}catch(e){return[]}})());
 const vsSave=()=>{try{localStorage.setItem('omp-vs',JSON.stringify(VS));localStorage.setItem('omp-vslist',JSON.stringify([...VSLIST]))}catch(e){}};
 const vsKey=d=>d.id||d.dataset.acck||(d.querySelector(':scope>summary>span')?.textContent||'').trim();
-const vsItems=st=>[...st.children].filter(d=>d.tagName==='DETAILS'&&getComputedStyle(d).display!=='none');
+const vsItems=st=>[...st.children].filter(d=>d.tagName==='DETAILS'&&(d.classList.contains('vs-hid')||getComputedStyle(d).display!=='none'));
 function vsName(st){return (st.dataset.vs||'')+(CORP?'-'+CORP:'')}
 function vsKV(t){t=(t||'').replace(/\s+/g,' ').trim();if(!t)return[];
   return t.split(' · ').slice(0,2).map(x=>{x=x.trim();let m=x.match(/^(\d+ of \d+)\s*(.*)$/);if(m)return[m[1],m[2]];
@@ -4336,28 +4339,38 @@ function vsKV(t){t=(t||'').replace(/\s+/g,' ').trim();if(!t)return[];
     m=x.match(/^(.*?)\b(20\d\d)\b(.*)$/);if(m)return[m[2],(m[1]+m[3]).trim()];
     m=x.match(/^(Step \d+(?: of \d+)?|Phase \d+ of \d+):?\s*(.*)$/);if(m)return[m[1],m[2]];
     return[x,'']})}
+const VSCOL=[['debt payoff plans','#c2410c','#9a3412'],['debts','#b91c1c','#dc2626'],['retirement','#0f766e','#115e59'],['goals','#6d28d9','#7c3aed'],['checklist','#3f6212','#4d7c0f'],['roadmap','#1d4ed8','#2563eb'],['corporate roadmap','#1d4ed8','#2563eb'],['tax & rule changes','#854d0e','#a16207'],['business opportunities','#a21caf','#86198f'],['where spare money goes','#c2410c','#9a3412'],
+ ['subscriptions','#6b21a8','#7e22ce'],['top merchants','#c2410c','#9a3412'],['transactions','#1d4ed8','#2563eb'],['your accounts','#1d4ed8','#2563eb'],['net worth over time','#047857','#065f46'],['corp equity over time','#047857','#065f46'],['cash buffer','#0f766e','#115e59'],['operating float','#0f766e','#115e59'],
+ ['employee share plans','#3730a3','#4f46e5'],['our holdings','#047857','#065f46'],['contributions log','#6b21a8','#7e22ce'],['where our money goes next','#c2410c','#9a3412'],['investor profile','#9d174d','#be185d'],['check an investment','#075985','#0369a1'],['ask warren about investing','#3f6212','#4d7c0f'],['top investors','#334155','#475569'],['what to review','#92400e','#b45309'],
+ ['filing status','#b91c1c','#dc2626'],['slips','#92400e','#b45309'],['how to get filed','#1d4ed8','#2563eb'],['tax documents','#334155','#475569'],['your coverage','#1d4ed8','#2563eb'],["what you'd need",'#be123c','#e11d48'],['strategies','#0f766e','#115e59'],['ask warren','#854d0e','#a16207'],
+ ['how to export','#1d4ed8','#2563eb'],['documents checklist','#3f6212','#4d7c0f'],['your documents','#92400e','#b45309']];
+const vsTitle=d=>{const sp=d.querySelector(':scope>summary>span');if(!sp)return'';const c=sp.cloneNode(true);c.querySelectorAll('.pill').forEach(x=>x.remove());return c.textContent.replace(/^[^A-Za-z]+/,'').replace(/\s+/g,' ').trim()};
+function vsColor(d){const t=vsTitle(d).toLowerCase();const m=VSCOL.filter(([k])=>t.startsWith(k)).sort((a,b)=>b[0].length-a[0].length)[0];return m?[m[1],m[2]]:['#334155','#475569']}
 function vsLayout(st){
   if(!st.isConnected)return;const L=vsItems(st),name=vsName(st),list=VSLIST.has(name)||L.length<2;
   st.classList.toggle('vs-list',list&&L.length>=2);st.classList.toggle('vs-off',L.length<2);
   let ctl=st.nextElementSibling?.classList.contains('vs-ctl')?st.nextElementSibling:null;
-  if(!ctl){ctl=document.createElement('div');ctl.className='vs-ctl';ctl.innerHTML=`<button type="button" class="ghost vs-up" aria-label="Previous card">↑</button><div class="vs-mid"><span class="vs-count" aria-live="polite"></span><button type="button" class="linkbtn vs-listbtn"></button></div><button type="button" class="ghost vs-dn" aria-label="Next card">↓</button>`;st.after(ctl)}
+  if(!ctl){ctl=document.createElement('div');ctl.className='vs-ctl';ctl.innerHTML=`<b class="vs-next"></b><div class="vs-dots" role="group" aria-label="Choose a card"></div><span class="vs-count" aria-live="polite"></span><button type="button" class="linkbtn vs-listbtn"></button>`;st.after(ctl)}
   ctl.hidden=L.length<2;
-  [...st.children].forEach(d=>{if(d.tagName!=='DETAILS')return;d.classList.remove('vs-front');d.style.removeProperty('--i');d.style.order=''});
+  [...st.children].forEach(d=>{if(d.tagName!=='DETAILS')return;d.classList.remove('vs-front','vs-edge','vs-hid');d.style.removeProperty('--i');d.style.order='';d.style.removeProperty('--c1');d.style.removeProperty('--c2')});
   if(L.length<2)return;
   let fi=Math.max(0,L.findIndex(d=>vsKey(d)===VS[name]));
   const ord=L.slice(fi).concat(L.slice(0,fi));
-  ord.forEach((d,i)=>{d.style.order=list?'':i;if(!list){d.style.setProperty('--i',Math.min(i,6));if(i===0)d.classList.add('vs-front')}
+  ord.forEach((d,i)=>{const [c1,c2]=vsColor(d);d.style.setProperty('--c1',c1);d.style.setProperty('--c2',c2);
+    if(!list){if(i===0){d.classList.add('vs-front');d.style.order=100}else if(d.open){d.style.order=100+i}else if(i<=3){d.classList.add('vs-edge');d.style.setProperty('--i',i);d.style.order=100-i}else d.classList.add('vs-hid')}
     const sm=d.querySelector(':scope>summary');if(!sm)return;
     let n=sm.querySelector(':scope>.vs-n');if(!n){n=document.createElement('span');n.className='vs-n';sm.querySelector(':scope>span')?.after(n)}
     n.textContent=`${L.indexOf(d)+1} of ${L.length}`;
     let kv=sm.querySelector(':scope>.vs-kv');if(!kv){kv=document.createElement('span');kv.className='vs-kv';sm.appendChild(kv)}
-    const src=sm.querySelector(':scope>.acc-s');let pairs;try{pairs=d.dataset.vskv?JSON.parse(d.dataset.vskv):null}catch(e){}if(!pairs||!pairs.length)pairs=vsKV(src?.textContent);const VSL={'Debts':['total owed','monthly payments'],'Your accounts':['','total in accounts'],'Cash buffer':['set aside for emergencies',''],'Operating float':['kept for running costs',''],'Employee share plans':['','worth now'],'Our holdings':['','worth now'],'Transactions':['',''],'Subscriptions':['subscriptions','a month']}[(sm.querySelector(':scope>span')?.textContent||'').replace(/^[^A-Za-z]+/,'').trim()];if(VSL)pairs=pairs.map(([v,l],i)=>[v,l||VSL[i]||'']);
+    const src=sm.querySelector(':scope>.acc-s');let pairs;try{pairs=d.dataset.vskv?JSON.parse(d.dataset.vskv):null}catch(e){}if(!pairs||!pairs.length)pairs=vsKV(src?.textContent);
+    const VSL={'Debts':['total owed','monthly payments'],'Your accounts':['','total in accounts'],'Cash buffer':['set aside for emergencies',''],'Operating float':['kept for running costs',''],'Employee share plans':['','worth now'],'Our holdings':['','worth now'],'Subscriptions':['subscriptions','a month']}[vsTitle(d)];if(VSL)pairs=pairs.map(([v,l],i)=>[v,l||VSL[i]||'']);
     kv.innerHTML=pairs.map(([v,l])=>`<span><b class="${v.length>14?'vs-long':''}">${esc(v)}</b>${l?`<i>${esc(l)}</i>`:''}</span>`).join('');kv.classList.toggle('vs-one',pairs.length===1);
     if(!sm.querySelector(':scope>.vs-go')){const g=document.createElement('span');g.className='vs-go';g.innerHTML='<span class="vs-openl">Open</span><span class="vs-back">↩ Back to stack</span>';sm.appendChild(g)}});
   const cur=list?null:ord[0];
-  ctl.querySelector('.vs-count').textContent=list?`${L.length} sections`:`${L.indexOf(cur)+1} of ${L.length}`;
+  ctl.querySelector('.vs-next').textContent=list?'':`Next: ${vsTitle(ord[1])}`;
+  ctl.querySelector('.vs-dots').innerHTML=list?'':L.map((d,i)=>`<button type="button" data-vsto="${i}" style="--c:${vsColor(d)[1]}" aria-label="${esc(vsTitle(d))}" ${d===cur?'aria-current="true"':''}></button>`).join('');
+  ctl.querySelector('.vs-count').textContent=list?`${L.length} sections`:'';
   ctl.querySelector('.vs-listbtn').textContent=list?'Show as stack':'Show as list';
-  ctl.querySelector('.vs-up').disabled=list;ctl.querySelector('.vs-dn').disabled=list;
   st.classList.toggle('vs-live',!list&&!cur?.open);
 }
 function vsAll(){document.querySelectorAll('.vstack').forEach(vsLayout)}
@@ -4372,7 +4385,7 @@ addEventListener('click',e=>{const sm=e.target.closest?.('.vstack:not(.vs-list):
   if(st._dragged){e.preventDefault();e.stopPropagation();st._dragged=false;return}
   if(!d.classList.contains('vs-front')&&!d.open){e.preventDefault();e.stopPropagation();vsGo(st,d,'pick')}},true);
 document.addEventListener('click',e=>{const c=e.target.closest('.vs-ctl');if(!c)return;const st=c.previousElementSibling;if(!st?.classList.contains('vstack'))return;
-  if(e.target.closest('.vs-up'))vsGo(st,-1);else if(e.target.closest('.vs-dn'))vsGo(st,1);
+  const dot=e.target.closest('[data-vsto]');if(dot){vsGo(st,vsItems(st)[+dot.dataset.vsto],'pick');return}
   else if(e.target.closest('.vs-listbtn')){const n=vsName(st);VSLIST.has(n)?VSLIST.delete(n):VSLIST.add(n);vsSave();vsLayout(st)}});
 document.addEventListener('toggle',e=>{const st=e.target?.parentElement;if(st?.classList?.contains('vstack'))vsLayout(st)},true);
 document.addEventListener('keydown',e=>{const st=e.target.closest?.('.vstack.vs-live');if(!st||e.target.closest('input,select,textarea')||e.altKey||e.ctrlKey||e.metaKey)return;
