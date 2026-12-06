@@ -630,6 +630,20 @@ body.dark .eng-must,[data-theme="dark"] .eng-must{color:#9be3a8}[data-theme="dar
 @media(max-width:899px){.eng-bars{display:none}}
 @media(min-width:900px){.eng-wrap{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}.eng-side{display:grid;gap:14px}.eng-tg{grid-template-columns:minmax(0,1fr) auto;align-items:end}.eng-top .v{font-size:32px;text-align:right}}
 #pplBody .pp{border:1px solid var(--line,#e6e6e6);border-radius:14px;padding:12px;margin:0 0 10px}#pplBody .pp .form{grid-template-columns:minmax(0,1fr) 110px}#pplBody textarea{width:100%;min-height:64px;font:inherit;border-radius:10px;padding:8px}#pplBody .cof .form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#pplBody h3{font-size:16px;margin:14px 0 8px}@media(max-width:600px){#pplBody .cof .form{grid-template-columns:minmax(0,1fr)}}
+.welcome .wl-list{list-style:none;margin:0 0 14px;padding:0;display:grid;gap:12px}.welcome .wl-list li{display:grid;grid-template-columns:34px minmax(0,1fr);gap:10px;align-items:start}.welcome .wl-list li>span{font-size:22px;line-height:1.2}
+.wl-promise{background:rgba(200,245,42,.14);border:1px solid rgba(200,245,42,.5);border-radius:12px;padding:10px 12px;margin:0 0 14px}
+.su-bar{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:0 0 8px}.su-bar i{display:block;height:5px;border-radius:3px;background:rgba(127,127,127,.25)}.su-bar i.on{background:#C8F52A}
+.su-opts{display:grid;gap:8px}.su-opt{display:grid!important;grid-template-columns:30px minmax(0,1fr) 20px;gap:10px;align-items:center;text-align:left;padding:12px!important;border-radius:14px!important;border:1px solid rgba(127,127,127,.35)!important;background:transparent!important;color:inherit!important;box-shadow:none!important;min-height:0!important;width:100%;cursor:pointer}
+.su-opt b{display:block;font-size:15px}.su-opt .small{display:block}.su-opt .su-ic{font-size:22px}.su-opt .su-tick{opacity:0;color:#5f8a00;font-weight:800}.su-opt.on{border-color:#9fd11a!important;background:rgba(200,245,42,.12)!important}.su-opt.on .su-tick{opacity:1}
+.su-note{border:1px solid rgba(127,127,127,.3);border-radius:12px;padding:10px 12px;margin:12px 0 0}
+#startCard .gs-bar{height:6px;border-radius:3px;background:rgba(127,127,127,.2);overflow:hidden;margin:6px 0 10px}#startCard .gs-bar i{display:block;height:100%;background:#C8F52A}
+.gs-step{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line,#e6e6e6)}.gs-step:first-of-type{border-top:0}
+.gs-dot{width:24px;height:24px;border-radius:50%;border:2px solid rgba(127,127,127,.5);display:grid;place-items:center;font-size:13px;font-weight:800}.gs-step.done .gs-dot{background:#C8F52A;border-color:#C8F52A;color:#000}.gs-step.done b{text-decoration:line-through;opacity:.6}
+.gs-step b{display:block;font-size:15px}.gs-go{background:none!important;border:0!important;box-shadow:none!important;color:#5f8a00!important;font-weight:800;min-height:0!important;min-width:0!important;padding:6px 0!important;cursor:pointer}[data-theme="dark"] .gs-go,body.dark .gs-go{color:#C8F52A!important}
+.gs-extras{margin-top:12px;border-top:1px solid var(--line,#e6e6e6);padding-top:10px}.gs-x{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:8px 0}
+#logBig button{width:100%;min-height:56px!important;font-size:18px;border-radius:16px!important}
+.bill-chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 12px}.bill-chip{min-height:36px!important;min-width:0!important;padding:6px 12px!important;border-radius:999px!important;border:1px solid rgba(127,127,127,.4)!important;background:transparent!important;color:inherit!important;box-shadow:none!important;font-size:14px;cursor:pointer}.bill-chip.on{background:#C8F52A!important;color:#000!important;border-color:#C8F52A!important}
+.bill-row{display:grid;grid-template-columns:minmax(0,1fr) 130px 36px;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line,#e6e6e6)}.bill-row input{min-height:40px!important}.bill-tot{display:flex;justify-content:space-between;border:1px solid var(--line,#e6e6e6);border-radius:12px;padding:10px 12px;margin:10px 0}
 </style>
 <style id="theme-css">
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
@@ -844,6 +858,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <section class="view" id="v-today">
   <div class="card" id="corpToday" hidden></div>
   <div class="today-grid">
+    <div class="card hh" id="startCard" hidden></div>
     <div class="hero hh" id="hero">
         <div>
           <div class="lbl" id="heroLbl">You can spend today</div>
@@ -855,6 +870,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <div class="card hh" id="monthCard"><h3 style="margin:0 0 10px">This month</h3>
       <div class="grid g4 hh" id="tiles"></div>
       </div>
+    <div class="hh" id="logBig" hidden><button type="button" class="pri" id="logBigBtn">＋ Log a spend</button></div>
+    <div class="card hh" id="missedCard" hidden></div>
     <div class="card" id="engCard" hidden></div>
     <div class="card hh" id="setupHint" hidden></div>
     <details class="card acc"><summary><span id="qaTitle">Log a spend</span><span class="acc-s" id="sumQuick">add a purchase as it happens</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
@@ -995,7 +1012,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <div class="card"><h3>Where it went</h3><div class="donutWrap"><svg class="donut" viewBox="0 0 200 200" id="donut"></svg><div class="leg" id="cats"></div></div></div>
   <div class="vstack" data-vs="spending" role="region" aria-label="Spending details">
   <details class="card acc" id="subsCard"><summary><span>🔁 Subscriptions</span><span class="acc-s" id="sumSubs">reviewed from your statements</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="subsBody"></div></div></details>
-  <details class="card acc"><summary><span>Top merchants</span><span class="acc-s" id="sumMerch"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="list" id="merch"></div></div></details>
+  <details class="card acc"><summary><span>Top merchants</span><span class="acc-s" id="sumMerch"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="list" id="merch"></div><p class="small muted" id="trackLine" style="margin:10px 0 0;text-align:center" hidden></p></div></details>
   <details class="card acc"><summary><span>Transactions</span><span class="acc-s" id="sumTx"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <div class="row"><span class="chips" style="align-items:center"><input id="txSearch" placeholder="Search" style="max-width:220px"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button></span></div>
     <p class="small muted">Change a category and the app remembers it for that merchant.</p>
@@ -1101,7 +1118,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <div class="card" id="corpPassive" hidden></div>
   <p class="muted" style="margin-top:0">See what your investments are worth, how much they've grown, and what to do next. Warren can look up today's markets for you. He explains things clearly, but he isn't a licensed advisor, so check big decisions with one.</p>
   <div class="card" id="invOverview" data-jump="Overview">
-    <div class="row"><h3 style="margin:0">How your investments are growing</h3><button class="pri" id="hPrices" type="button" title="Gets today's price for every fund or stock in your holdings (like XEQT or BMO) and the US-dollar rate">Get today's prices</button></div>
+    <div class="row"><h3 style="margin:0">How your investments are growing</h3><button class="pri" id="hPrices" type="button" title="Gets today's price for every fund or stock in your holdings (like XEQT or VFV) and the US-dollar rate">Get today's prices</button></div>
     <p class="small muted" style="margin:4px 0 12px">We check prices once a day when you open this page (they're about 15 minutes delayed). "Get today's prices" refreshes every fund or stock you own right now. No need to log in to your bank or broker.</p>
     <div class="grid g4" id="gTiles"></div>
     <div class="fig" style="min-height:240px;margin-top:14px"><svg id="gChart" aria-label="Investment value versus money put in"></svg></div>
@@ -1280,7 +1297,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-06a</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-06c</b></p>
+    <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -1423,8 +1441,11 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-06a"></script>
-<script src="shim.js?v=2026-12-06a"></script>
-<script src="app.js?v=2026-12-06a"></script>
+<script src="config.js?v=2026-12-06c"></script>
+<script src="shim.js?v=2026-12-06c"></script>
+<script src="app.js?v=2026-12-06c"></script>
+<dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
+<dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
+<dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>
 </body>
 </html>
