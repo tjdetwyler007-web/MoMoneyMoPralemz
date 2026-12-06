@@ -168,7 +168,7 @@ dialog::backdrop{background:rgba(10,14,40,.6);backdrop-filter:blur(3px)}
 .gate-brand{display:grid;justify-items:center;gap:4px;color:#fff}.gate-mark svg{width:72px;height:72px;display:block}
 .gate-wm{font:800 34px Inter,system-ui,sans-serif;letter-spacing:-1px;margin-top:10px}.gate-wm b{color:#C8F52A}
 .gate-tag{font:700 12px Inter,system-ui,sans-serif;letter-spacing:.38em;text-transform:uppercase;color:#C8F52A}
-.gate.loading .gate-brand{display:none}
+.gate.loading .gate-brand{display:none}.gtabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:rgba(127,127,127,.14);margin:0 0 14px}.gtabs button{background:transparent!important;border:0!important;box-shadow:none!important;color:inherit!important;font-weight:600;border-radius:10px!important;min-height:40px}.gtabs button[aria-selected="true"]{background:#C8F52A!important;color:#000!important}
 .gate.loading .gatecard{background:none!important;box-shadow:none!important;border:0!important;width:auto;overflow:visible}
 .boot{display:grid;justify-items:center;gap:26px}.boot-mark svg{width:96px;height:96px;display:block;border-radius:22px;box-shadow:0 0 0 1px rgba(200,245,42,.25),0 0 60px rgba(200,245,42,.28)}
 .boot-dots{display:flex;gap:6px}.boot-dots i{width:6px;height:6px;border-radius:50%;background:#C8F52A;opacity:.3;animation:bootDot 1.2s infinite}.boot-dots i:nth-child(2){animation-delay:.2s}.boot-dots i:nth-child(3){animation-delay:.4s}
@@ -372,8 +372,8 @@ body.lite #nav a:not([data-v="today"]):not([data-v="plan"]){display:none!importa
 details.opp .fhelp{background:var(--card);border:1px solid var(--line)}details.opp>div,details.opp>details{margin-left:0}
 table.esopt .pp{display:none}
 .wchat input{font:500 15px Inter,system-ui,sans-serif}.wchat .wc-msgs{max-height:420px;overflow:auto;display:grid;gap:8px;margin-bottom:8px}.wchat .msg{max-width:100%}
-.dc-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}.dc-col{min-width:0}.dc-h{margin:10px 0 2px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
-/* phones: one person at a time, picked with a TJ | Ola switch (same choice everywhere) */
+.dc-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}.dc-cols.one{grid-template-columns:1fr!important}.dc-cols.one>.dc-col{display:block!important}.dc-cols.one>.dc-col>.row:first-child,.dc-cols.one>.dc-col>h4:first-child{display:none}.dc-col{min-width:0}.dc-h{margin:10px 0 2px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+/* phones: one person at a time, picked with a person switch (same choice everywhere) */
 .dc-tabs{display:none}
 @media(max-width:640px){.dc-tabs{display:flex;gap:4px;padding:4px;margin:0 0 10px;border-radius:14px;background:var(--soft)}.dc-tabs button{flex:1;min-height:36px;border-radius:10px;background:transparent;color:var(--muted);font-weight:700;border:0;box-shadow:none}.dc-tabs button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 4px rgba(0,0,0,.12)}
  .dc-cols{grid-template-columns:1fr!important}.dc-cols>.dc-col{display:none}.dc-cols>.dc-col.on{display:block}.dc-cols>.dc-col>.row:first-child,.dc-cols>.dc-col>h4:first-child{display:none}}
@@ -611,6 +611,25 @@ table.rulestbl td{white-space:normal!important;overflow-wrap:anywhere}table.rule
 #profSwitch button.on{background:var(--soft);border-color:var(--blue,#3157ff)}
 body.corp header .bar{background:linear-gradient(135deg,#1b2b6b,#5b3cc4)}
 #dataBody .dgrp{border-top:1px solid var(--line,#e6e6e6);padding-top:12px;margin-top:12px}#dataBody .dgrp:first-child{border:0;margin:0;padding:0}#dataBody .dbtns{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:10px 0 6px}#dataBody .dbtns button{width:100%}.danger,#wpGo{background:#d92d3a!important;color:#fff!important;border-color:#d92d3a!important}.danger:disabled,#wpGo:disabled{opacity:.45}#dataBody .dangerline{color:#d92d3a!important;border-color:#d92d3a!important;width:100%}#wipeDlg{max-width:460px}#wpLogin{width:22px!important;height:22px!important;min-height:0!important;min-width:0!important;flex:none;padding:0!important;accent-color:#d92d3a}
+#engCard{padding:18px}.eng-wrap{display:grid;gap:16px}.eng-head{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center}.eng-head h3{margin:0;font-size:20px}
+.eng-chips{display:flex;gap:6px;flex-wrap:wrap}.eng-chip{appearance:none;min-height:34px!important;min-width:0!important;padding:6px 12px!important;border-radius:999px!important;border:1px solid var(--line,#ddd)!important;background:transparent!important;color:inherit!important;font-size:13px;font-weight:600;box-shadow:none!important;display:inline-flex;align-items:center;gap:4px;cursor:pointer}
+.eng-chip.on{background:#C8F52A!important;color:#000!important;border-color:#C8F52A!important}input.eng-otherin{width:96px!important;height:34px!important;min-height:34px!important;text-align:center;cursor:text}input.eng-otherin::placeholder{color:inherit;opacity:.8}
+.eng-musts{display:flex;gap:6px;flex-wrap:wrap;margin:12px 0}.eng-must{font-size:12px;padding:5px 9px;border-radius:9px;background:rgba(63,191,95,.12);border:1px solid rgba(63,191,95,.35);color:#2f9a4c}.eng-must.eng-no{background:rgba(217,45,58,.1);border-color:rgba(217,45,58,.4);color:#d92d3a}
+body.dark .eng-must,[data-theme="dark"] .eng-must{color:#9be3a8}[data-theme="dark"] .eng-must.eng-no{color:#ff9a9a}[data-theme="dark"] .linkbtn{color:#C8F52A!important}body.dark .eng-must.eng-no{color:#ff9a9a}
+.eng-top{background:linear-gradient(140deg,#C8F52A,#9fd11a);color:#000;border-radius:18px;padding:16px}.eng-top.must{background:linear-gradient(140deg,#ffb703,#ff8a00)}.eng-top .k{font-size:11px;font-weight:800;letter-spacing:.12em}
+.eng-top .t{font-size:20px;font-weight:800;margin:4px 0 2px}.eng-top .w{font-size:13px;opacity:.85}.eng-tg{display:grid;gap:4px}.eng-top .v{font-size:26px;font-weight:900}.eng-top .v small{display:block;font-size:12px;font-weight:700}
+.eng-split{font-size:13px;margin:10px 0 0}.eng-list{list-style:none;margin:8px 0 0;padding:0}.eng-opt{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:10px;align-items:center;padding:11px 2px;border-top:1px solid var(--line,#e6e6e6)}
+.eng-opt .n{width:26px;height:26px;border-radius:50%;background:rgba(127,127,127,.15);display:grid;place-items:center;font-size:12px;font-weight:700}.eng-opt b{font-size:14.5px}.eng-opt .small{display:block}.eng-opt .amt{font-weight:800}.eng-opt.zero .amt{opacity:.5}
+.eng-cap{font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(127,127,127,.15);font-weight:600}.eng-foot{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:8px}.linkbtn{background:none!important;border:0!important;box-shadow:none!important;color:#5f8a00!important;font-weight:700;padding:4px 0!important;min-height:0!important;min-width:0!important;cursor:pointer}body.dark .linkbtn{color:#C8F52A!important}
+.eng-box{border:1px solid var(--line,#e6e6e6);border-radius:16px;padding:14px}.eng-box .lbl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.7;margin:0 0 8px}.eng-how summary.lbl{cursor:pointer;margin:0}
+.eng-bar{display:grid;grid-template-columns:110px minmax(0,1fr) 62px;gap:8px;align-items:center;font-size:13px;margin:7px 0}.eng-track{display:block;height:10px;border-radius:5px;background:rgba(127,127,127,.12);overflow:hidden}.eng-fill{display:block;height:10px;border-radius:5px;background:#9fd11a}.eng-fill.debt{background:#ff8a3d}.eng-fill.tfsa{background:#3fbf5f}.eng-fill.rrsp{background:#3157ff}.eng-bar b{text-align:right}
+.eng-asm label{display:grid;grid-template-columns:minmax(0,1fr) 110px 50px;gap:8px;align-items:center;font-size:13px;margin:6px 0}.eng-asm label em{font-style:normal;font-weight:700;text-align:right}.eng-asm input{min-height:36px!important;padding:6px 8px!important}
+.eng-room{display:grid;grid-template-columns:44px repeat(3,minmax(0,1fr));gap:6px;align-items:center;font-size:12.5px;margin-top:6px}.eng-room input{min-height:36px!important;padding:6px!important;min-width:0}
+.eng-sharerow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}.eng-switch{width:46px!important;min-width:46px!important;height:26px!important;min-height:26px!important;padding:0!important;border-radius:13px!important;background:rgba(127,127,127,.3)!important;border:0!important;position:relative;box-shadow:none!important;cursor:pointer}.eng-switch span{position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}.eng-switch.on{background:#C8F52A!important}.eng-switch.on span{left:23px;background:#000}
+.eng-kv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;margin-top:10px}.eng-kv b{text-align:right}
+@media(max-width:899px){.eng-bars{display:none}}
+@media(min-width:900px){.eng-wrap{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);align-items:start}.eng-side{display:grid;gap:14px}.eng-tg{grid-template-columns:minmax(0,1fr) auto;align-items:end}.eng-top .v{font-size:32px;text-align:right}}
+#pplBody .pp{border:1px solid var(--line,#e6e6e6);border-radius:14px;padding:12px;margin:0 0 10px}#pplBody .pp .form{grid-template-columns:minmax(0,1fr) 110px}#pplBody textarea{width:100%;min-height:64px;font:inherit;border-radius:10px;padding:8px}#pplBody .cof .form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}#pplBody h3{font-size:16px;margin:14px 0 8px}@media(max-width:600px){#pplBody .cof .form{grid-template-columns:minmax(0,1fr)}}
 </style>
 <style id="theme-css">
 @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap');
@@ -782,7 +801,7 @@ header .logo.brandlogo svg{visibility:visible!important;opacity:1!important;widt
     <button type="button" class="themeBtn" id="hideBtn" aria-label="Hide amounts" aria-pressed="false" title="Hide amounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path class="eye-open" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle class="eye-open" cx="12" cy="12" r="3"/><path class="eye-shut" d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/></svg></button>
     <button type="button" class="themeBtn" id="themeBtn" aria-label="Theme"></button>
     <button type="button" class="themeBtn bell" id="inboxBtn" aria-label="Inbox: what changed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Inbox</span><b id="inboxCount" hidden>0</b></button>
-    <div class="who" role="group" aria-label="Who is using the app"><button data-who="TJ">TJ</button><button data-who="Ola">Ola</button></div>
+    <div class="who" role="group" aria-label="Who is using the app" data-people-chips="who"></div>
   </div>
   <nav id="nav">
     <a href="#today" data-v="today"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg><span>Today</span></a>
@@ -836,6 +855,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <div class="card hh" id="monthCard"><h3 style="margin:0 0 10px">This month</h3>
       <div class="grid g4 hh" id="tiles"></div>
       </div>
+    <div class="card" id="engCard" hidden></div>
     <div class="card hh" id="setupHint" hidden></div>
     <details class="card acc"><summary><span id="qaTitle">Log a spend</span><span class="acc-s" id="sumQuick">add a purchase as it happens</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
         
@@ -986,7 +1006,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 
 <!-- TAXES -->
 <section class="view" id="v-taxes">
-  <div class="row"><h2 style="margin:0">Taxes</h2><div class="chips" id="taxWho"><button type="button" data-tw="TJ">TJ</button><button type="button" data-tw="Ola">Ola</button><button type="button" data-tw="Corporation">Corporation</button></div></div>
+  <div class="row"><h2 style="margin:0">Taxes</h2><div class="chips" id="taxWho" data-people-chips="tw" data-extra="Corporation"></div></div>
   <p class="muted" style="margin:4px 0 14px">Track every return, upload your slips, and let the AI estimate, find savings and prepare a package for your CPA. It's not a CPA: confirm before filing.</p>
   <div class="card" id="corpTax" hidden></div>
   <div class="vstack" data-vs="taxes" role="region" aria-label="Tax sections">
@@ -999,11 +1019,11 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     </div>
     <div class="grid g3" id="slipTotals" style="margin:12px 0"></div>
     <div class="grp-b" id="slipList" style="padding:0"></div></div></details>
-  <details class="card acc" id="taxStepsCard"><summary><span>How to get filed: step by step</span><span class="acc-s">8 steps</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><ol class="guide" id="taxSteps"><li><b>Get your slips from CRA</b><div class="small muted">Sign in to CRA My Account (each of you, and My Business Account for the corporation). Under Tax information slips, download every T4, T5, T2202, RRSP and FHSA slip for each missing year. Upload them here so the app can check them.</div></li><li><b>Book one CPA for all three</b><div class="small muted">One accountant for TJ, Ola and the corporation keeps everything consistent. Send them the CPA package (button above) before the first meeting.</div></li><li><b>Decide on the Voluntary Disclosures Program</b><div class="small muted">Ask the CPA whether to file normally or through the VDP (Form RC199). Applying before CRA contacts you can reduce penalties and some interest.</div></li><li><b>File the oldest year first</b><div class="small muted">TJ: 2024, then 2025. Ola: 2023, 2024, then 2025, claiming her tuition credits and student loan interest. The corporation: every overdue T2, its Ontario annual return, and any HST returns.</div></li><li><b>Record the corporation's tax as a shareholder loan</b><div class="small muted">If TJ pays the corporation's tax personally, the CPA should record it as a loan to the corporation so it can be repaid to him tax-free later.</div></li><li><b>Pay or set up a payment arrangement</b><div class="small muted">Pay what you can as each assessment arrives. For the rest, set up a CRA payment arrangement in My Account so collections stay calm.</div></li><li><b>Update the app from each Notice of Assessment</b><div class="small muted">Mark each year Assessed above, update the CRA balances under Debts & goals, and note your RRSP, TFSA and FHSA room for next year's plan.</div></li><li><b>Stay current from now on</b><div class="small muted">Deadlines: April 30 for both of you (June 15 to file if self-employed, but any balance is still due April 30); the corporation's T2 is due 6 months after its year-end. Upload slips here each February to March as they arrive.</div></li></ol></div></details>
+  <details class="card acc" id="taxStepsCard"><summary><span>How to get filed: step by step</span><span class="acc-s">8 steps</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><ol class="guide" id="taxSteps"><li><b>Get your slips from CRA</b><div class="small muted">Sign in to CRA My Account (each of you, and My Business Account for the corporation). Under Tax information slips, download every T4, T5, T2202, RRSP and FHSA slip for each missing year. Upload them here so the app can check them.</div></li><li><b>Book one CPA for all three</b><div class="small muted">One accountant for <span data-both="you">both of you</span> and the corporation keeps everything consistent. Send them the CPA package (button above) before the first meeting.</div></li><li><b>Decide on the Voluntary Disclosures Program</b><div class="small muted">Ask the CPA whether to file normally or through the VDP (Form RC199). Applying before CRA contacts you can reduce penalties and some interest.</div></li><li><b>File the oldest year first</b><div class="small muted">Each person: the oldest overdue year first, claiming any tuition credits and student loan interest. The corporation: every overdue T2, its Ontario annual return, and any HST returns.</div></li><li><b>Record the corporation's tax as a shareholder loan</b><div class="small muted">If an owner pays the corporation's tax personally, the CPA should record it as a loan to the corporation so it can be repaid to them tax-free later.</div></li><li><b>Pay or set up a payment arrangement</b><div class="small muted">Pay what you can as each assessment arrives. For the rest, set up a CRA payment arrangement in My Account so collections stay calm.</div></li><li><b>Update the app from each Notice of Assessment</b><div class="small muted">Mark each year Assessed above, update the CRA balances under Debts & goals, and note your RRSP, TFSA and FHSA room for next year's plan.</div></li><li><b>Stay current from now on</b><div class="small muted">Deadlines: April 30 for <span data-both="you">both of you</span> (June 15 to file if self-employed, but any balance is still due April 30); the corporation's T2 is due 6 months after its year-end. Upload slips here each February to March as they arrive.</div></li></ol></div></details>
   <details class="card acc" data-acck="taxdocs"><summary><span>📁 Tax documents</span><span class="acc-s" id="sumTaxDocs">slips and CRA papers by year</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <p class="small muted" style="margin:0 0 10px">Your slips (added above) and CRA papers: notices of assessment, statements of account, letters and the corporation's T2. Same files as <a href="#import">Your documents</a>, so deleting here deletes there too.</p>
     <div class="form">
-      <label>Whose<select id="tdWho"><option>TJ</option><option>Ola</option><option>Corporation</option></select></label>
+      <label>Whose<select id="tdWho" data-people="Corporation"></select></label>
       <label>Tax year<select id="tdYear"></select></label>
       <label>What is it<select id="tdType"></select></label>
       <label style="display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;cursor:pointer;color:#fff;font-weight:700;background:linear-gradient(135deg,#3157ff,#8b5cf6);position:relative">➕ Add a CRA paper<input type="file" id="tdIn" multiple accept=".pdf,image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label>
@@ -1033,7 +1053,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
       <div class="form">
         <label>Account or card<select id="impLink"></select></label>
         <label>Statement title<input id="impTitle" maxlength="80" placeholder="e.g. TD Visa · Nov 2026"></label><input type="hidden" id="impAcct">
-        <label class="hh">Whose<select id="impWho"><option>TJ</option><option>Ola</option><option>Joint</option></select></label>
+        <label class="hh">Whose<select id="impWho" data-people="Joint"></select></label>
       </div>
       <div class="drop" id="drop" style="margin-top:12px">
         <svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#3157ff" stroke-width="2"><path d="M12 15V4M7 9l5-5 5 5"/><rect x="3" y="15" width="18" height="6" rx="2" fill="rgba(0,184,169,.2)" stroke="#00b8a9"/></svg>
@@ -1091,12 +1111,12 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <div class="vs-pair">
   <div class="vs-col"><h3 class="vs-h">Your money</h3><div class="vstack" data-vs="invmoney" role="region" aria-label="Your money">
   <details class="card acc hh" id="esopCard" data-jump="Share plans"><summary><span>Employee share plans</span><span class="acc-s" id="sumEsop"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
-    <div class="row"><div class="chips" id="esopWho"><button type="button" data-ew="TJ">TJ</button><button type="button" data-ew="Ola">Ola</button></div></div>
+    <div class="row"><div class="chips" id="esopWho" data-people-chips="ew"></div></div>
     <p class="small muted" style="margin:4px 0 12px">Shares you get through work. Add every plan you have: matching, discount purchase (ESPP), RSUs or stock options.</p>
     <div id="esopBody"></div>
   </div></details>
   <details class="card acc" id="holdCard" data-jump="Holdings"><summary><span>Our holdings</span><span class="acc-s" id="sumHold"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
-    <div class="row"><div class="chips"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button><button id="hAdd" type="button">Add holding</button><select id="hImpWho" class="hh" aria-label="Whose statement" style="width:auto;min-height:44px"><option>TJ</option><option>Ola</option></select><label class="btn pri" style="cursor:pointer">Import from statement<input type="file" id="hImpIn" accept=".pdf,.csv,.txt,image/*" multiple hidden></label></div></div>
+    <div class="row"><div class="chips"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button><button id="hAdd" type="button">Add holding</button><select id="hImpWho" class="hh" aria-label="Whose statement" style="width:auto;min-height:44px" data-people=""></select><label class="btn pri" style="cursor:pointer">Import from statement<input type="file" id="hImpIn" accept=".pdf,.csv,.txt,image/*" multiple hidden></label></div></div>
     <p class="small muted" style="margin:4px 0 0">Each row is one thing you own. The ticker is its short name (like XEQT). Units are how many you have, and book cost is what you paid in total. Easiest: tap Import from statement and we fill it in for you. For GICs or savings, pick "Cash / GIC / HISA" and type the balance as units.</p>
     <div class="grid g2" style="margin-top:12px;align-items:center"><div class="donutWrap"><svg class="donut" id="hDonut" viewBox="0 0 200 200"></svg><div class="leg" id="hLeg"></div></div><div id="hStats"></div></div>
     <p class="small muted" id="hImpMsg"></p><div id="hImpOut" hidden></div><div id="hList" style="margin-top:12px"></div>
@@ -1130,7 +1150,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
       <label>Market<select id="chkMkt"><option value="">Find it for me</option><option value="TSX">Canada (TSX)</option><option value="US">US</option></select></label>
       <label>This money is for<select id="chkGoal"><option value="long">Retirement / 5+ years</option><option value="mid">Something in 3–5 years</option><option value="house">The house (within ~3 years)</option></select></label>
       <label>Amount (optional)<input id="chkAmt" type="number" inputmode="decimal" min="0" placeholder="$"></label>
-      <label class="hh">Whose<select id="chkWho"><option>TJ</option><option>Ola</option><option>Joint</option></select></label>
+      <label class="hh">Whose<select id="chkWho" data-people="Joint"></select></label>
     </div>
     <div id="ckExtra" style="margin-top:8px"></div>
     <div class="row" style="margin-top:10px"><button class="go" id="chkGo" type="button">Check it</button></div>
@@ -1234,8 +1254,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc"><summary><span>Monthly take-home pay</span><span class="acc-s" id="sumIncome"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
       
       <div class="form">
-        <label>TJ (after tax)<input type="number" id="incTJ" inputmode="decimal"></label>
-        <label>Ola (after tax)<input type="number" id="incOla" inputmode="decimal"></label>
+        <div id="incPeople" class="incPeople"></div>
       </div>
       <h3 style="margin-top:18px">Fixed bills</h3>
       <div id="fixedList" class="list"></div>
@@ -1257,10 +1276,11 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <button class="pri" id="saveCats" type="button" style="margin-top:12px">Save limits</button>
   </div></details>
   <div class="card co small muted">Shared sign-in, partner invite and app password are managed in the 🏠 Household profile.</div>
+  <details class="card acc hh" id="pplCard" data-jump="People"><summary><span>People and corporations</span><span class="acc-s" id="sumPpl"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b" id="pplBody"></div></details>
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-05f</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-06a</b></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
       <input type="email" id="pwUser" autocomplete="username" hidden>
@@ -1287,7 +1307,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <h2 style="font-size:26px" id="dfTitle">Add a debt</h2>
   <div class="form">
     <label>Name<input name="dfName" required placeholder="e.g. TD Visa"></label>
-    <label>Whose<select name="dfOwner"><option>TJ</option><option>Ola</option><option>Joint</option></select></label>
+    <label>Whose<select name="dfOwner" data-people="Joint"></select></label>
     <label>Type<select name="dfCat" id="dfCat"><option value="card">Credit card</option><option value="tax">Taxes owed (CRA)</option><option value="loc">Line of credit</option><option value="student">Student loan</option><option value="vehicle">Vehicle loan / lease</option><option value="other">Other loan</option></select></label>
     <label>Balance $<input name="dfBal" type="number" inputmode="decimal" step="0.01" required></label>
     <label>Interest rate %<input name="dfRate" type="number" inputmode="decimal" step="0.01" placeholder="from statement"></label>
@@ -1321,7 +1341,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <h2 style="font-size:26px" id="afTitle">Add an account</h2>
   <div class="form">
     <label>Name<input name="afName" required placeholder="e.g. TD chequing"></label>
-    <label>Whose<select name="afOwner"><option>TJ</option><option>Ola</option><option>Joint</option></select></label>
+    <label>Whose<select name="afOwner" data-people="Joint"></select></label>
     <label>Type<select name="afType"><option value="chequing">Chequing</option><option value="savings">Savings / high-interest</option><option value="other">Other cash</option></select></label>
     <label>Bank<input name="afInst" placeholder="e.g. TD, EQ Bank"></label>
     <label>Balance $<input name="afBal" type="number" inputmode="decimal" step="0.01" required></label>
@@ -1344,14 +1364,14 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <dialog id="renDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:22px">Rename document</h2><label>Title<input id="renIn" maxlength="120"></label><p class="small muted" id="renOrig" style="word-break:break-all"></p><p class="small muted">The new title shows everywhere: Your documents, Tax documents, the checklist, transactions and the accountant list. Clear it to go back to the file name.</p>
 <div class="row" style="margin-top:12px"><span style="flex:1"></span><button type="button" class="ghost" id="renCancel">Cancel</button><button type="button" class="go" id="renSave">Save</button></div></form></dialog>
 <dialog id="whoDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:22px">Who's signed in?</h2><p class="small muted">Link this login to one of you, once. The app then shows your name at the top and records your changes as yours. You'll both still see all the household numbers.</p>
-<div class="grid g2" style="margin-top:10px"><button type="button" class="go" data-iam="TJ" style="min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center">I'm TJ<small style="font-weight:500;opacity:.85"></small></button><button type="button" class="go" data-iam="Ola" style="min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:linear-gradient(135deg,#ff5d73,#8b5cf6)">I'm Ola<small style="font-weight:500;opacity:.85"></small></button></div></form></dialog>
+<div class="grid g2 iamgrid" style="margin-top:10px"></div></form></dialog>
 <dialog id="linkDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:22px">Title and link this statement</h2><p class="small muted" id="lkOrig" style="word-break:break-all"></p>
 <label>Title<input id="lkTitle" maxlength="80" placeholder="e.g. TD Visa · Nov 2026"></label><label>Account or card<select id="lkRef"></select></label><p class="small muted" id="lkLeft"></p>
 <div class="row" style="margin-top:12px"><span style="flex:1"></span><button type="button" class="ghost" id="lkLater">Later</button><button type="button" class="go" id="lkSave">Save</button></div></form></dialog>
 <dialog id="taskDlg"><form class="dlg" id="taskForm" onsubmit="return false"><h2 style="font-size:24px" id="tfHead">Edit task</h2>
 <div class="form" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
 <label style="grid-column:1/-1">Task<input name="tfTitle" maxlength="160" required></label>
-<label>Who<select name="tfWho"><option>Both</option><option>TJ</option><option>Ola</option></select></label>
+<label>Who<select name="tfWho" data-people="Both"></select></label>
 <label>Due date<input type="date" name="tfDue"></label>
 <label style="grid-column:1/-1">Roadmap phase<select name="tfPhase"></select></label>
 <label style="grid-column:1/-1">Notes<textarea name="tfNote" rows="3" maxlength="500" placeholder="A link, a phone number, what's left…"></textarea></label>
@@ -1375,7 +1395,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <dialog id="polDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:24px" id="polTitle">Add a policy</h2>
 <div class="form" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
 <label style="grid-column:1/-1">Type<select id="pfType"></select></label>
-<label>Who is insured<select id="pfInsured"><option>TJ</option><option>Ola</option></select></label><label>Insurance company<input id="pfProvider" placeholder="e.g. Sun Life"></label>
+<label>Who is insured<select id="pfInsured" data-people=""></select></label><label>Insurance company<input id="pfProvider" placeholder="e.g. Sun Life"></label>
 <label>Coverage $ (disability: per month)<input id="pfCov" type="number" inputmode="decimal" min="0"></label><label>Premium per month $<input id="pfPrem" type="number" inputmode="decimal" min="0" step="0.01"></label>
 <label>Paid by<select id="pfPaid"><option>Employer</option><option>Personal</option><option>Corporation</option></select></label><label>Owner<select id="pfOwner"></select></label>
 <label>Cash value $ (permanent only)<input id="pfCash" type="number" inputmode="decimal" min="0"></label><label>Ends (date or note)<input id="pfEnds" placeholder="e.g. 2046-06 or when leaving BMO"></label>
@@ -1403,8 +1423,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-05f"></script>
-<script src="shim.js?v=2026-12-05f"></script>
-<script src="app.js?v=2026-12-05f"></script>
+<script src="config.js?v=2026-12-06a"></script>
+<script src="shim.js?v=2026-12-06a"></script>
+<script src="app.js?v=2026-12-06a"></script>
 </body>
 </html>

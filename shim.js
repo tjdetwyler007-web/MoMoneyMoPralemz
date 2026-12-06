@@ -110,24 +110,46 @@ function showSignIn(sb) {
   // Two ways in: email + password (works everywhere, including the iPhone home-screen app),
   // or an email that carries a link (opens Safari) and, if the template includes it, a code.
   const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
-  gBody.innerHTML = `<h2>Sign in</h2>
+  gBody.innerHTML = `<div class="gtabs" role="tablist"><button type="button" role="tab" id="gTabIn" aria-selected="true">Sign in</button><button type="button" role="tab" id="gTabUp" aria-selected="false">Create account</button></div>
   <form id="gPwForm" class="form" style="grid-template-columns:minmax(0,1fr)">
     <label>Email<input id="gEmail" type="email" required autocomplete="username" inputmode="email"></label>
     <label>Password<input id="gPw" type="password" autocomplete="current-password"></label>
-    <button class="pri" type="submit">Sign in</button>
+    <label id="gPw2Row" hidden>Type the password again<input id="gPw2" type="password" autocomplete="new-password"></label>
+    <p id="gUpNote" class="small muted" style="margin:0" hidden>At least 8 characters. You'll use this email and password to sign in on any device, including the home-screen app.</p>
+    <button class="pri" type="submit" id="gSubmit">Sign in</button>
   </form>
-  <p class="small muted" style="margin:10px 0 4px">No password yet? ${standalone ? 'Open the site in Safari, sign in with the email link, then set one in Budget setup → Household.' : 'Use the email link below, then set one in Budget setup → Household.'}</p>
-  <div class="row" style="gap:8px;flex-wrap:wrap"><button type="button" class="ghost" id="gSendLink">Email me a sign-in link${standalone ? ' (opens Safari)' : ''}</button><button type="button" class="ghost" id="gForgot">Forgot password</button></div>
+  <p id="gMsg" class="small muted" role="status"></p>
+  <details id="gOther" style="margin-top:6px"><summary class="small">Forgot your password, or other ways to sign in</summary>
+  <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="ghost" id="gForgot">Reset my password</button><button type="button" class="ghost" id="gSendLink">Email me a sign-in link${standalone ? ' (opens Safari)' : ''}</button></div>
   <form id="gCodeForm" class="form" style="grid-template-columns:minmax(0,1fr);margin-top:12px" hidden><label>Code from the email (if it has one)<input id="gOtp" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" style="letter-spacing:.3em;font-size:22px;text-align:center"></label><button type="button" class="ghost" id="gPaste">Paste code</button><button class="pri" type="submit">Sign in with code</button></form>
-  <p id="gMsg" class="small muted"></p>`;
+  </details>`;
+  let mode = 'in';
+  const setMode = m => { mode = m; const up = m === 'up';
+    document.getElementById('gTabIn').setAttribute('aria-selected', String(!up)); document.getElementById('gTabUp').setAttribute('aria-selected', String(up));
+    document.getElementById('gPw2Row').hidden = !up; document.getElementById('gUpNote').hidden = !up; document.getElementById('gOther').hidden = up;
+    document.getElementById('gPw').autocomplete = up ? 'new-password' : 'current-password';
+    document.getElementById('gSubmit').textContent = up ? 'Create account' : 'Sign in'; document.getElementById('gMsg').textContent = ''; };
+  document.getElementById('gTabIn').addEventListener('click', () => setMode('in'));
+  document.getElementById('gTabUp').addEventListener('click', () => setMode('up'));
   const msg = t => document.getElementById('gMsg').textContent = t;
   const emailVal = () => document.getElementById('gEmail').value.trim();
   document.getElementById('gPwForm').addEventListener('submit', async e => {
     e.preventDefault(); const pw = document.getElementById('gPw').value;
-    if (!pw) return msg('Type your password, or use the email link if you have not set one.');
+    if (mode === 'up') {
+      const email = emailVal(); if (!email) return msg('Type your email.');
+      if (pw.length < 8) return msg('Use at least 8 characters for the password.');
+      if (pw !== document.getElementById('gPw2').value) return msg('The two passwords don\'t match.');
+      msg('Creating your account…');
+      const { data, error } = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin + location.pathname } });
+      if (error) return msg(/already|registered|exists/i.test(error.message) ? 'That email already has an account. Sign in instead.' : error.message);
+      if (data?.user && Array.isArray(data.user.identities) && !data.user.identities.length) { setMode('in'); return msg('That email already has an account. Sign in with your password.'); }
+      if (!data?.session) { setMode('in'); return msg(`Account created. Confirm it from the email sent to ${email}, then sign in here with your password.`); }
+      return; // signed in straight away: the app opens
+    }
+    if (!pw) return msg('Type your password. New here? Tap Create account.');
     msg('Signing in…');
     const { error } = await sb.auth.signInWithPassword({ email: emailVal(), password: pw });
-    if (error) msg(/invalid/i.test(error.message) ? 'Email or password is wrong. No password yet? Use the email link, then set one in Budget setup → Household.' : error.message);
+    if (error) msg(/invalid/i.test(error.message) ? 'Email or password is wrong. New here? Tap Create account.' : /confirm/i.test(error.message) ? 'Confirm your email first: tap the link in the email we sent, then sign in here.' : error.message);
   });
   document.getElementById('gSendLink').addEventListener('click', async () => {
     const email = emailVal(); if (!email) return msg('Type your email first.');
@@ -161,8 +183,11 @@ function showSignIn(sb) {
 function chooseHousehold(sb) {
   return new Promise(resolve => {
     gBody.innerHTML = `<h2>Set up your household</h2>
-    <div class="card" style="margin:12px 0"><h3>First time? Create it</h3><p class="small muted">Optionally load your saved data file (data-backup.json) so you start where you left off.</p>
-      <label>Data file (optional)<input type="file" id="gFile" accept=".json"></label>
+    <div class="card" style="margin:12px 0"><h3>First time? Create it</h3>
+      <label>Your first name<input id="gName1" maxlength="24" autocomplete="given-name" placeholder="e.g. Sam"></label>
+      <label>Partner's first name (optional)<input id="gName2" maxlength="24" autocomplete="off" placeholder="Leave blank if it's just you"></label>
+      <details style="margin-top:8px"><summary class="small">Restore from a saved data file</summary><p class="small muted">Load the .json from Budget setup → Your data so you start where you left off.</p>
+      <label>Data file<input type="file" id="gFile" accept=".json"></label></details>
       <button class="pri" id="gCreate" style="margin-top:10px;width:100%">Create our household</button></div>
     <div class="card"><h3>Joining your partner?</h3><p class="small muted">Ask them for the invite code in Budget setup.</p>
       <form id="gJoin" class="form" style="grid-template-columns:minmax(0,1fr) auto"><input id="gCode" placeholder="Invite code" required><button type="submit">Join</button></form></div>
@@ -171,10 +196,14 @@ function chooseHousehold(sb) {
     document.getElementById('gCreate').addEventListener('click', async () => {
       let seed = null; const f = document.getElementById('gFile').files[0];
       if (f) { try { seed = JSON.parse(await f.text()); } catch { return msg('That file is not valid JSON.'); } }
+      const n1 = document.getElementById('gName1').value.trim().slice(0, 24), n2 = document.getElementById('gName2').value.trim().slice(0, 24);
+      if (!seed?.docs && !n1) { document.getElementById('gName1').focus(); return msg('Type your first name so the app can show whose money is whose.'); }
+      if (n2 && n2.toLowerCase() === n1.toLowerCase()) return msg('Use two different names.');
       const { data, error } = await sb.rpc('create_household', { p_name: 'Our household' });
       if (error) return msg(error.message);
       const h = Array.isArray(data) ? data[0] : data;
-      if (!seed?.docs) seed = { docs: { 'app/settings': { income: { TJ: 0, Ola: 0 }, incomeEstimated: true, fixed: [{ id: 'rent', name: 'Rent', amount: 0 }], plan: [{ id: 'attack', name: 'Extra to debt', amount: 0 }, { id: 'emergency', name: 'Emergency fund top-up', amount: 0 }, { id: 'house', name: 'Home fund / FHSA', amount: 0 }], rules: {}, startDebt: 0 } } };
+      const ppl = [{ key: 'p1', name: n1 }, ...(n2 ? [{ key: 'p2', name: n2 }] : [])];
+      if (!seed?.docs) seed = { docs: { 'app/people': { list: ppl }, 'app/settings': { income: Object.fromEntries(ppl.map(p => [p.key, 0])), incomeEstimated: true, fixed: [{ id: 'rent', name: 'Rent', amount: 0 }], plan: [{ id: 'attack', name: 'Extra to debt', amount: 0 }, { id: 'emergency', name: 'Emergency fund top-up', amount: 0 }, { id: 'house', name: 'Home fund / FHSA', amount: 0 }], rules: {}, startDebt: 0 } } };
       if (seed?.docs) {
         const rows = Object.entries(seed.docs).map(([path, d]) => ({ household_id: h.id, path, data: d }));
         for (let i = 0; i < rows.length; i += 200) { const { error: e2 } = await sb.from('docs').upsert(rows.slice(i, i + 200)); if (e2) return msg('Household created, but import failed: ' + e2.message); }
@@ -246,7 +275,7 @@ async function makeDb(sb, hid, uid) {
     };
   };
   const dump = () => Object.fromEntries([...cache.entries()].map(([k, v]) => [k, structuredClone(v)]));
-  // Delete every document (or every one under a prefix, e.g. one corporation's "p/tjcorp/")
+  // Delete every document (or every one under a prefix, e.g. one corporation's "p/<id>/")
   const wipe = async (prefix) => {
     let q = sb.from('docs').delete().eq('household_id', hid);
     if (prefix) q = q.like('path', prefix + '%');

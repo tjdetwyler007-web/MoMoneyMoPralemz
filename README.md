@@ -1,6 +1,6 @@
 # Our Money Plan
 
-A shared household money tracker for TJ and Ola. It tracks your daily spending budget, debts, goals, statements and investments, and includes two AI coaches (money and investing).
+A shared household money tracker for one or two people (and any corporations they own). It tracks your daily spending budget, debts, goals, statements and investments, and includes two AI coaches (money and investing).
 
 - **Website:** GitHub Pages (free)
 - **Database and sign-in:** Supabase (free tier)
@@ -70,11 +70,11 @@ These two values are designed to be public. Your data is protected by sign-in an
 
 ## 6. First sign-in and moving your data over
 
-1. **TJ:** open the site, enter your email, and tap the link in the email.
+1. **First person:** open the site, tap **Create account**, then **Create our household** and type your names.
 2. Choose **Create our household** and select **`data-backup.json`** to bring over your debts, goals, checklist and budget.
    - **Don't upload `data-backup.json` to GitHub.** `.gitignore` already excludes it. Keep it private.
-3. Open **Budget setup**, copy the **invite code**, and send it to Ola.
-4. **Ola:** open the site, sign in with her email, choose **Joining your partner?** and enter the code.
+3. Open **Budget setup**, copy the **invite code**, and send it to your partner.
+4. **Partner:** open the site, create an account, choose **Joining your partner?** and enter the code.
 5. Once you've both joined, go to Supabase → **Authentication → Sign In / Providers** and turn **off** "Allow new users to sign up". No one else can then create an account and use your AI credits.
 
 ---
