@@ -562,7 +562,8 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 .vs-h{margin:22px 0 0;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
 @media(min-width:1100px){.vs-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:0 18px;align-items:start}}
 @media(min-width:1100px){.vs-pair:has(.vstack>details[open]){grid-template-columns:minmax(0,1fr)}}
-@media(max-width:480px){.vstack details.vs-front[open]>summary .acc-s{display:none}}
+/* phones: an open card's summary line moves under its title instead of disappearing */
+@media(max-width:480px){.vstack details.vs-front[open]>summary{flex-wrap:wrap;row-gap:2px}.vstack details.vs-front[open]>summary .acc-s{order:20;flex:1 0 100%;max-width:none;margin-left:0;text-align:left;font-size:12px}}
 
 /* less scrolling: jump bar and folds inside cards */
 .jumpbar{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;position:sticky;top:var(--hdrH,64px);z-index:9;margin:0 calc(-1*max(4vw,16px)) 12px;padding:8px max(4vw,16px);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px)}
@@ -879,8 +880,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
         <form class="form" id="quickAdd">
           <label>Amount<input id="qaAmt" type="number" inputmode="decimal" step="0.01" min="0" required placeholder="0.00"></label>
           <label>What for<input id="qaDesc" placeholder="e.g. No Frills"></label>
+          <label>When<input id="qaDate" type="date" data-auto="1" aria-label="Date of the spend"></label>
           <label>Category<select id="qaCat"></select></label>
-          <label>Paid with<select id="qaPay"><option value="cash">Cash / other</option></select></label>
+          <label>Paid with<select id="qaPay"><option value="other">Other (e-Transfer, cheque…)</option><option value="cash">Cash</option></select></label>
           <button class="pri" type="submit">Add spend</button>
         </form>
         <p class="small muted" style="margin:8px 0 0">Watch today's number drop as you log. Pick the card or account it came from and its balance updates right away (as an estimate until the next statement). Imported statements replace matching quick entries.</p>
@@ -1297,7 +1299,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-07b</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-07e</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
@@ -1441,9 +1443,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-07b"></script>
-<script src="shim.js?v=2026-12-07b"></script>
-<script src="app.js?v=2026-12-07b"></script>
+<script src="config.js?v=2026-12-07e"></script>
+<script src="shim.js?v=2026-12-07e"></script>
+<script src="app.js?v=2026-12-07e"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>

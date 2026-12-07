@@ -65,6 +65,7 @@ async function boot() {
   let { data: mem } = await sb.from('members').select('household_id').eq('user_id', user.id).limit(1);
   let hid = mem?.[0]?.household_id;
   if (!hid) hid = await chooseHousehold(sb, user);
+  else { const { data: any } = await sb.from('docs').select('path').eq('household_id', hid).limit(1); if (Array.isArray(any) && !any.length) hid = await chooseHousehold(sb, user, hid); }
   const { data: hh } = await sb.from('households').select('*').eq('id', hid).single();
   window.OMP.household = hh;
 
@@ -238,8 +239,10 @@ function showSignIn(sb, startMode) {
   });
 }
 
-function chooseHousehold(sb, user) {
+/* existing: a household that was created but whose setup never saved (the app would otherwise open empty) */
+function chooseHousehold(sb, user, existing) {
   return new Promise(resolve => {
+    let madeId = existing || null;
     const A = { share: false, corp: false, home: false, loans: false }; let track = 'log', n1 = '', n2 = '';
     const bar = k => `<div class="su-bar">${[1, 2, 3].map(i => `<i class="${i <= k ? 'on' : ''}"></i>`).join('')}</div><div class="small muted">Step ${k} of 3</div>`;
     const msg = t => { const m = document.getElementById('gMsg'); if (m) m.textContent = t; };
@@ -248,8 +251,8 @@ function chooseHousehold(sb, user) {
       <div class="form" style="grid-template-columns:minmax(0,1fr)"><label>Your first name<input id="gName1" maxlength="24" autocomplete="given-name" placeholder="e.g. Sam" value="${esc(n1)}"></label>
       <label>Partner's first name (optional)<input id="gName2" maxlength="24" autocomplete="off" placeholder="Leave blank if it's just you" value="${esc(n2)}"></label></div>
       <button class="pri" id="gNext1" style="margin-top:12px;width:100%">Next</button>
-      <div class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Joining your partner?</h3><p class="small muted" style="margin:0 0 8px">Ask them for the invite code in Budget setup.</p>
-      <form id="gJoin" class="form" style="grid-template-columns:minmax(0,1fr) auto"><input id="gCode" placeholder="Invite code" required><button type="submit">Join</button></form></div>
+      ${existing ? '<p class="small muted" style="margin-top:12px">Your account is ready but its setup wasn\'t saved. Let\'s finish it.</p>' : `<div class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Joining your partner?</h3><p class="small muted" style="margin:0 0 8px">Ask them for the invite code in Budget setup.</p>
+      <form id="gJoin" class="form" style="grid-template-columns:minmax(0,1fr) auto"><input id="gCode" placeholder="Invite code" required><button type="submit">Join</button></form></div>`}
       <p id="gMsg" class="small muted" role="status"></p>`;
       document.getElementById('gNext1').addEventListener('click', () => {
         n1 = document.getElementById('gName1').value.trim().slice(0, 24); n2 = document.getElementById('gName2').value.trim().slice(0, 24);
@@ -257,7 +260,7 @@ function chooseHousehold(sb, user) {
         if (n2 && n2.toLowerCase() === n1.toLowerCase()) return msg('Use two different names.');
         step2();
       });
-      wireJoin();
+      if (!existing) wireJoin();
     };
     const step2 = () => {
       const opts = [['share', '🏢', 'A share plan or pension at work', 'Your employer adds money when you do'], ['corp', '💼', 'A corporation', 'You own one, or plan to'], ['home', '🏠', 'Saving for a first home', 'FHSA and a home fund'], ['loans', '🎓', 'Student loans', 'Government or bank']];
@@ -279,9 +282,12 @@ function chooseHousehold(sb, user) {
     };
     const create = async () => {
       const btn = document.getElementById('gCreate'); if (btn) btn.disabled = true; msg('Setting things up…');
-      const { data, error } = await sb.rpc('create_household', { p_name: 'Our household' });
-      if (error) { if (btn) btn.disabled = false; return msg(error.message); }
-      const h = Array.isArray(data) ? data[0] : data;
+      if (!madeId) {
+        const { data, error } = await sb.rpc('create_household', { p_name: 'Our household' });
+        if (error) { if (btn) btn.disabled = false; return msg(error.message); }
+        madeId = (Array.isArray(data) ? data[0] : data).id;
+      }
+      const h = { id: madeId };
       const ppl = [{ key: 'p1', name: n1 }, ...(n2 ? [{ key: 'p2', name: n2 }] : [])];
       const docs = { 'app/people': { list: ppl }, 'app/members': { [user.id]: { name: 'p1', email: String(user.email || '').slice(0, 80), since: new Date().toISOString().slice(0, 10) } },
         'app/settings': { income: Object.fromEntries(ppl.map(p => [p.key, 0])), incomeEstimated: true, fixed: [], plan: [{ id: 'attack', name: 'Extra to debt', amount: 0 }, { id: 'emergency', name: 'Emergency fund top-up', amount: 0 }, ...(A.home ? [{ id: 'house', name: 'Home fund / FHSA', amount: 0 }] : []), { id: 'invest', name: 'Investing (TFSA / RRSP / FHSA)', amount: 0 }], rules: {}, startDebt: 0,
@@ -290,7 +296,9 @@ function chooseHousehold(sb, user) {
       if (A.home) { docs['goals/house'] = { name: 'Home fund', target: 0, current: 0 }; for (const p of ppl) docs['goals/fhsa-' + p.key] = { name: `${p.name} FHSA`, target: 8000, current: 0 }; }
       if (!A.share) docs['app/esopwho'] = Object.fromEntries(ppl.map(p => [p.key, 'no']));
       const rows = Object.entries(docs).map(([path, d]) => ({ household_id: h.id, path, data: d }));
-      const { error: e2 } = await sb.from('docs').upsert(rows); if (e2) return msg('Household created, but setup failed: ' + e2.message);
+      let e2 = null;
+      for (let i = 0; i < 3; i++) { ({ error: e2 } = await sb.from('docs').upsert(rows)); if (!e2) break; await new Promise(r => setTimeout(r, 800 * (i + 1))); }
+      if (e2) { if (btn) { btn.disabled = false; btn.textContent = 'Try again'; } return msg('Almost done, but saving your setup didn\'t go through (' + e2.message + '). Check your connection and tap Try again. Your answers are kept.'); }
       resolve(h.id);
     };
     const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -323,10 +331,36 @@ async function makeDb(sb, hid, uid) {
   const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
   const merge = (a, b) => { const o = { ...(a || {}) }; for (const [k, v] of Object.entries(b)) o[k] = isObj(v) && isObj(o[k]) ? merge(o[k], v) : v; return o; };
   const err = (e) => ({ code: /quota/i.test(e?.message) ? 'quota_exceeded' : /permission|policy|rls/i.test(e?.message) ? 'invalid_argument' : 'unavailable', message: e?.message });
+  /* Saves to the same document go to the server one after another, in the order they were made here (the screen
+     still updates at once). Without this, a quick follow-up save can overtake the first one and be overwritten by it. */
+  const lanes = new Map();
+  /* reserve(path) takes this save's place in line right away (before the screen updates and anything reacts to it);
+     the returned run(fn) sends it once every earlier save to that document has finished */
+  const reserve = path => { const before = (lanes.get(path) || Promise.resolve()).catch(() => {}); let start; const ready = new Promise(r => { start = r; });
+    const p = before.then(() => ready).then(fn => fn()); const tail = p.catch(() => {}); lanes.set(path, tail); tail.then(() => { if (lanes.get(path) === tail) lanes.delete(path); });
+    return fn => { start(fn); return p; }; };
   const put = async (path, data) => {
+    nextSeq(path); const run = reserve(path);
     const prev = cache.get(path); cache.set(path, data); notify();
-    const { error } = await sb.from('docs').upsert({ household_id: hid, path, data });
+    const { error } = await run(() => sb.from('docs').upsert({ household_id: hid, path, data }));
     if (error) { if (prev === undefined) cache.delete(path); else cache.set(path, prev); notify(); throw err(error); }
+  };
+
+  /* Updating some fields of a document sends only those fields; the server merges them into its latest copy
+     (merge_fields), so a field someone else just changed on another device is never overwritten with an old value. */
+  /* a server reply only replaces this device's copy if no newer save to the same document has started since */
+  const wseq = new Map(), nextSeq = path => { const n = (wseq.get(path) || 0) + 1; wseq.set(path, n); return n; }, latest = (path, n) => wseq.get(path) === n;
+  const putFields = async (path, fields) => {
+    const seq = nextSeq(path), run = reserve(path);
+    const prev = cache.get(path); cache.set(path, { ...(prev || {}), ...fields }); notify();
+    let out = null, error = null;
+    const r = await run(() => sb.rpc('merge_fields', { p_hid: hid, p_path: path, p_fields: fields }));
+    if (r.error && (r.error.code === 'PGRST202' || r.error.code === '42883' || /merge_fields/i.test(r.error.message || ''))) {
+      const f = await sb.from('docs').select('data').eq('household_id', hid).eq('path', path).maybeSingle();
+      if (f.error) error = f.error; else { out = { ...(f.data?.data || prev || {}), ...fields }; const u = await sb.from('docs').upsert({ household_id: hid, path, data: out }); error = u.error; }
+    } else { error = r.error; out = r.data; }
+    if (error) { if (prev === undefined) cache.delete(path); else cache.set(path, prev); notify(); throw err(error); }
+    if (out && typeof out === 'object' && !Array.isArray(out) && latest(path, seq)) { cache.set(path, out); notify(); }
   };
 
   /* Month transaction lists ("txns/YYYY-MM") are saved as changes, not as the whole list: what was removed and
@@ -334,14 +368,15 @@ async function makeDb(sb, hid, uid) {
      people saving at once, or a quick add during a statement import, never wipe each other's entries. */
   const TXP = /(^|\/)txns\/\d{4}-\d{2}$/;
   const putItems = async (path, data) => {
+    const seq = nextSeq(path), run = reserve(path);
     const prev = cache.get(path), base = normTxIds(prev?.items || []), next = normTxIds(data.items || []);
     const was = new Map(base.map(t => [t?.id, JSON.stringify(t)])), keep = new Set(next.map(t => t?.id));
     const remove = base.filter(t => t && t.id != null && !keep.has(t.id)).map(t => String(t.id));
     const upsert = next.filter(t => t && t.id != null && was.get(t.id) !== JSON.stringify(t));
     cache.set(path, { ...(prev || {}), ...data, items: next }); notify();
-    if (!remove.length && !upsert.length && prev !== undefined) return;
+    if (!remove.length && !upsert.length && prev !== undefined) { run(() => Promise.resolve({ data: null })); return; }
     let out = null, error = null;
-    const r = await sb.rpc('patch_items', { p_hid: hid, p_path: path, p_remove: remove, p_upsert: upsert });
+    const r = await run(() => sb.rpc('patch_items', { p_hid: hid, p_path: path, p_remove: remove, p_upsert: upsert }));
     if (r.error && (r.error.code === 'PGRST202' || r.error.code === '42883' || /patch_items/i.test(r.error.message || ''))) {
       /* the server function isn't installed yet: merge onto the freshest copy from here instead */
       const f = await sb.from('docs').select('data').eq('household_id', hid).eq('path', path).maybeSingle();
@@ -349,14 +384,14 @@ async function makeDb(sb, hid, uid) {
       else { out = mergeItems(f.data?.data?.items || [], remove, upsert); const u = await sb.from('docs').upsert({ household_id: hid, path, data: { ...(f.data?.data || {}), ...data, items: out } }); error = u.error; }
     } else { error = r.error; out = r.data; }
     if (error) { if (prev === undefined) cache.delete(path); else cache.set(path, prev); notify(); throw err(error); }
-    if (Array.isArray(out)) { cache.set(path, { ...(cache.get(path) || {}), items: out }); notify(); }
+    if (Array.isArray(out) && latest(path, seq)) { cache.set(path, { ...(cache.get(path) || {}), items: out }); notify(); }
   };
 
   const doc = (path) => ({
     id: path.split('/').pop(), path,
     get: async () => snap(path),
     set: data => TXP.test(path) && data && Array.isArray(data.items) ? putItems(path, structuredClone(data)) : put(path, structuredClone(data)),
-    update: async data => { if (!cache.has(path)) throw { code: 'invalid_argument', message: 'Document does not exist' }; return put(path, { ...cache.get(path), ...data }); }, // top-level fields replace (like Firestore update), so removing a key inside a map really removes it
+    update: async data => { if (!cache.has(path)) throw { code: 'invalid_argument', message: 'Document does not exist' }; return putFields(path, structuredClone(data)); }, // top-level fields replace (like Firestore update), so removing a key inside a map really removes it
     delete: async () => { const prev = cache.get(path); cache.delete(path); notify(); const { error } = await sb.from('docs').delete().eq('household_id', hid).eq('path', path); if (error) { if (prev !== undefined) cache.set(path, prev); notify(); throw err(error); } },
     onSnapshot: (next) => { let last = '\0first'; const l = () => { const s = snap(path); const key = JSON.stringify(cache.get(path)); if (key !== last) { last = key; next(s); } }; listeners.add(l); setTimeout(l, 0); return () => listeners.delete(l); },
     collection: sub => collection(path + '/' + sub),
