@@ -31,12 +31,34 @@ if (!C.SUPABASE_URL || /YOUR-PROJECT/.test(C.SUPABASE_URL) || !C.SUPABASE_ANON_K
   gBody.innerHTML = `<h2>Almost there</h2><p>Open <b>config.js</b> and paste your Supabase project URL and anon (publishable) key. See README step 4.</p>`;
 } else boot();
 
+function askNewPassword(sb) {
+  return new Promise(done => {
+    gate.hidden = false;
+    gBody.innerHTML = `<h2>Set a new password</h2><p>You opened a password-reset link. Choose your new password to finish signing in.</p>
+      <form id="gReset"><input id="gNewPw" type="password" autocomplete="new-password" placeholder="New password (8+ characters)" required aria-label="New password">
+      <button type="submit">Save password</button></form><p id="gResetMsg" class="small" role="status"></p>`;
+    document.getElementById('gReset').addEventListener('submit', async e => {
+      e.preventDefault(); const pw = document.getElementById('gNewPw').value, m = document.getElementById('gResetMsg');
+      if (pw.length < 8) { m.textContent = 'Use at least 8 characters.'; return; }
+      m.textContent = 'Saving…';
+      const { error } = await sb.auth.updateUser({ password: pw });
+      if (error) { m.textContent = error.message; return; }
+      try { history.replaceState(null, '', location.pathname); } catch {}
+      done();
+    });
+  });
+}
+
 async function boot() {
   const sb = window.supabase.createClient(C.SUPABASE_URL, C.SUPABASE_ANON_KEY, { auth: { persistSession: true, detectSessionInUrl: true } });
   window.OMP.sb = sb;
+  /* a password-reset link signs you in; before anything else, ask for the new password */
+  let recovering = /type=recovery/.test(location.hash) || new URLSearchParams(location.search).has('reset');
+  sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') recovering = true; });
   let { data: { session } } = await sb.auth.getSession();
   if (!session) { showWelcome(sb); session = await new Promise(res => sb.auth.onAuthStateChange((_e, s) => { if (s) res(s); })); }
   try { localStorage.setItem('omp-been', '1'); } catch {}
+  if (recovering) await askNewPassword(sb);
   const user = session.user;
 
   // Household membership
@@ -189,15 +211,15 @@ function showSignIn(sb, startMode) {
   });
   document.getElementById('gSendLink').addEventListener('click', async () => {
     const email = emailVal(); if (!email) return msg('Type your email first.');
-    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname } });
-    if (error) return msg(error.message);
+    const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: false } });
+    if (error) return msg(/signup|not allowed|not found|no user/i.test(error.message) ? 'There\'s no account for that email yet. Tap Create account.' : error.message);
     document.getElementById('gCodeForm').hidden = false;
     msg(`Sent to ${email}. Tap the link in the email${standalone ? ' (it opens in Safari)' : ' on this device'}, or type the code if the email shows one.`);
   });
   document.getElementById('gForgot').addEventListener('click', async () => {
     const email = emailVal(); if (!email) return msg('Type your email first.');
-    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-    msg(error ? error.message : 'Check your email. The link signs you in (in Safari); then set a new password in Budget setup → Household.');
+    const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname + '?reset=1' });
+    msg(error ? error.message : 'Check your email and tap the link. It will ask you for a new password.');
   });
   const otp = document.getElementById('gOtp');
   const tidy = () => { const d = (otp.value.match(/\d{6,10}/) || [otp.value.replace(/\D/g, '')])[0].slice(0, 10); if (otp.value !== d) otp.value = d; if (d.length >= 6 && !otp.dataset.sent) { otp.dataset.sent = '1'; document.getElementById('gCodeForm').requestSubmit(); } };
