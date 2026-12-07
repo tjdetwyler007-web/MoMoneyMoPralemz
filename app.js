@@ -196,15 +196,20 @@ const planExtra=()=>+((S.settings?.plan||[]).find(p=>p.id==='attack')?.amount||0
 function simulate(extra){
   const ds=attackDebts().map(d=>({b:+d.balance,r:estRate(d)/1200,m:+d.payment||0,d}));
   if(!ds.length) return {months:0,interest:0};
-  const budget=ds.reduce((a,x)=>a+x.m,0)+extra;if(budget<=0) return {months:null};
+  const budget=ds.reduce((a,x)=>a+x.m,0)+extra,int0=ds.reduce((a,x)=>a+x.b*x.r,0);
+  /* short: how much more a month just to stop the balance growing (payments don't cover this month's interest) */
+  const never=more=>({months:null,budget,interest0:int0,short:more?Math.max(0,Math.ceil(int0-budget+1)):0,slow:!more});
+  if(budget<=0||budget<=int0) return never(true);
   let m=0,int=0;
   while(ds.some(x=>x.b>0.5)&&m<360){m++;
     ds.forEach(x=>{if(x.b>0){const i=x.b*x.r;x.b+=i;int+=i}});
     let left=budget;ds.forEach(x=>{if(x.b>0){const p=Math.min(x.b,x.m);x.b-=p;left-=p}});
     for(const x of ds.filter(x=>x.b>0).sort((a,b)=>byAvalanche(a.d,b.d))){if(left<=0)break;const p=Math.min(x.b,left);x.b-=p;left-=p}
   }
-  return {months:m>=360?null:m,interest:int,budget};
+  return m>=360?never(false):{months:m,interest:int,budget};
 }
+/* plain words for a payoff that never happens at this pace */
+const neverMsg=sim=>sim.short>0?`Payments (${$m(sim.budget)}/mo) don't cover the interest (${$m(sim.interest0)}/mo), so the balance keeps growing. Add at least ${$m(sim.short)}/mo to start shrinking it.`:`It would take more than 30 years at this pace. Add some extra each month to bring the date in.`;
 const addMonths=n=>{const d=new Date();d.setMonth(d.getMonth()+n);return MONTHS[d.getMonth()]+' '+d.getFullYear()};
 function payInfo(d){
   const k=d.kind;
@@ -334,12 +339,31 @@ function engCfg(){const e=S.engine||{};let c={};try{c=retCfg()}catch(x){}
   return {gross,grossEst,age,room,retTax:engNum(e.retTax)??(+c.taxPct||22),growth:engNum(e.growth)??(+c.returnPct||7)}}
 /* tax on the next $1,000 of income, from the same 2026 federal + Ontario tables the retirement planner uses */
 function engMarg(cfg,p){if(cfg.corp&&p!==cfg.owner)return null;const g=cfg.gross[p];if(!(g>0))return null;return Math.max(0,(personTax(g+1000,cfg.age[p],0,0,g+1000).tax-personTax(g,cfg.age[p],0,0,g).tax)/1000)}
-function engHstDue(){if(!corpHst())return 0;const m=profMeta(PROFILE),now=new Date(),from=new Date(now);if(m.hst==='monthly')from.setDate(1);else if(m.hst==='quarterly')from.setMonth(now.getMonth()-3);else from.setMonth(0,1);
-  const f=from.toISOString().slice(0,10);return Math.round((S.revenue||[]).filter(r=>String(r.date||'')>=f).reduce((a,r)=>a+(+r.hst||0),0))}
+/* HST to keep aside = HST collected since the last return you filed, minus HST the corporation paid on its own
+   business costs (input tax credits). Periods follow the fiscal year (quarters start after the year-end). A period
+   that has ended still counts until its return is due (1 month after a quarter/month; 3 months after the year),
+   or until you set "HST filed up to". ITCs are estimated as 13/113 of costs in categories that normally carry
+   Ontario HST (half for meals); bank fees, insurance, software (often foreign, no HST) and debt are left out. */
+const ITC_CATS={'Office & supplies':1,'Phone & internet':1,'Vehicle & travel':1,'Meals (50% deductible)':.5,'Professional fees':1,'Marketing':1,'Training & dues':1,'Equipment':1,'Contractors':1,'Rent & home office':1};
+const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+function hstWindow(){const m=profMeta(PROFILE),now=new Date(),t=new Date(now.getFullYear(),now.getMonth(),now.getDate()),ye=String(m.yearEnd||'12-31').split('-').map(Number),fm=(ye[0]%12);
+  const add=(d,mo)=>new Date(d.getFullYear(),d.getMonth()+mo,1);let cur,len;
+  if(m.hst==='monthly'){cur=new Date(t.getFullYear(),t.getMonth(),1);len=1}
+  else if(m.hst==='quarterly'){const off=((t.getMonth()-fm)%3+3)%3;cur=new Date(t.getFullYear(),t.getMonth()-off,1);len=3}
+  else{const off=((t.getMonth()-fm)%12+12)%12;cur=new Date(t.getFullYear(),t.getMonth()-off,1);len=12}
+  const prev=add(cur,-len),prevDue=new Date(cur.getFullYear(),cur.getMonth()+(len===12?3:1),0);
+  let from=t<=prevDue?prev:cur;const filed=m.hstFiled&&/^\d{4}-\d{2}-\d{2}$/.test(m.hstFiled)?new Date(m.hstFiled+'T12:00'):null;
+  if(filed&&filed>=from){from=new Date(filed.getFullYear(),filed.getMonth(),filed.getDate()+1)}
+  return {from:ymd(from),periodStart:ymd(cur),prevOpen:t<=prevDue&&!(filed&&filed>=new Date(cur.getFullYear(),cur.getMonth(),0)),prevDue:ymd(prevDue)}}
+function hstSummary(){if(!corpHst())return {collected:0,itc:0,due:0,from:null};const w=hstWindow(),to=todayStr();
+  const collected=(S.revenue||[]).filter(r=>String(r.date||'')>=w.from&&String(r.date||'')<=to).reduce((a,r)=>a+(+r.hst||0),0);
+  let itc=0;for(const k of Object.keys(S.months||{}))if(k>=w.from.slice(0,7))for(const t of monthTx(k)){const f=ITC_CATS[t.cat];if(f&&+t.amt>0&&t.date>=w.from&&t.date<=to)itc+=(+t.amt)*13/113*f}
+  return {collected:Math.round(collected),itc:Math.round(itc),due:Math.max(0,Math.round(collected-itc)),...w}}
+function engHstDue(){return hstSummary().due}
 function engMustsCorp(cfg){const act=S.debts.filter(d=>(+d.balance||0)>0),noPay=act.filter(d=>!(+d.payment>0)),over=act.filter(d=>+d.limit&&(+d.balance||0)>+d.limit),rw=corpRunway(),h=engHstDue(),aside=cfg.aside;
   return [
    {id:'mins',label:'Minimum payments',ok:!noPay.length&&!over.length,title:over.length?`Bring ${over[0].name} under its limit`:`Set a monthly payment for ${noPay[0]?.name}`,why:'Every corporate debt needs at least its minimum each month, or fees and interest cost more than any choice below.'},
-   {id:'hst',label:'HST set aside',ok:!h||(aside!=null&&aside>=h),title:'Set aside the HST you collected',why:`The corporation collected ${$m(h)} of HST${profMeta(PROFILE).hst==='quarterly'?' in the last 3 months':profMeta(PROFILE).hst==='monthly'?' this month':' this year'}${aside!=null?` and has ${$m(aside)} set aside`:''}. It belongs to CRA, so it can't be paid out or invested. Move it to the tax reserve, then enter the amount below.`},
+   {id:'hst',label:'HST set aside',ok:!h||(aside!=null&&aside>=h),title:'Set aside the HST you collected',why:(()=>{const H=hstSummary();return `Since ${H.from} (after your last return${H.prevOpen?`; the last period's return is due ${H.prevDue}`:''}), the corporation collected ${$m(H.collected)} of HST${H.itc?` and paid about ${$m(H.itc)} on its own costs, which CRA credits back`:''}, so about ${$m(h)} goes to CRA${aside!=null?`. It has ${$m(aside)} set aside`:''}. That money can't be paid out or invested: move it to the tax reserve, then enter the amount below. After each return, set "HST filed up to" in the corporation's settings.`})()},
    {id:'float',label:'3-month float',ok:rw.months==null||rw.months>=3,title:'Build a 3-month operating float',why:`Cash covers ${rw.months==null?'—':Math.round(rw.months*10)/10} months of costs (${$m(rw.costs)} a month). Keep 3 months in the business account before paying out or investing.`}
   ]}
 function engMusts(cfg){if(CORP)return engMustsCorp(cfg||engCfg());const L=ladder(),em=S.goals.find(g=>g.id==='emergency')||{},act=S.debts.filter(d=>(+d.balance||0)>0);
@@ -467,7 +491,7 @@ function renderToday(){
   $('#paidPill').textContent=$m(x.paid)+' paid · '+(pct*100).toFixed(1)+'%';
   const ph=phaseNow(),P=phases()[ph-1],sim=simulate(planExtra());
   $('#phasePill').textContent=`Phase ${ph} of 7`;
-  $('#phaseTxt').innerHTML=`<b>${esc(P.t)}.</b> ${esc(P.d)}${sim.months&&ph<=3?` Cards and CRA gone around <b>${esc(addMonths(sim.months))}</b> at the current plan.`:''}`;
+  $('#phaseTxt').innerHTML=`<b>${esc(P.t)}.</b> ${esc(P.d)}${sim.months&&ph<=3?` Cards and CRA gone around <b>${esc(addMonths(sim.months))}</b> at the current plan.`:sim.months===null&&ph<=3?` ${esc(neverMsg(sim))}`:''}`;
   $('#streak').textContent=s?s+'-week streak':'Start a streak';
   const last=S.log.find(l=>l.type==='checkin');
   $('#lastCheck').textContent=last?`Last check-in ${new Date(last.at).toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'})} by ${last.who?pname(last.who):'someone'}.`:'Pick a day each week (Sunday works well) and update your balances together.';
@@ -590,7 +614,7 @@ function goalRing(p,c){const r=30,C=2*Math.PI*r;return `<svg viewBox="0 0 76 76"
 function renderWhatIf(){
   const ex=+$('#wiExtra').value;$('#wiAmt').textContent=$m(ex)+'/mo extra';
   const sim=simulate(ex),base=simulate(0);
-  if(sim.months===null){$('#wiRes').textContent='Never at this pace';$('#wiSub').textContent='Minimum payments alone don\'t cover the CRA balances. Add some extra.'}
+  if(sim.months===null){$('#wiRes').textContent=sim.short>0?'Never at this pace':'More than 30 years';$('#wiSub').textContent=neverMsg(sim)}
   else if(sim.months===0){$('#wiRes').textContent='All clear!';$('#wiSub').textContent=''}
   else{$('#wiRes').textContent='Debt-free from cards & CRA by '+addMonths(sim.months);$('#wiSub').textContent=`${sim.months} months · about ${$m(sim.interest)} in interest${base.months&&base.months>sim.months?` · ${base.months-sim.months} months sooner than minimums only`:''}`}
   $('#wiNote').textContent=ex===planExtra()?'current plan':'';
@@ -644,7 +668,7 @@ function renderPlan(){
   renderWhatIf();
   const next=attackDebts().sort(byAvalanche)[0],tot=totalDebt();
   const ints=S.debts.reduce((a,d)=>a+dMath(d).int,0),pays=debtPayments(),sim=simulate(planExtra());
-  $('#planTiles').innerHTML=[['t4','Total debt',$m(tot),`${S.debts.filter(d=>(+d.balance||0)>0).length} debts`],['t3','Your monthly payments',$m(pays),'required and minimums'],['t1','Interest cost',$m(ints)+'/mo','about '+$m(ints*12)+' a year'],[ 't2',CORP?'CRA & debt cleared':'Cards & CRA gone',sim.months?addMonths(sim.months):sim.months===0?'Done!':'—',sim.months?`at ${$m(planExtra())}/mo extra`:'add an extra payment']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
+  $('#planTiles').innerHTML=[['t4','Total debt',$m(tot),`${S.debts.filter(d=>(+d.balance||0)>0).length} debts`],['t3','Your monthly payments',$m(pays),'required and minimums'],['t1','Interest cost',$m(ints)+'/mo','about '+$m(ints*12)+' a year'],[ 't2',CORP?'CRA & debt cleared':'Cards & CRA gone',sim.months?addMonths(sim.months):sim.months===0?'Done!':sim.short>0?'Never at this pace':'30+ years',sim.months?`at ${$m(planExtra())}/mo extra`:sim.months===0?'nothing left to clear':sim.short>0?`add ${$m(sim.short)}+/mo to start shrinking it`:'add some extra to bring it in']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
   $('#debtSum').textContent=`${$m(tot)} · ${$m(pays)}/mo`;
   const grpHTML=(D,px)=>DCATS.map(([k,name,col])=>{const L=D.filter(d=>dcat(d)===k).sort((a,b)=>(a.order??99)-(b.order??99));if(!L.length)return'';
     const bal=L.reduce((a,d)=>a+(+d.balance||0),0),pay=L.reduce((a,d)=>a+((+d.balance||0)>0?(+d.payment||0):0),0),st=L.reduce((a,d)=>a+(+d.startBalance||+d.balance||0),0),pct=st?Math.max(0,(st-bal)/st*100):0;
@@ -774,7 +798,7 @@ function mdLite(t){
    Any new balance (statement, edit, payment) re-stamps "as of", so nothing is counted twice. */
 const afterAsOf=(it,o)=>!o.asOf||((it.date||'')>=o.asOf&&(+it.at||0)>(+o.asOfAt||0));
 function pendingFor(kind,o){const key=(kind==='d'?'d:':'a:')+o.id,out=[];
-  for(const m of Object.values(S.months||{}))for(const t of m.items||[])if(t.manual&&t.pw===key&&afterAsOf(t,o))out.push({date:t.date,desc:t.desc,amt:+t.amt||0,kind:'buy'});
+  for(const m of Object.values(S.months||{}))for(const t of m.items||[])if(((t.manual&&t.pw===key)||(!t.manual&&t.link===key))&&afterAsOf(t,o))out.push({date:t.date,desc:t.desc,amt:+t.amt||0,kind:'buy'});
   if(kind==='a')for(const p of S.payments||[])if(p.fromAcct===o.id&&afterAsOf(p,o))out.push({date:p.date,desc:'Payment to '+(p.debtName||'debt'),amt:+p.amount||0,kind:'pay'});
   /* debt payments made after an older statement date still count against it (amt is negative here) */
   if(kind==='d')for(const p of S.payments||[])if(p.debtId===o.id&&+p.balanceAfter!==+p.balanceBefore&&afterAsOf(p,o))out.push({date:p.date,desc:'Payment',amt:-(+p.amount||0),kind:'pay'});
@@ -838,7 +862,8 @@ $('#quickAdd').addEventListener('submit',async e=>{e.preventDefault();const amt=
   const pw=$('#qaPay')?.value||'other';try{localStorage.setItem(PW_LS(),pw)}catch(e){}
   const t={id:'m'+uid(),date,desc:$('#qaDesc').value.trim()||$('#qaCat').value,amt,cat:$('#qaCat').value,acct:offBooks(pw)?(pw==='cash'?'Quick entry · Cash':'Quick entry'):'Quick entry · '+pwName(pw),pw,at:Date.now(),who:who(),manual:true};
   const items=[...monthTx(k),t];try{await write('txns/'+k,{items});$('#qaAmt').value='';$('#qaDesc').value='';qaDateReset();const w=balWarn(pw);
-    if(w){notify(w,`After logging ${$m(amt)} (${t.desc}). Estimated from your last statement plus what you've logged since.`,[],'budget');toast(w)}else toast(date!==todayStr()?`Added for ${new Date(date+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`+(!offBooks(pw)?` · ${pwName(pw)} updated`:''):'Added. '+$m(budgetNums().todayLeft)+' left today'+(!offBooks(pw)?` · ${pwName(pw)} updated`:''))}catch(err){}});
+    if(w){/* the toast shows every time; the inbox gets one per card or account per day */const wk='omp-balwarn-'+pw+'-'+todayStr();let seen=false;try{seen=!!localStorage.getItem(wk);localStorage.setItem(wk,'1')}catch(e){}
+      if(!seen)notify(w,`After logging ${$m(amt)} (${t.desc}). Estimated from your last statement plus what you've logged since.`,[],'budget');toast(w)}else toast(date!==todayStr()?`Added for ${new Date(date+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`+(!offBooks(pw)?` · ${pwName(pw)} updated`:''):'Added. '+$m(budgetNums().todayLeft)+' left today'+(!offBooks(pw)?` · ${pwName(pw)} updated`:''))}catch(err){}});
 
 /* budget save */
 /* Unsaved budget edits: tracked, kept safe from incoming updates, and saved in one go. */
@@ -1061,7 +1086,8 @@ $('#pvSave').addEventListener('click',async()=>{
     for(const list of Object.values(byM))for(const t of list){
       for(const mk of new Set([mKey(t.date),mKey(shift(t.date,-4)),mKey(shift(t.date,4))])){const items=get(mk);
         const j=items.findIndex(x=>x.manual&&!x.keep&&(offBooks(x.pw)||!sk||x.pw===sk)&&Math.abs(x.amt-t.amt)<.01&&Math.abs(Date.parse(x.date)-Date.parse(t.date))<=4*864e5);
-        if(j>=0){items.splice(j,1);replaced++;break}}}
+        /* the bank line keeps the card/account the quick entry was on, so balance estimates keep counting it until a newer balance is saved */
+        if(j>=0){const old=items[j];if(old.pw&&!offBooks(old.pw)){t.link=old.pw;if(old.at)t.at=old.at}items.splice(j,1);replaced++;break}}}
     for(const [k,list] of Object.entries(byM))get(k).push(...list);
     for(const k of Object.keys(byM))await write('txns/'+k,{items:work[k]});
     for(const k of Object.keys(work))if(!byM[k])await write('txns/'+k,{items:work[k]});
@@ -4133,7 +4159,7 @@ const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
 function dataCounts(){const D=myDocs(),pre=dataPrefix(),n=re=>Object.keys(D).filter(k=>re.test(k.slice(pre.length))).length;
   const tx=Object.entries(D).filter(([k])=>/^txns\//.test(k.slice(pre.length))).reduce((a,[,v])=>a+((v?.items)||[]).length,0);
   return {docs:Object.keys(D).length,tx,months:n(/^txns\//),debts:n(/^debts\//),accounts:n(/^accounts\//),files:n(/^files\//),holdings:n(/^holdings\//)}}
-function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-07e',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
+function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-07f',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
   saveBlob(`ctrlfin-${CORP?PROFILE:'household'}-${dataStamp()}.json`,JSON.stringify(out,null,1),'application/json');toast('Downloaded your data')}
 /* Minimal .xlsx writer (no library): stored zip + SpreadsheetML. Numbers stay numbers; amounts get a money format. */
 const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
@@ -4348,7 +4374,7 @@ const addMonthsYM=m=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+m)
 const ymLabel=k=>k?new Date(k+'-15').toLocaleDateString('en-CA',{month:'short',year:'numeric'}):'not yet';
 
 /* ---------- corporate tax helpers (Ontario CCPC, 2026–27) ----------
-   Small business rate on active income up to $500k: 11.2% combined from July 2026. Passive (investment) income over $50k
+   Small business rate on active income up to $500k: 11.2% combined from July 2026 (about 11.7% for a calendar 2026 year, since the cut is prorated). Passive (investment) income over $50k
    shrinks that $500k limit by $5 per $1. Non-eligible dividends: 15% gross-up, federal credit 9.0301%, Ontario 1.9863% (from 2027). */
 const CORPTAX={get sbr(){return rv('corp.sbr')},get gen(){return rv('corp.gen')},get sbdLimit(){return rv('corp.sbdLimit')},get passiveThr(){return rv('corp.passiveThr')},get grossUp(){return rv('corp.grossUp')},get fedDTC(){return rv('corp.fedDTC')},get onDTC(){return rv('corp.onDTC')},get cppMaxEarn(){return rv('cpp.ympe')}};
 /* Ontario's non-eligible dividend credit drops from 2.9863% to 1.9863% on Jan 1, 2027 (2026 Ontario budget) */
@@ -4381,18 +4407,18 @@ async function renderCorpsHome(){const el=$('#corpsHome');if(!el||CORP||!RAWDB)r
 function renderCorpTax(){const el=$('#corpTax');if(!el||!CORP)return;const P=profMeta(PROFILE),dl=corpDeadlines(P),pays=[...(S.payouts||[])].sort((a,b)=>a.date<b.date?1:-1),y=String(new Date().getFullYear());
   const other=+(S.standing?.income||{})[P.owner]||0,otherYr=Math.round(other*12*1.35),amt=+($('#svdAmt')?.value||50000),cmp=salaryVsDividend(amt,otherYr);
   el.innerHTML=`<div class="row"><h3 style="margin:0">🏢 Corporate taxes</h3></div>
-   <div class="form" style="margin-top:8px"><label>Status<select data-pm="status">${['inactive','planned','active'].map(v=>`<option ${P.status===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Year-end (MM-DD)<input data-pm="yearEnd" value="${esc(P.yearEnd||'12-31')}"></label><label>HST filing<select data-pm="hst">${[['none','Not registered'],['quarterly','Quarterly'],['annual','Annual']].map(([v,l])=>`<option value="${v}" ${P.hst===v?'selected':''}>${l}</option>`).join('')}</select></label><label>Business name<input data-pm="name" value="${esc(P.name||'')}"></label></div>
+   <div class="form" style="margin-top:8px"><label>Status<select data-pm="status">${['inactive','planned','active'].map(v=>`<option ${P.status===v?'selected':''}>${v}</option>`).join('')}</select></label><label>Year-end (MM-DD)<input data-pm="yearEnd" value="${esc(P.yearEnd||'12-31')}"></label><label>HST filing<select data-pm="hst">${[['none','Not registered'],['monthly','Monthly'],['quarterly','Quarterly'],['annual','Annual']].map(([v,l])=>`<option value="${v}" ${P.hst===v?'selected':''}>${l}</option>`).join('')}</select></label>${P.hst&&P.hst!=='none'?`<label>HST filed up to<input type="date" data-pm="hstFiled" value="${esc(P.hstFiled||'')}" max="${todayStr()}"></label>`:''}<label>Business name<input data-pm="name" value="${esc(P.name||'')}"></label></div>
    <h4 style="margin:12px 0 4px">Deadlines</h4>${dl.map(d=>`<div class="kv small"><span>${esc(d.text)}</span><b>${esc(d.date)}</b></div>`).join('')}
    ${subfold('corp-pay','Pay yourself',`<div class="form"><label>Type<select id="cpType"><option value="dividend">Dividend</option><option value="salary">Salary</option></select></label><label>Amount $<input id="cpAmt" type="number" inputmode="decimal"></label><label>Date<input id="cpDate" type="date" value="${todayStr()}"></label><button type="button" class="pri" id="payAdd">Log it</button></div>
    ${pays.length?pays.slice(0,8).map(p=>`<div class="kv small"><span>${esc(p.date)} · ${esc(p.type)}</span><b>${$m(p.amount)} ${X('payouts/'+p.id,'payment')}</b></div>`).join(''):'<p class="small muted">Nothing paid out yet. Logged payments add the matching T4 or T5 to the personal tax checklist.</p>'}`,pays.length?pays.length+' logged':'log salary or dividends')}
    ${subfold('corp-svd','Salary or dividend?',`<label class="small">If the corporation has this much to pay you, before tax: <input id="svdAmt" type="number" value="${amt}" style="max-width:140px;display:inline-block"></label>
    <table class="chg impact" style="margin-top:6px"><thead><tr><th></th><th class="n">Salary</th><th class="n">Dividend</th></tr></thead><tbody>
-    <tr><td>Corporate tax</td><td class="n" data-l="Salary">$0 (it's a business expense)</td><td class="n" data-l="Dividend">${$m(cmp.div.corpTax)} (11.2%)</td></tr>
+    <tr><td>Corporate tax</td><td class="n" data-l="Salary">$0 (it's a business expense)</td><td class="n" data-l="Dividend">${$m(cmp.div.corpTax)} (${(CORPTAX.sbr*100).toFixed(1)}%)</td></tr>
     <tr><td>Your personal tax</td><td class="n" data-l="Salary">${$m(cmp.sal.personal)}</td><td class="n" data-l="Dividend">${$m(cmp.div.personal)}</td></tr>
     <tr><td>CPP (both halves)</td><td class="n" data-l="Salary">${$m(cmp.sal.cpp)}</td><td class="n" data-l="Dividend">$0</td></tr>
     <tr><td><b>You keep</b></td><td class="n" data-l="Salary"><b>${$m(cmp.sal.net)}</b></td><td class="n" data-l="Dividend"><b>${$m(cmp.div.net)}</b></td></tr></tbody></table>
    <p class="small muted" style="margin:6px 0 0">On top of your other income (about ${$m(otherYr)}/yr before tax, estimated from take-home). Salary builds CPP and RRSP room and is a deduction for the corp; dividends are simpler and skip CPP. Most owners use a mix: confirm with your accountant. 2026–27 Ontario rules.</p>`,'compare what you keep')}`}
-document.addEventListener('change',async e=>{const k=e.target.dataset?.pm;if(k&&RAWDB){try{await RAWDB.doc('app/profiles').set({...(S.profiles||{}),[PROFILE]:{...profMeta(PROFILE),[k]:e.target.value}})}catch(err){}return}
+document.addEventListener('change',async e=>{const k=e.target.dataset?.pm;if(k&&RAWDB){try{await RAWDB.doc('app/profiles').update({[PROFILE]:{...profMeta(PROFILE),[k]:e.target.value}})}catch(err){try{await RAWDB.doc('app/profiles').set({...(S.profiles||{}),[PROFILE]:{...profMeta(PROFILE),[k]:e.target.value}})}catch(e2){}}return}
   if(e.target.id==='svdAmt')renderCorpTax()});
 document.addEventListener('click',async e=>{if(e.target.id!=='payAdd')return;const a=+$('#cpAmt').value||0;if(!a){toast('Enter an amount');return}
   try{await write('payouts/'+uid(),{type:$('#cpType').value,amount:a,date:$('#cpDate').value||todayStr(),by:who(),at:Date.now()});toast('Logged. It will show in your personal taxes.')}catch(err){}});
@@ -4639,7 +4665,7 @@ document.addEventListener('click',async e=>{if(e.target.id!=='cfSave')return;con
 function renderCorpPL(){for(const id of ['#corpPL','#corpPL2']){const el=$(id);if(!el||!CORP||LITE)continue;const k=id==='#corpPL'&&typeof spMonth!=='undefined'&&spMonth?spMonth:todayStr().slice(0,7),m=corpMonth(k),hst=corpHst();
   el.innerHTML=`<div class="row"><h3 style="margin:0">Profit & loss · ${esc(ymName(k))}</h3>${m.fromLog?'':'<span class="small muted">revenue from bank deposits until you log it</span>'}</div>
    <div class="kv"><span>Revenue${hst?' (before HST)':''}</span><b>${$m(m.revenue)}</b></div><div class="kv"><span>− Business expenses</span><b>${$m(m.exp)}</b></div><div class="kv"><span><b>= Profit</b></span><b>${m.profit<0?'−':''}${$m(Math.abs(m.profit))}</b></div>
-   <div class="kv small"><span>Set aside for corporate tax (11.2%)</span><b>${$m(m.taxAside)}</b></div>${hst?`<div class="kv small"><span>HST collected: not yours, set it aside</span><b>${$m(m.hst)}</b></div>`:''}<div class="kv small"><span>Paid to you this month</span><b>${$m(m.paid)}</b></div><div class="kv"><span>Left in the business</span><b>${m.left<0?'−':''}${$m(Math.abs(m.left))}</b></div>
+   <div class="kv small"><span>Set aside for corporate tax (${(CORPTAX.sbr*100).toFixed(1)}%)</span><b>${$m(m.taxAside)}</b></div>${hst?`<div class="kv small"><span>HST collected: not yours, set it aside</span><b>${$m(m.hst)}</b></div>`:''}<div class="kv small"><span>Paid to you this month</span><b>${$m(m.paid)}</b></div><div class="kv"><span>Left in the business</span><b>${m.left<0?'−':''}${$m(Math.abs(m.left))}</b></div>
    <h4 style="margin:12px 0 4px">Log revenue</h4><form class="form" data-revform="${esc(id)}"><label>Amount${hst?' before HST':''} $<input type="number" inputmode="decimal" step="0.01" min="0" name="amt" required></label>${hst?'<label>HST $<input type="number" inputmode="decimal" step="0.01" min="0" name="hst" placeholder="13% if blank"></label>':''}<label>Client / note<input name="note" placeholder="e.g. Invoice 12"></label><label>Date<input type="date" name="date" value="${todayStr()}"></label><button type="submit" class="pri">Log it</button></form>
    ${m.rev.length?`<div style="margin-top:6px">${m.rev.map(r=>`<div class="kv small"><span>${esc(r.date)} · ${esc(r.note||'Revenue')}</span><span>${$m(r.amount)}${r.hst?` + HST ${$m(r.hst)}`:''} ${X('revenue/'+r.id,'revenue')}</span></div>`).join('')}</div>`:''}`}}
 document.addEventListener('submit',async e=>{const f=e.target.closest('[data-revform]');if(!f)return;e.preventDefault();const fd=new FormData(f),amt=+fd.get('amt')||0;if(amt<=0)return;
