@@ -10,6 +10,22 @@ let resolveReady; const ready = new Promise(r => resolveReady = r);
 const api = {};
 window.claude = { use: async name => { await ready; return api[name] ?? null; } };
 window.OMP = {};
+/* Two different purchases can share an id (same day, amount and shop). Make every id in a month unique:
+   the 2nd copy becomes "<id>-2", the 3rd "<id>-3"… Same rule as the server's patch_items and the importer. */
+function normTxIds(items) {
+  const all = new Set(items.map(t => t?.id)), seen = new Set(); let changed = false;
+  const out = items.map(t => { if (!t || t.id == null) return t; let id = String(t.id);
+    if (seen.has(id)) { let n = 2; while (seen.has(id + '-' + n) || all.has(id + '-' + n)) n++; id = id + '-' + n; t = { ...t, id }; changed = true; }
+    seen.add(id); return t; });
+  return changed ? out : items;
+}
+function mergeItems(server, remove, upsert) {
+  const rm = new Set(remove), up = new Map(upsert.map(t => [t.id, t])), out = [], seen = new Set();
+  for (let t of normTxIds(server)) { if (t && t.id != null) { if (rm.has(t.id)) { seen.add(t.id); continue; } if (up.has(t.id)) t = up.get(t.id); seen.add(t.id); } out.push(t); }
+  for (const t of upsert) if (!seen.has(t.id)) { out.push(t); seen.add(t.id); }
+  return out;
+}
+window.OMP.normTxIds = normTxIds; window.OMP.mergeItems = mergeItems;
 
 if (!C.SUPABASE_URL || /YOUR-PROJECT/.test(C.SUPABASE_URL) || !C.SUPABASE_ANON_KEY) {
   gBody.innerHTML = `<h2>Almost there</h2><p>Open <b>config.js</b> and paste your Supabase project URL and anon (publishable) key. See README step 4.</p>`;
@@ -291,10 +307,33 @@ async function makeDb(sb, hid, uid) {
     if (error) { if (prev === undefined) cache.delete(path); else cache.set(path, prev); notify(); throw err(error); }
   };
 
+  /* Month transaction lists ("txns/YYYY-MM") are saved as changes, not as the whole list: what was removed and
+     what was added or edited. The server applies them to its latest copy with the row locked (patch_items), so two
+     people saving at once, or a quick add during a statement import, never wipe each other's entries. */
+  const TXP = /(^|\/)txns\/\d{4}-\d{2}$/;
+  const putItems = async (path, data) => {
+    const prev = cache.get(path), base = normTxIds(prev?.items || []), next = normTxIds(data.items || []);
+    const was = new Map(base.map(t => [t?.id, JSON.stringify(t)])), keep = new Set(next.map(t => t?.id));
+    const remove = base.filter(t => t && t.id != null && !keep.has(t.id)).map(t => String(t.id));
+    const upsert = next.filter(t => t && t.id != null && was.get(t.id) !== JSON.stringify(t));
+    cache.set(path, { ...(prev || {}), ...data, items: next }); notify();
+    if (!remove.length && !upsert.length && prev !== undefined) return;
+    let out = null, error = null;
+    const r = await sb.rpc('patch_items', { p_hid: hid, p_path: path, p_remove: remove, p_upsert: upsert });
+    if (r.error && (r.error.code === 'PGRST202' || r.error.code === '42883' || /patch_items/i.test(r.error.message || ''))) {
+      /* the server function isn't installed yet: merge onto the freshest copy from here instead */
+      const f = await sb.from('docs').select('data').eq('household_id', hid).eq('path', path).maybeSingle();
+      if (f.error) error = f.error;
+      else { out = mergeItems(f.data?.data?.items || [], remove, upsert); const u = await sb.from('docs').upsert({ household_id: hid, path, data: { ...(f.data?.data || {}), ...data, items: out } }); error = u.error; }
+    } else { error = r.error; out = r.data; }
+    if (error) { if (prev === undefined) cache.delete(path); else cache.set(path, prev); notify(); throw err(error); }
+    if (Array.isArray(out)) { cache.set(path, { ...(cache.get(path) || {}), items: out }); notify(); }
+  };
+
   const doc = (path) => ({
     id: path.split('/').pop(), path,
     get: async () => snap(path),
-    set: data => put(path, structuredClone(data)),
+    set: data => TXP.test(path) && data && Array.isArray(data.items) ? putItems(path, structuredClone(data)) : put(path, structuredClone(data)),
     update: async data => { if (!cache.has(path)) throw { code: 'invalid_argument', message: 'Document does not exist' }; return put(path, { ...cache.get(path), ...data }); }, // top-level fields replace (like Firestore update), so removing a key inside a map really removes it
     delete: async () => { const prev = cache.get(path); cache.delete(path); notify(); const { error } = await sb.from('docs').delete().eq('household_id', hid).eq('path', path); if (error) { if (prev !== undefined) cache.set(path, prev); notify(); throw err(error); } },
     onSnapshot: (next) => { let last = '\0first'; const l = () => { const s = snap(path); const key = JSON.stringify(cache.get(path)); if (key !== last) { last = key; next(s); } }; listeners.add(l); setTimeout(l, 0); return () => listeners.delete(l); },
