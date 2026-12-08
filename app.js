@@ -158,10 +158,58 @@ addEventListener('hashchange',route);
 const allTx=()=>Object.values(S.months).flatMap(m=>m.items||[]);
 const monthTx=k=>((S.months[k]?.items)||[]).map(t=>t.cat==='Family & giving'?{...t,cat:'Family'}:t);
 function debtPayments(){return S.debts.filter(d=>(+d.balance||0)>0).reduce((a,d)=>a+(+d.payment||0),0)}
+/* ---- Monthly auto-charges ----
+   A budget bill can be set as auto-charged to an account or card on a day of the month. On that day the app adds
+   the expected charge (once per month, same id on every device, so it's never added twice). It counts as a bill,
+   never as everyday spending, and moves that account's or card's estimated balance. When a statement line or a
+   quick entry on the same account/card, within 5 days and within 10% of the amount, comes in, it replaces the
+   expected charge. Bills marked "Amount varies" use last month's real amount. */
+const AC_DAYS=5,acKey=k=>k;
+function acDue(b,k){const [y,m]=k.split('-').map(Number),dim=new Date(y,m,0).getDate();return `${k}-${pad(Math.min(+b.day||1,dim))}`}
+const acAmt=b=>Math.round(((b.vary&&+b.lastAmt>0)?+b.lastAmt:+b.amount||0)*100)/100;
+const acBills=()=>(S.settings?.fixed||[]).filter(b=>b.acct&&!offBooks(b.acct)&&+b.day>0&&+b.amount>0);
+const acNear=(a,b,tol=.1)=>Math.abs((+a||0)-(+b||0))<=Math.max(1,tol*Math.abs(+b||0));
+/* bills marked "Amount varies" match within 35%, fixed ones within 10% */
+const acTol=id=>(S.settings?.fixed||[]).find(b=>b.id===id)?.vary?.35:.1;
+const acDays=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/864e5;
+const acShift=(d,n)=>new Date(Date.parse(d)+n*864e5).toISOString().slice(0,10);
+function acOnAcct(t,key){if(t.pw===key||t.link===key)return true;const o=linkObj(key);return !!o&&!t.manual&&!!t.acct&&String(t.acct).toLowerCase()===String(o.name).toLowerCase()}
+/* a real charge (statement line or quick entry) that covers this bill this month */
+function acFound(b,k){const due=acDue(b,k),exp=acAmt(b);for(const mk of new Set([mKey(acShift(due,-AC_DAYS)),k,mKey(acShift(due,AC_DAYS))]))for(const t of monthTx(mk)){if(t.auto)continue;
+  if(t.bill===b.id&&acDays(t.date,due)<=20)return t;if(acOnAcct(t,b.acct)&&acNear(t.amt,exp,b.vary?.35:.1)&&acDays(t.date,due)<=AC_DAYS)return t}return null}
+const acSkipped=(b,k)=>!!S.settings?.autoSkip?.[k]?.[b.id];
+const acEntry=(b,k)=>monthTx(k).find(t=>t.id==='ac-'+b.id+'-'+k);
+function acStatus(b,k){const e=acEntry(b,k),f=acFound(b,k),due=acDue(b,k),t=todayStr();
+  if(f)return {s:f.manual?'logged':'matched',t:f,due};if(e)return {s:'counted',t:e,due};if(acSkipped(b,k))return {s:'skipped',due};
+  return {s:'upcoming',due,days:Math.max(0,Math.round(acDays(due,t)))}}
+function acMake(b,k,date){const amt=acAmt(b);return {id:'ac-'+b.id+'-'+k,date,desc:b.name,amt,cat:autoCat(b.name,amt),pw:b.acct,acct:'Auto-charge · '+pwName(b.acct),manual:true,auto:b.id,bill:b.id,at:Date.now(),who:'auto'}}
+let AC_BUSY=false;
+/* a bill marked "Amount varies" remembers its last real amount for next month */
+function acLearn(id,amt){const f=(S.settings?.fixed||[]).map(b=>b.id===id&&b.vary?{...b,lastAmt:Math.round(amt*100)/100}:b);if(f.some((b,i)=>b!==S.settings.fixed[i]))write('app/settings',{fixed:f},true).catch(()=>{})}
+async function runAutoCharges(){if(AC_BUSY||!S.loaded||!S.settings||budgetDirty)return;const L=acBills();if(!L.length)return;AC_BUSY=true;
+  try{const t=todayStr(),cur=t.slice(0,7),prev=mKey(acShift(cur+'-01',-1)),add={};
+    for(const k of [prev,cur])for(const b of L){const due=acDue(b,k);if(due>t||acSkipped(b,k)||acEntry(b,k)||acFound(b,k))continue;
+      /* only for months since the bill was set up */if(b.acSince&&k<b.acSince)continue;(add[k]=add[k]||[]).push(acMake(b,k,due))}
+    for(const [k,list] of Object.entries(add))await write('txns/'+k,{items:[...monthTx(k),...list]})}catch(e){}finally{AC_BUSY=false}}
+async function acMarkNow(id){const b=acBills().find(x=>x.id===id);if(!b)return;const k=todayStr().slice(0,7);if(acEntry(b,k)||acFound(b,k))return;
+  if(acSkipped(b,k))await acSkip(id,false);try{await write('txns/'+k,{items:[...monthTx(k),acMake(b,k,todayStr())]});toast(`${b.name} counted`)}catch(e){toast('Could not save')}}
+async function acSkip(id,on){const k=todayStr().slice(0,7),sk={...(S.settings?.autoSkip||{})};sk[k]={...(sk[k]||{})};if(on)sk[k][id]=true;else delete sk[k][id];
+  for(const m of Object.keys(sk))if(m<mKey(acShift(k+'-01',-60)))delete sk[m];
+  try{await write('app/settings',{autoSkip:sk},true);if(on){const e=monthTx(k).find(t=>t.id==='ac-'+id+'-'+k);if(e)await write('txns/'+k,{items:monthTx(k).filter(t=>t.id!==e.id)})}}catch(e){toast('Could not save')}}
+function renderAutoCard(){const el=$('#autoCard');if(!el)return;const L=acBills();el.hidden=!L.length;if(!L.length)return;const k=todayStr().slice(0,7);
+  const rows=L.map(b=>({b,...acStatus(b,k)})).sort((a,b)=>a.due<b.due?-1:1),done=rows.filter(r=>['counted','matched','logged'].includes(r.s)),tot=rows.filter(r=>r.s!=='skipped').reduce((a,r)=>a+acAmt(r.b),0);
+  const lab={matched:['s1','Matched to statement'],logged:['s1','Logged'],counted:['s2','Counted'],skipped:['s3','Skipped this month']};
+  el.innerHTML=`<div class="row" style="align-items:baseline"><h3 style="margin:0">This month's auto-charges</h3><span class="small muted">${$m(done.reduce((a,r)=>a+(+r.t?.amt||0),0))} of ${$m(tot)} counted</span></div>
+   <div class="list">${rows.map(r=>`<div class="acrow"><span><b>${esc(r.b.name)}</b> <span class="small muted">· ${esc(pwName(r.b.acct))} · ${ordinal(+r.b.day)}${r.b.vary?` · ~${$m(acAmt(r.b))}`:` · ${$m(acAmt(r.b))}`}</span></span>
+     <span class="acact">${r.s==='upcoming'?`<span class="acst s3">${r.days===0?'Due today':`Due in ${r.days} day${r.days===1?'':'s'}`}</span><button type="button" class="lbtn" data-acmark="${esc(r.b.id)}">Mark charged</button><button type="button" class="lbtn" data-acskip="${esc(r.b.id)}">Skip this month</button>`
+       :`<span class="acst ${lab[r.s][0]}">${lab[r.s][1]}</span>${r.s==='counted'?`<button type="button" class="lbtn" data-acskip="${esc(r.b.id)}">Not charged?</button>`:r.s==='skipped'?`<button type="button" class="lbtn" data-acunskip="${esc(r.b.id)}">Undo</button>`:''}`}</span></div>`).join('')}</div>
+   <p class="small muted" style="margin:8px 0 0">Counted on their day as bills, not everyday spending. A statement line or a quick entry for the same charge replaces it. Set these up on your bills in Budget setup.</p>`}
+const ordinal=n=>n+(['th','st','nd','rd'][((n%100-20)%10+10)%10>3||[11,12,13].includes(n%100)?0:n%10]||'th');
+document.addEventListener('click',e=>{const m=e.target.closest?.('[data-acmark]');if(m){acMarkNow(m.dataset.acmark);return}const sk=e.target.closest?.('[data-acskip]');if(sk){acSkip(sk.dataset.acskip,true);return}const u=e.target.closest?.('[data-acunskip]');if(u)acSkip(u.dataset.acunskip,false)});
 /* the one rule for "counts as everyday spending", used by Today, the month card, limits and the Spending page:
    an everyday category, not a debt payment (that money is already set aside in the plan), and not a large
    e-Transfer still waiting to be confirmed */
-function spendable(t){return FLEX.has(t.cat)&&!NODBL.has(t.cat)&&!needsReview(t)}
+function spendable(t){return FLEX.has(t.cat)&&!NODBL.has(t.cat)&&!t.bill&&!needsReview(t)}
 /* Cash is counted once. An ATM withdrawal and the cash spends you log from it are the same money, so a month counts
    whichever is bigger: the logged cash spends (in their own categories), plus "Cash not itemized" for any of the
    withdrawn cash you haven't logged. Never both. */
@@ -280,7 +328,7 @@ const medal=(c)=>`<svg viewBox="0 0 48 48"><path d="M16 4h6l2 10-6 2zM32 4h-6l-2
 function render(){
   if(!S.loaded) return;
   applyEst();fillPayPickers();fillPeopleUI();syncPeopleDoc();try{renderFirstDay()}catch(e){console.warn(e)}if(!document.body.classList.contains('signedme')&&S.membersLoaded&&!$('#whoDlg')?.open)applyMe();try{renderPeopleCard()}catch(e){}
-  applyPendingIfDue();syncBudgetSnap();quarterReminder();autoTickTasks();taskReminders();esopAutoLog();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
+  applyPendingIfDue();syncBudgetSnap();quarterReminder();runAutoCharges();autoTickTasks();taskReminders();esopAutoLog();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
   renderLevel();try{renderDataCard()}catch(e){}try{renderProfileUI();syncStanding()}catch(e){console.warn(e)}try{sendRuleBase()}catch(e){}setTimeout(()=>{try{applyWFold();applySubfolds();buildJump();vsAll()}catch(e){console.warn(e)}},0);
   const v=(location.hash.slice(1))||'today';
   if(LITE&&!['today','plan'].includes(v)){location.hash='#today';return}
@@ -410,6 +458,8 @@ function engRank(cfg){const o=engOptions(cfg).filter(x=>x.cap>0);
 function engPlan(amount,cfg=engCfg()){const musts=engMusts(cfg),rank=engRank(cfg);let left=amount;const alloc=[];
   for(const x of rank){if(left<=0)break;if(x.per<=0)continue;const a=Math.min(left,x.cap);alloc.push({opt:x,amt:a,value:a*x.per});left-=a}
   return {musts,blocked:musts.find(m=>!m.ok)||null,rank,alloc,left,cfg}}
+/* phone: the chart starts folded; once opened it stays open while the app is open */
+let ENGBARS=false;document.addEventListener('toggle',e=>{if(e.target.classList?.contains('eng-bars'))ENGBARS=e.target.open},true);
 let ENGAMT=(()=>{try{return +localStorage.getItem('omp-engamt')||1000}catch(e){return 1000}})(),ENGALL=false;
 
 function engHowHtml(cfg){const E=S.engine||{},inp=(id,v,ph,lbl,suf='')=>`<label><span>${lbl}</span><input id="${id}" class="money" type="number" inputmode="decimal" value="${v??''}" placeholder="${ph}">${suf}</label>`,P=engPeople(),R=cfg.room;
@@ -464,7 +514,7 @@ function renderEngine(){const el=$('#engCard');if(!el)return;{const a=document.a
    <div class="eng-musts">${musts}</div>${topHtml}${split}
    <ol class="eng-list">${rows}</ol>
    <div class="eng-foot"><span class="small muted">Estimates per ${$m(A)}: year 1, and 3 years if left in place. ${CORP?'Corp choices: check with your accountant.':'Not financial advice.'}</span>${list.length>3?`<button type="button" class="linkbtn" id="engAll">${ENGALL?'Show fewer':`See all ${list.length+(top?1:0)}`}</button>`:''}</div></div>
-   <div class="eng-side">${bars?`<div class="eng-box eng-bars"><div class="lbl">What ${$m(A)} is worth</div>${bars}${alt?`<p class="eng-alt">Or: put it in ${esc(alt.c.short)} and send the ~${$m(Math.round(alt.R/10)*10)} refund to ${esc(alt.d.short)} in spring. About ${$m(Math.round(alt.v/10)*10)} over 3 years instead of ${$m(Math.round(alt.base/10)*10)}, but only if the refund goes to the card.</p>`:bigger?`<p class="small muted" style="margin:8px 0 0">${esc(bigger.short)} is worth more in year one, but ${esc(P.rank[0].short)}'s ${Math.round(P.rank[0].per*100)}% saving repeats every year, so it's worth more over 3 years. The room for ${esc(bigger.short)} waits for you.</p>`:''}</div>`:''}
+   <div class="eng-side">${bars?`<details class="eng-box eng-bars"${matchMedia('(max-width:899px)').matches&&!ENGBARS?'':' open'}><summary class="lbl">What ${$m(A)} is worth</summary>${bars}${alt?`<p class="eng-alt">Or: put it in ${esc(alt.c.short)} and send the ~${$m(Math.round(alt.R/10)*10)} refund to ${esc(alt.d.short)} in spring. About ${$m(Math.round(alt.v/10)*10)} over 3 years instead of ${$m(Math.round(alt.base/10)*10)}, but only if the refund goes to the card.</p>`:bigger?`<p class="small muted" style="margin:8px 0 0">${esc(bigger.short)} is worth more in year one, but ${esc(P.rank[0].short)}'s ${Math.round(P.rank[0].per*100)}% saving repeats every year, so it's worth more over 3 years. The room for ${esc(bigger.short)} waits for you.</p>`:''}</details>`:''}
    ${engHowHtml(cfg)}${engBridgeHtml()}</div></div>`}
 async function engSave(){const v=id=>engNum($('#'+id)?.value);const prev=S.engine||{};
   const next=CORP?{gross:Object.fromEntries(engPeople().map(p=>[p,v('engG-'+p)])),growth:v('engGrow'),passive:v('engPassive'),aside:v('engAside'),open:true,at:new Date().toISOString()}:{gross:Object.fromEntries(PK().map(p=>[p,v('engG-'+p)])),retTax:v('engRet'),growth:v('engGrow'),room:Object.fromEntries(PK().map(p=>[p,{rrsp:v(`engR-${p}-rrsp`),tfsa:v(`engR-${p}-tfsa`),fhsa:v(`engR-${p}-fhsa`)}])),open:true,at:new Date().toISOString()};
@@ -738,7 +788,7 @@ $('#wiExtra').addEventListener('input',renderWhatIf);$('#hsSave').addEventListen
 $('#wiSave').addEventListener('click',async()=>{const st=S.settings;if(!st)return;const v=+$('#wiExtra').value;const plan=(st.plan||[]).map(p=>p.id==='attack'?{...p,amount:v}:p);try{const w=await saveBudgetChange({plan});if(!w)return;toast(w==='next'?'Scheduled: '+$m(v)+'/mo extra from '+monthStartLabel(nextMonthKey()):'Plan updated: '+$m(v)+'/mo extra');logEntry('set the debt attack to '+$m(v)+'/month')}catch(e){}});
 let spMonth=null;
 function monthsAvail(){const ks=new Set(Object.keys(S.months).filter(k=>(S.months[k].items||[]).length));ks.add(todayStr().slice(0,7));return [...ks].sort().reverse()}
-function renderSpending(){try{renderSubs()}catch(e){console.warn(e)}{const x=$('#xferCard');if(x){const h=xferReviewHTML();x.hidden=!h;x.innerHTML=h}}
+function renderSpending(){try{renderSubs()}catch(e){console.warn(e)}try{renderAutoCard()}catch(e){console.warn(e)}{const x=$('#xferCard');if(x){const h=xferReviewHTML();x.hidden=!h;x.innerHTML=h}}
   const ms=monthsAvail();if(!spMonth||!ms.includes(spMonth))spMonth=ms[0];
   $('#monthSel').innerHTML=ms.map(k=>`<option value="${k}" ${k===spMonth?'selected':''}>${mLabel(k)}</option>`).join('');
   const tx=monthTx(spMonth);
@@ -771,7 +821,7 @@ function renderBudget(){
   if(budgetDirty&&!arguments[0]){renderMath();return}
   if(!budgetDirty||!$$('#catList [data-cb]').length)renderCats();
   {const el=$('#incPeople');if(el){const keys=CORP?[corpRevKey()]:PK();el.innerHTML=keys.map(k=>`<label>${CORP?'Monthly revenue (after HST is set aside)':`${esc(pname(k))} (after tax)`}<input type="number" data-inc="${esc(k)}" inputmode="decimal" value="${esc(st.income?.[k]??'')}"></label>`).join('')}}
-  $('#fixedList').innerHTML=(st.fixed||[]).map(f=>`<div class="form fxrow" style="grid-template-columns:minmax(0,1fr) 130px 44px" data-fx="${esc(f.id)}"><input value="${esc(f.name)}" data-k="name" aria-label="Bill name"><input type="number" inputmode="decimal" value="${esc(f.amount||'')}" placeholder="0" data-k="amount" aria-label="Amount"><button type="button" class="ghost" data-rm="${esc(f.id)}" aria-label="Remove">×</button></div>`).join('');
+  $('#fixedList').innerHTML=(st.fixed||[]).map(f=>`<div class="form fxrow" style="grid-template-columns:minmax(0,1fr) 130px 44px" data-fx="${esc(f.id)}"><input value="${esc(f.name)}" data-k="name" aria-label="Bill name"><input type="number" inputmode="decimal" value="${esc(f.amount||'')}" placeholder="0" data-k="amount" aria-label="Amount"><button type="button" class="ghost" data-rm="${esc(f.id)}" aria-label="Remove">×</button>${!f.acct&&!FXOPEN.has(f.id)?`<div class="fxauto"><button type="button" class="lbtn" data-fxopen="${esc(f.id)}">Auto-charged every month?</button></div>`:`<div class="fxauto"><label>Charged to<select data-k="acct" aria-label="Auto-charged to"><option value="" ${f.acct?'':'selected'}>Not auto-charged</option>${payOpts(f.acct||'__none').replace(/<option value="(cash|other)"[^>]*>[^<]*<\/option>/g,'')}</select></label>${f.acct?`<label>Day<input type="number" inputmode="numeric" min="1" max="31" value="${esc(f.day||'')}" placeholder="1–31" data-k="day" aria-label="Day of month"></label><label class="fxvary"><input type="checkbox" data-k="vary" ${f.vary?'checked':''}> Amount varies</label>`:''}</div>`}</div>`).join('');
   const clash=esopBudgetClash();
   $('#planList').innerHTML=(st.plan||[]).map(p=>`<label>${esc(p.name)}<input type="number" inputmode="decimal" data-plan="${esc(p.id)}" value="${esc(p.amount||0)}"></label>${p.id==='invest'&&clash?`<div class="small" style="margin:-4px 0 8px;padding:8px 10px;border-radius:10px;background:var(--soft)">⚠️ ${esc($m(clash.inv))} matches ${esc(clash.person)}'s ${esc(clash.employer)} payroll contribution (${esc($m(clash.emp))}/mo). That money already comes off the paycheque before take-home, so listing it here takes it out twice. Share-plan contributions are tracked automatically on the Invest page. <button type="button" class="ghost small" id="invClash" style="min-height:30px;margin-top:4px">Set Investing to $0</button></div>`:''}`).join('');
   renderMath();
@@ -868,7 +918,9 @@ $('#quickAdd').addEventListener('submit',async e=>{e.preventDefault();const amt=
   if(date>todayStr()){toast("That date is in the future. Pick today or earlier.");return}
   const pw=$('#qaPay')?.value||'other';try{localStorage.setItem(PW_LS(),pw)}catch(e){}
   const t={id:'m'+uid(),date,desc:$('#qaDesc').value.trim()||$('#qaCat').value,amt,cat:$('#qaCat').value,acct:offBooks(pw)?(pw==='cash'?'Quick entry · Cash':'Quick entry'):'Quick entry · '+pwName(pw),pw,at:Date.now(),who:who(),manual:true};
-  const items=[...monthTx(k),t];try{await write('txns/'+k,{items});$('#qaAmt').value='';$('#qaDesc').value='';qaDateReset();const w=balWarn(pw);
+  let items=[...monthTx(k),t];
+  {/* logging a bill yourself replaces its expected auto-charge */const ac=items.find(x=>x.auto&&x!==t&&!offBooks(pw)&&x.pw===pw&&acNear(amt,x.amt,acTol(x.bill))&&acDays(x.date,date)<=AC_DAYS);if(ac){items=items.filter(x=>x!==ac);t.bill=ac.bill;acLearn(ac.bill,amt)}}
+  try{await write('txns/'+k,{items});$('#qaAmt').value='';$('#qaDesc').value='';qaDateReset();const w=balWarn(pw);
     if(w){/* the toast shows every time; the inbox gets one per card or account per day */const wk='omp-balwarn-'+pw+'-'+todayStr();let seen=false;try{seen=!!localStorage.getItem(wk);localStorage.setItem(wk,'1')}catch(e){}
       if(!seen)notify(w,`After logging ${$m(amt)} (${t.desc}). Estimated from your last statement plus what you've logged since.`,[],'budget');toast(w)}else toast(date!==todayStr()?`Added for ${new Date(date+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`+(!offBooks(pw)?` · ${pwName(pw)} updated`:''):'Added. '+$m(budgetNums().todayLeft)+' left today'+(!offBooks(pw)?` · ${pwName(pw)} updated`:''))}catch(err){}});
 
@@ -886,10 +938,12 @@ addEventListener('hashchange',()=>{if(budgetDirty&&location.hash!=='#budget')toa
 $('#v-budget').addEventListener('input',e=>{const st=S.settings;if(!st)return;
   if(e.target.closest('[data-inc],[data-fx],[data-plan],[data-cb]'))markDirty(true);
   if(e.target.dataset?.inc){st.income={...st.income,[e.target.dataset.inc]:+e.target.value||0}}
-  const fx=e.target.closest('[data-fx]');if(fx){const f=st.fixed.find(x=>x.id===fx.dataset.fx);if(f)f[e.target.dataset.k]=e.target.dataset.k==='amount'?(+e.target.value||0):e.target.value}
+  const fx=e.target.closest('[data-fx]');if(fx){const f=st.fixed.find(x=>x.id===fx.dataset.fx),k=e.target.dataset.k;if(f&&k){f[k]=k==='amount'?(+e.target.value||0):k==='day'?(Math.min(31,Math.max(1,Math.round(+e.target.value)))||null):k==='vary'?e.target.checked:e.target.value;if(k==='acct'){if(f.acct&&!f.day)f.day=1;if(f.acct&&!f.acSince)f.acSince=todayStr().slice(0,7);renderBudget(true)}}}
   if(e.target.dataset.plan){const p=st.plan.find(x=>x.id===e.target.dataset.plan);if(p)p.amount=+e.target.value||0}
   renderMath()});
 $('#v-budget').addEventListener('click',e=>{const rm=e.target.closest?.('[data-rm]')?.dataset.rm;if(rm&&S.settings){S.settings.fixed=S.settings.fixed.filter(f=>f.id!==rm);markDirty(true);renderBudget(true)}});
+const FXOPEN=new Set();
+$('#v-budget').addEventListener('click',e=>{const o=e.target.closest?.('[data-fxopen]');if(o){FXOPEN.add(o.dataset.fxopen);renderBudget(true)}});
 $('#addFixed').addEventListener('click',()=>{if(!S.settings)return;S.settings.fixed=[...(S.settings.fixed||[]),{id:uid(),name:'New bill',amount:0}];markDirty(true);renderBudget(true)});
 $('#saveBudget').addEventListener('click',e=>{e.currentTarget.blur();saveAllBudget()});
 document.addEventListener('click',e=>{if(e.target.closest('#dirtySave')){saveAllBudget();return}if(e.target.closest('#dirtyDiscard')){discardBudget();return}if(e.target.closest('#dirtyGo')){location.hash='#budget'}});
@@ -1082,7 +1136,7 @@ $('#pvAI').addEventListener('click',async()=>{
 $('#pvSave').addEventListener('click',async()=>{
   {const lk=linkObj($('#impLink')?.value);if(!lk){toast('Choose the account or card first');$('#impLink')?.focus();return}$('#impAcct').value=lk.name}
   const acct=$('#impAcct').value.trim()||'Statement',wh=$('#impWho').value;
-  const fresh=PV.filter(t=>!t.dup).map(t=>({id:t.id,date:t.date,desc:t.desc,amt:Math.round(t.amt*100)/100,cat:t.cat,acct,who:wh,...(PVSRC?{src:PVSRC}:{})}));
+  const lnk=$('#impLink')?.value||'',fresh=PV.filter(t=>!t.dup).map(t=>({id:t.id,date:t.date,desc:t.desc,amt:Math.round(t.amt*100)/100,cat:t.cat,acct,who:wh,...(PVSRC?{src:PVSRC}:{}),...(/^[ad]:/.test(lnk)?{link:lnk}:{})}));
   if(!fresh.length){toast('Nothing new to save');return}
   const byM={};fresh.forEach(t=>{(byM[mKey(t.date)]=byM[mKey(t.date)]||[]).push(t)});
   const b=$('#pvSave');b.disabled=true;let replaced=0;
@@ -1092,9 +1146,9 @@ $('#pvSave').addEventListener('click',async()=>{
     const work={},get=k=>work[k]||(work[k]=[...monthTx(k)]),shift=(d,n)=>new Date(Date.parse(d)+n*864e5).toISOString().slice(0,10);
     for(const list of Object.values(byM))for(const t of list){
       for(const mk of new Set([mKey(t.date),mKey(shift(t.date,-4)),mKey(shift(t.date,4))])){const items=get(mk);
-        const j=items.findIndex(x=>x.manual&&!x.keep&&(offBooks(x.pw)||!sk||x.pw===sk)&&Math.abs(x.amt-t.amt)<.01&&Math.abs(Date.parse(x.date)-Date.parse(t.date))<=4*864e5);
+        const j=items.findIndex(x=>x.manual&&!x.keep&&(x.auto?(!!sk&&x.pw===sk&&acNear(t.amt,x.amt,acTol(x.bill))&&acDays(x.date,t.date)<=AC_DAYS):((offBooks(x.pw)||!sk||x.pw===sk)&&Math.abs(x.amt-t.amt)<.01&&Math.abs(Date.parse(x.date)-Date.parse(t.date))<=4*864e5)));
         /* the bank line keeps the card/account the quick entry was on, so balance estimates keep counting it until a newer balance is saved */
-        if(j>=0){const old=items[j];if(old.pw&&!offBooks(old.pw)){t.link=old.pw;if(old.at)t.at=old.at}items.splice(j,1);replaced++;break}}}
+        if(j>=0){const old=items[j];if(old.pw&&!offBooks(old.pw)){t.link=old.pw;if(old.at)t.at=old.at}if(old.bill){t.bill=old.bill;acLearn(old.bill,t.amt)}items.splice(j,1);replaced++;break}}}
     for(const [k,list] of Object.entries(byM))get(k).push(...list);
     for(const k of Object.keys(byM))await write('txns/'+k,{items:work[k]});
     for(const k of Object.keys(work))if(!byM[k])await write('txns/'+k,{items:work[k]});
@@ -4168,7 +4222,7 @@ const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
 function dataCounts(){const D=myDocs(),pre=dataPrefix(),n=re=>Object.keys(D).filter(k=>re.test(k.slice(pre.length))).length;
   const tx=Object.entries(D).filter(([k])=>/^txns\//.test(k.slice(pre.length))).reduce((a,[,v])=>a+((v?.items)||[]).length,0);
   return {docs:Object.keys(D).length,tx,months:n(/^txns\//),debts:n(/^debts\//),accounts:n(/^accounts\//),files:n(/^files\//),holdings:n(/^holdings\//)}}
-function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-08a',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
+function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-08b',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
   saveBlob(`ctrlfin-${CORP?PROFILE:'household'}-${dataStamp()}.json`,JSON.stringify(out,null,1),'application/json');toast('Downloaded your data')}
 /* Minimal .xlsx writer (no library): stored zip + SpreadsheetML. Numbers stay numbers; amounts get a money format. */
 const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
@@ -4407,9 +4461,13 @@ function corpPassive(){const inv=portfolio(),val=inv.value+inv.unvested,est=Math
 let corpsT=0;
 async function renderCorpsHome(){const el=$('#corpsHome');if(!el||CORP||!RAWDB)return;if(Date.now()-corpsT<4000&&el.dataset.done)return;corpsT=Date.now();
   const read=async p=>{try{const s=await RAWDB.collection(p).get();return s.docs.map(d=>({id:d.id,...d.data()}))}catch(e){return[]}};
-  const rows=[];for(const id of CORPIDS()){const m=profMeta(id),acc=await read(`p/${id}/accounts`),debts=await read(`p/${id}/debts`),pay=await read(`p/${id}/payouts`),opps=await read(`p/${id}/opps`);
-    const y=String(new Date().getFullYear()),cash=acc.reduce((a,x)=>a+(+x.balance||0),0),cra=debts.filter(d=>d.kind==='tax').reduce((a,d)=>a+(+d.balance||0),0),sal=pay.filter(p=>p.type==='salary'&&String(p.date).startsWith(y)).reduce((a,p)=>a+(+p.amount||0),0),div=pay.filter(p=>p.type==='dividend'&&String(p.date).startsWith(y)).reduce((a,p)=>a+(+p.amount||0),0);
-    rows.push(`<div class="drow" style="--k:${pcolor(profMeta(id).owner)}"><div class="drow-h"><div><b>${m.icon} ${esc(m.name)}</b> <span class="muted small">${esc(m.status||'not set up')}</span><div class="small muted">Cash ${$m(cash)}${cra?` · owes CRA ${$m(cra)}`:''}${sal||div?` · paid you ${$m(sal+div)} this year`:''}${opps.filter(o=>o.star).length?` · ${opps.filter(o=>o.star).length} shortlisted ideas`:''}</div></div><button type="button" class="ghost" data-prof="${id}" style="min-height:32px">Open</button></div></div>`)}
+  const rows=[],rowsInfo=[];for(const id of CORPIDS()){const m=profMeta(id),acc=await read(`p/${id}/accounts`),debts=await read(`p/${id}/debts`),pay=await read(`p/${id}/payouts`),opps=await read(`p/${id}/opps`);
+    const y=String(new Date().getFullYear()),cash=acc.reduce((a,x)=>a+(+x.balance||0),0),cra=debts.filter(d=>d.kind==='tax').reduce((a,d)=>a+(+d.balance||0),0),sal=pay.filter(p=>p.type==='salary'&&String(p.date).startsWith(y)).reduce((a,p)=>a+(+p.amount||0),0),div=pay.filter(p=>p.type==='dividend'&&String(p.date).startsWith(y)).reduce((a,p)=>a+(+p.amount||0),0);rowsInfo.push({id,cra});
+    rows.push(`<div class="drow" style="--k:${pcolor(profMeta(id).owner)}"><div class="drow-h"><div><b>${m.icon} ${esc(m.name)}</b> <span class="muted small">${esc(m.status||'not set up')}</span><div class="small muted">Cash ${$m(cash)}${cra?` · owes CRA ${$m(cra)}`:''}${sal||div?` · paid you ${$m(sal+div)} this year`:''}${opps.filter(o=>o.star).length?` · ${opps.filter(o=>o.star).length} shortlisted ideas`:''}</div></div><button type="button" class="lbtn" data-prof="${id}">Open</button></div></div>`)}
+  /* the one-line alert on Today: only when a corporation has a deadline in the next 30 days or owes CRA */
+  {const al=$('#corpAlert');if(al){const need=[];for(const id of CORPIDS()){const m=profMeta(id);if(m.status==='planned')continue;const d=corpDeadlines(m).find(x=>x.days<=30&&!/Year-end/.test(x.text));if(d)need.push({id,m,txt:d.text.replace(/ \(.*\)$/,''),when:`due ${d.date}${d.days>=0?` (in ${d.days} day${d.days===1?'':'s'})`:''}`})}
+     for(const r of rowsInfo)if(r.cra>0&&!need.some(n=>n.id===r.id))need.push({id:r.id,m:profMeta(r.id),txt:`Owes CRA ${$m(r.cra)}`,when:'pay it before interest adds up'});
+     al.hidden=!need.length;if(need.length){const n=need[0];al.innerHTML=`<span class="ca-l">${n.m.icon} <b>${esc(n.m.name)}</b>: ${esc(n.txt)}<small>${esc(n.when)}${need.length>1?` · ${need.length-1} more in More of Today`:''}</small></span><button type="button" class="lbtn" data-prof="${esc(n.id)}">Open</button>`}}}
   el.dataset.done='1';el.innerHTML=`<div class="row"><h3 style="margin:0">🏢 Your corporations</h3></div><p class="small muted" style="margin:4px 0 8px">Each one has its own Today, Plan, Spending, Accounts, Invest, Taxes and More. Salary or dividends they pay you show up in your personal taxes.</p>${rows.join('')}`}
 
 /* ---------- Taxes (corp): deadlines, pay yourself, salary vs dividends ---------- */
