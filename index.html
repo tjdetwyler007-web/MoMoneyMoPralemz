@@ -206,8 +206,10 @@ header.top{position:sticky}
 .editing .x,#pvTable .x,#subsBody .x,#insBody .x,#chkList .x{display:inline-flex;animation:pop .2s ease}
 @keyframes pop{from{transform:scale(.6);opacity:0}to{transform:none;opacity:1}}
 .editing .task{cursor:default}
-.editBtn{min-height:34px;padding:4px 14px;border-radius:999px;font-size:13px;background:var(--soft);border:0;color:var(--blue)}
-.editBtn.on{background:#ff5d73;color:#fff}
+/* Edit, Rename and similar are plain text labels, not boxes: they take less room, especially on phones */
+.editBtn,.lbtn{min-height:32px;padding:0 4px;border-radius:6px;font-size:13px;font-weight:700;background:none!important;border:0!important;box-shadow:none!important;color:var(--blue)}
+.lbtn:hover,.editBtn:hover{text-decoration:underline}
+.editBtn.on{color:#ff5d73}
 .editHint{display:none;font-size:13px;color:#e23c55;font-weight:600;margin:4px 0 0}
 .editing .editHint,.editing+.editHint{display:block}
 .delnote{color:#e23c55;font-size:13px;min-height:36px;padding:4px 12px}
@@ -541,7 +543,7 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 .vstack:not(.vs-list):not(.vs-off)>details.vs-front[open]>summary .vs-go{grid-column:auto;order:5;margin-left:auto}
 .vstack:not(.vs-list):not(.vs-off)>details.vs-front[open]>.acc-b{background:var(--card);color:var(--ink);padding:14px 16px;margin:0;border-radius:0 0 14px 14px}
 .vstack details.vs-front[open]>summary .vs-openl{display:none}
-.vstack details.vs-front[open]>summary .vs-back{display:inline-flex;align-items:center;min-height:36px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.95);color:#141614;font-size:13px;font-weight:800}
+.vstack details.vs-front[open]>summary .vs-back{display:inline-flex;align-items:center;min-height:36px;padding:0 2px;font-size:13px;font-weight:700;opacity:.75}
 .vstack details.vs-front[open]>summary .vs-n{display:none!important}
 .vstack details.vs-front[open]>summary .chev{display:none}
 .vstack>details.vs-picked{animation:vsGrow .3s cubic-bezier(.2,.8,.2,1)}
@@ -623,7 +625,7 @@ body.dark .eng-must,[data-theme="dark"] .eng-must{color:#9be3a8}[data-theme="dar
 .eng-opt .n{width:26px;height:26px;border-radius:50%;background:rgba(127,127,127,.15);display:grid;place-items:center;font-size:12px;font-weight:700}.eng-opt b{font-size:14.5px}.eng-opt .small{display:block}.eng-opt .amt{font-weight:800}.eng-opt.zero .amt{opacity:.5}
 .eng-cap{font-size:11px;padding:1px 6px;border-radius:6px;background:rgba(127,127,127,.15);font-weight:600}.eng-foot{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-top:8px}.linkbtn{background:none!important;border:0!important;box-shadow:none!important;color:#5f8a00!important;font-weight:700;padding:4px 0!important;min-height:0!important;min-width:0!important;cursor:pointer}body.dark .linkbtn{color:#C8F52A!important}
 .eng-box{border:1px solid var(--line,#e6e6e6);border-radius:16px;padding:14px}.eng-box .lbl{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;opacity:.7;margin:0 0 8px}.eng-how summary.lbl{cursor:pointer;margin:0}
-.eng-bar{display:grid;grid-template-columns:110px minmax(0,1fr) 62px;gap:8px;align-items:center;font-size:13px;margin:7px 0}.eng-track{display:block;height:10px;border-radius:5px;background:rgba(127,127,127,.12);overflow:hidden}.eng-fill{display:block;height:10px;border-radius:5px;background:#9fd11a}.eng-fill.debt{background:#ff8a3d}.eng-fill.tfsa{background:#3fbf5f}.eng-fill.rrsp{background:#3157ff}.eng-bar b{text-align:right}
+.eng-bar{display:grid;grid-template-columns:minmax(0,1fr) 58px 64px;gap:3px 8px;align-items:center;font-size:13px;margin:9px 0}.eng-bar .nm{display:flex;flex-direction:column;min-width:0}.eng-bar .nm b{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.eng-bar .nm small{font-size:11px;color:var(--mut)}.eng-bar .y1{text-align:right;color:var(--mut)}.eng-bar .y3{text-align:right;font-weight:700}.eng-bar .eng-track{grid-column:1/-1;height:6px}.eng-bar .eng-track .eng-fill{height:6px}.eng-bh{margin:0 0 -4px;font-size:11px;color:var(--mut)}.eng-bh span{text-align:right}.eng-alt{font-size:12.5px;margin:10px 0 0;padding:8px 10px;border-radius:10px;background:rgba(127,127,127,.1)}.eng-track{display:block;height:10px;border-radius:5px;background:rgba(127,127,127,.12);overflow:hidden}.eng-fill{display:block;height:10px;border-radius:5px;background:#9fd11a}.eng-fill.debt{background:#ff8a3d}.eng-fill.tfsa{background:#3fbf5f}.eng-fill.rrsp{background:#3157ff}
 .eng-asm label{display:grid;grid-template-columns:minmax(0,1fr) 110px 50px;gap:8px;align-items:center;font-size:13px;margin:6px 0}.eng-asm label em{font-style:normal;font-weight:700;text-align:right}.eng-asm input{min-height:36px!important;padding:6px 8px!important}
 .eng-room{display:grid;grid-template-columns:44px repeat(3,minmax(0,1fr));gap:6px;align-items:center;font-size:12.5px;margin-top:6px}.eng-room input{min-height:36px!important;padding:6px!important;min-width:0}
 .eng-sharerow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;align-items:center}.eng-switch{width:46px!important;min-width:46px!important;height:26px!important;min-height:26px!important;padding:0!important;border-radius:13px!important;background:rgba(127,127,127,.3)!important;border:0!important;position:relative;box-shadow:none!important;cursor:pointer}.eng-switch span{position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff;transition:left .15s}.eng-switch.on{background:#C8F52A!important}.eng-switch.on span{left:23px;background:#000}
@@ -801,6 +803,20 @@ header .logo.brandlogo{background:none!important;box-shadow:none!important;paddi
 header .logo.brandlogo::before,header .logo.brandlogo::after{display:none!important;content:none!important}
 header .logo.brandlogo svg{visibility:visible!important;opacity:1!important;width:100%;height:100%;display:block}
 .ib[aria-expanded=true]{border-color:light-dark(#527900,#c5fa54);color:light-dark(#527900,#c5fa54)}
+
+/* ---- fewer boxes inside cards (2026-12-08) ----
+   Inside a card, secondary actions are blue text labels (still buttons, still tappable), and cards-within-cards
+   become sections split by one divider line instead of outlined boxes. Kept: filled main buttons, the upload drop
+   zone, selectable chips and strategy cards, info "i" buttons, chart dots and the thin lines between list rows. */
+:is(.card,details.card) button.ghost:not(.x):not(.ib){border:0!important;background:none!important;box-shadow:none!important;color:var(--blue,#3157ff);font-weight:700;padding:0 6px;min-height:32px;border-radius:6px}
+:is(.card,details.card) button.ghost:not(.x):not(.ib):hover{text-decoration:underline}
+:is(.card,details.card) button.ghost:is(.dangerline,.delnote){color:#e5484d}
+:is(.card,details.card) .tile{border:0!important}
+:is(.card,details.card) .eng-must{border:0;background:none;padding:2px 0;margin-right:6px}
+:is(.card,details.card) .eng-must.eng-no{color:#e5484d}
+:is(.card,details.card) :is(.card,.eng-box,details.grp,.wi,.hgroup,.pp,.eng-share){border:0!important;border-top:1px solid var(--line,#e6e6e6)!important;border-radius:0!important;box-shadow:none!important;background:none;padding-left:0;padding-right:0;margin-left:0;margin-right:0}
+:is(.card,details.card) .debt{border-left:0!important;border-right:0!important;border-bottom:0!important;border-radius:0!important;box-shadow:none!important;padding-left:0;padding-right:0}
+:is(.card,details.card) .deck-urgent{border:0!important;background:none!important;color:#e5484d;font-weight:700;padding:0;min-height:32px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -1299,7 +1315,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-07g</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-08a</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
@@ -1436,16 +1452,16 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <button id="whenNext" type="button" style="text-align:left;display:block;width:100%"><b id="whenNextTitle">Start next month</b><div class="small muted" id="whenNextSub" style="font-weight:400;margin-top:4px"></div></button>
 <button class="ghost" id="whenCancel" type="button">Cancel</button></div></div></dialog>
 <div id="dirtyBar" hidden style="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:60;width:min(560px,calc(100% - 24px));background:var(--card);border:2px solid var(--sun);border-radius:18px;box-shadow:var(--sh);padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-  <span style="flex:1;min-width:160px">✏️ <b>Unsaved budget changes</b><br><span class="small muted">They don't count anywhere until you save.</span></span>
+  <span style="flex:1;min-width:160px"><b>Unsaved budget changes</b><br><span class="small muted">They don't count anywhere until you save.</span></span>
   <button type="button" class="ghost" id="dirtyGo" style="min-height:36px">Review</button><button type="button" class="ghost" id="dirtyDiscard" style="min-height:36px">Discard</button><button type="button" class="go" id="dirtySave" style="min-height:36px">Save</button>
 </div>
 <canvas id="confetti"></canvas>
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-07g"></script>
-<script src="shim.js?v=2026-12-07g"></script>
-<script src="app.js?v=2026-12-07g"></script>
+<script src="config.js?v=2026-12-08a"></script>
+<script src="shim.js?v=2026-12-08a"></script>
+<script src="app.js?v=2026-12-08a"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>
