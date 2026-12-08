@@ -873,7 +873,6 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
       </div>
     <div class="hh" id="logBig" hidden><button type="button" class="pri" id="logBigBtn">＋ Log a spend</button></div>
     <div class="card hh" id="missedCard" hidden></div>
-    <div class="card" id="engCard" hidden></div>
     <div class="card hh" id="setupHint" hidden></div>
     <details class="card acc"><summary><span id="qaTitle">Log a spend</span><span class="acc-s" id="sumQuick">add a purchase as it happens</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
         
@@ -895,6 +894,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
         <div class="row"><div><div class="num" style="font-size:28px" id="debtNow">$0</div><div class="muted small" id="debtSub"></div></div><span class="pill p-v" id="phasePill"></span></div>
         <p class="small" style="margin:10px 0 0" id="phaseTxt"></p>
       </div>
+    <div class="card" id="engCard" hidden></div>
     <div class="card" id="corpsHome"></div>
     <div class="card co" id="corpBooks"></div>
     <div class="card co" id="corpMiles"></div>
@@ -1299,7 +1299,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-07f</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-07g</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
@@ -1443,9 +1443,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-07f"></script>
-<script src="shim.js?v=2026-12-07f"></script>
-<script src="app.js?v=2026-12-07f"></script>
+<script src="config.js?v=2026-12-07g"></script>
+<script src="shim.js?v=2026-12-07g"></script>
+<script src="app.js?v=2026-12-07g"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>
