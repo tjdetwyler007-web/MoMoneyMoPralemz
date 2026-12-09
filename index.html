@@ -716,12 +716,13 @@ input[type=range],input[type=checkbox],input[type=radio] {accent-color:light-dar
  header .bar .who button {padding-inline:6px!important;}
  header .bar .themeBtn {width:44px;min-width:44px;padding:0;}
  header .bar .themeBtn span {display:none;}
- button,.btn,summary,.linkbtn,.seg a,.jumpbar button,#morePanel a,input:not([type=hidden]):not([type=file]),select,textarea {min-height:44px!important;}
+ button,.btn,summary,.linkbtn,.seg a,.jumpbar button,#morePanel a,input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]),select,textarea {min-height:44px!important;}
  button,.btn {min-width:44px;}
  summary {align-content:center;}
  .linkbtn,.seg a {display:inline-flex;align-items:center;}
  input:not([type=hidden]):not([type=file]),select,textarea {font-size:16px!important;}
- input[type=checkbox],input[type=radio] {min-width:44px;min-height:44px!important;}
+ input[type=checkbox],input[type=radio] {width:22px!important;height:22px!important;min-width:22px!important;min-height:0!important;}
+ label:has(>input[type=checkbox]),label:has(>input[type=radio]) {min-height:44px;}
  .form {grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));}
  .form>label:has(select),.form>label.wide {grid-column:1/-1;}
  #nav a.on,#nav button#moreBtn.on {color:light-dark(#365600,#c5fa54);box-shadow:inset 0 3px var(--ctrl-accent);}
@@ -840,6 +841,10 @@ header .logo.brandlogo svg{visibility:visible!important;opacity:1!important;widt
 .penwhich .pw{border-radius:10px;padding:8px 10px;font-size:12.5px;background:rgba(127,127,127,.1)}.penwhich .pw b{display:block;font-size:13px;margin-bottom:2px}
 .penwhich .pw.best{background:rgba(63,191,95,.14)}.penwhich .pw.best b{color:#2f9a4c}
 .pennudge{font-size:13px;margin:6px 0;padding:8px 10px;border-radius:10px;background:rgba(255,184,0,.16)}
+
+/* checkboxes and radio buttons stay small on every screen; the label around them is the tap target */
+input[type=checkbox],input[type=radio]{width:22px!important;height:22px!important;min-width:22px!important;min-height:0!important;max-width:22px;padding:0!important;margin:0 2px 0 0;flex:0 0 22px!important;align-self:center;accent-color:var(--blue,#3157ff)}
+label:has(>input[type=checkbox]),label:has(>input[type=radio]){display:flex;align-items:center;gap:8px;min-height:40px;cursor:pointer}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -1341,7 +1346,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-09a</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-09b</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b></p>
     <form id="pwForm" class="form" style="grid-template-columns:minmax(0,1fr);margin:0 0 12px">
@@ -1485,9 +1490,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-09a"></script>
-<script src="shim.js?v=2026-12-09a"></script>
-<script src="app.js?v=2026-12-09a"></script>
+<script src="config.js?v=2026-12-09b"></script>
+<script src="shim.js?v=2026-12-09b"></script>
+<script src="app.js?v=2026-12-09b"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>
