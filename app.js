@@ -1537,6 +1537,12 @@ const sgn=v=>(v>=0?'+':'−')+$m(Math.abs(v));
                 (which usually includes the employer match and growth) and monthly payroll entries after it are added.
    matched    = employer match logged (free money: counted as growth, never as money you put in). */
 function contribSign(c){return c.kind==='withdrawal'?-1:c.kind==='match'?0:1}
+/* Market change over the last N days: how much the investments moved, leaving out money you or an employer
+   put in during that time. Uses the value the app saves each day. null when there's no saved day that far back. */
+function mktSince(days,P){P=P||portfolio();const cut=new Date(Date.now()-days*864e5),cs=`${cut.getFullYear()}-${pad(cut.getMonth()+1)}-${pad(cut.getDate())}`;
+  const v=[...(S.valhist||[])].filter(x=>x.id<=cs).sort((a,b)=>a.id<b.id?1:-1)[0];if(!v)return null;
+  const g=x=>(+x.value||0)+(+x.locked||0)-(+x.contributed||0)-(+x.matched||0);
+  return Math.round(((P.value+P.unvested-P.contributed-(v.matched!=null?P.matched:0))-g(v)))}
 function portfolio(){
   const H=S.holdings,isU=h=>/\(unvested\)/i.test(h.account||'');
   const value=H.filter(h=>!isU(h)).reduce((a,h)=>a+hVal(h),0),unvested=H.filter(isU).reduce((a,h)=>a+hVal(h),0),cost=H.filter(h=>!isU(h)).reduce((a,h)=>a+hCost(h),0),day=H.reduce((a,h)=>a+hDay(h),0);
@@ -1612,7 +1618,7 @@ function renderPortfolio(){
   const P=portfolio(),p=riskProfile();
   const asOf=S.holdings.map(h=>h.priceAsOf).filter(Boolean).sort().pop();
   const mkt=P.growth-P.matched;
-  $('#gTiles').innerHTML=[['t3','What it\'s worth now',$m(P.value),(P.unvested?`+ ${$m(P.unvested)} locked shares (yours once they vest) · `:'')+(asOf?'prices from '+asOf:'add what you own below')],['t1','Money you put in',$m(P.contributed),P.loggedAll?'your own deposits, minus anything taken out':'deposits logged, or book cost where none are logged'],[mkt>=0?'t2':'t4','Market change',sgn(mkt),P.contributed?`${mkt>=0?'+':''}${pct(mkt,P.contributed).toFixed(1)}% on what you put in · ${P.day>=0?'+':'−'}${$m(Math.abs(P.day))} today`:'log contributions to see this'],['t2','Employer match',$m(P.matched),P.matched?'free money from share plans, on top of your own':'none yet']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
+  $('#gTiles').innerHTML=[['t3','What it\'s worth now',$m(P.value),(P.unvested?`+ ${$m(P.unvested)} locked shares (yours once they vest) · `:'')+(asOf?'prices from '+asOf:'add what you own below')],['t1','Money you put in',$m(P.contributed),P.loggedAll?'your own deposits, minus anything taken out':'deposits logged, or book cost where none are logged'],[mkt>=0?'t2':'t4','Market change',sgn(mkt)+(P.contributed?` (${mkt>=0?'+':''}${pct(mkt,P.contributed).toFixed(1)}%)`:''),P.contributed?`today ${sgn(P.day)}${(()=>{const w=mktSince(7,P),m=mktSince(30,P);return (w!=null?` · week ${sgn(w)}`:'')+(m!=null?` · month ${sgn(m)}`:'')})()}`:'log contributions to see this'],['t2','Employer match',$m(P.matched),P.matched?'free money from share plans, on top of your own':'none yet']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
   growthChart();gro.observe($('#gChart'));
   const A=Object.entries(P.acct).sort((a,b)=>b[1].value-a[1].value);
   /* each row: worth now (+ unvested), what you put in, and the gain = everything it holds − what you put in */
@@ -1639,8 +1645,8 @@ function renderPortfolio(){
 }
 async function snapValue(){
   if(!db||!S.canWrite)return;const P=portfolio(),d=todayStr(),cur=S.valhist.find(v=>v.id===d);
-  const data={value:Math.round(P.value),locked:Math.round(P.unvested),contributed:Math.round(P.contributed)};
-  if(cur&&cur.value===data.value&&cur.contributed===data.contributed&&cur.locked===data.locked)return;
+  const data={value:Math.round(P.value),locked:Math.round(P.unvested),contributed:Math.round(P.contributed),matched:Math.round(P.matched||0)};
+  if(cur&&cur.value===data.value&&cur.contributed===data.contributed&&cur.locked===data.locked&&cur.matched===data.matched)return;
   try{await write('valhist/'+d,data)}catch(e){}
 }
 let priceBusy=false,autoTried=false;
@@ -1670,15 +1676,17 @@ function renderHoldList(){const el=$('#hList');if(!el)return;const H=S.holdings|
   const G={};for(const h of H){const k=String(h.account||'Other').replace(/\s*\(unvested\)/i,'');(G[k]=G[k]||[]).push(h)}
   const groups=Object.entries(G).map(([k,L])=>[k,L.sort((a,b)=>hVal(b)-hVal(a)),L.reduce((a,h)=>a+hVal(h),0)]).sort((a,b)=>b[2]-a[2]);
   const n=v=>(+v||0).toLocaleString('en-CA',{maximumFractionDigits:4});
-  el.innerHTML=`<div class="hhead"><span>Holding</span><span>Units × price</span><span class="n">Value</span><span class="n">Gain</span></div>`+groups.map(([k,L,tot])=>`<div class="hgroup"><div class="hg-h"><b>${esc(k)}</b><span class="num">${esc($m(tot))}</span></div>${L.map(h=>{const v=hVal(h),g=v-hCost(h),pl=holdPlan(h),unv=/\(unvested\)/i.test(h.account||''),cash=isCashH(h)||h.cls==='Cash / GIC / HISA',miss=holdMissing(h);
-    const qty=cash?`Cash ${esc($m(+h.units||+h.cost||0))}`:`${esc(n(h.units))} × ${esc(hCur(h)==='USD'?'US':'')}${esc($c(+h.price||0))}`,cost=hCost(h),known=!miss&&(cash||cost>0),dt=h.priceAsOf&&!cash?new Date(h.priceAsOf+'T12:00:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'}):'';
+  const PP=portfolio(),gAll=H.filter(h=>!/\(unvested\)/i.test(h.account||'')&&!holdMissing(h)&&(isCashH(h)||hCost(h)>0)).reduce((a,h)=>a+hVal(h)-hCost(h),0)+H.filter(h=>/\(unvested\)/i.test(h.account||'')&&!holdMissing(h)&&hCost(h)>0).reduce((a,h)=>a+hVal(h)-hCost(h),0),wk=mktSince(7,PP),mo=mktSince(30,PP);
+  const sumLine=`<div class="hsum"><span><b class="${gAll>=0?'pos':'neg'}">${esc(sgn(Math.round(gAll)))}</b> gain</span><span><b class="${PP.day>=0?'pos':'neg'}">${esc(sgn(Math.round(PP.day)))}</b> today</span>${wk!=null?`<span><b class="${wk>=0?'pos':'neg'}">${esc(sgn(wk))}</b> this week</span>`:''}${mo!=null?`<span><b class="${mo>=0?'pos':'neg'}">${esc(sgn(mo))}</b> this month</span>`:''}</div>`;
+  el.innerHTML=sumLine+`<div class="hhead"><span>Holding</span><span>Units × price</span><span class="n">Value</span><span class="n">Gain</span></div>`+groups.map(([k,L,tot])=>`<div class="hgroup"><div class="hg-h"><b>${esc(k)}</b><span class="num">${esc($m(tot))}</span></div>${L.map(h=>{const v=hVal(h),g=v-hCost(h),pl=holdPlan(h),unv=/\(unvested\)/i.test(h.account||''),cash=isCashH(h)||h.cls==='Cash / GIC / HISA',miss=holdMissing(h);
+    const qty=cash?`Cash ${esc($m(+h.units||+h.cost||0))}`:`${esc(n(h.units))} × ${esc(hCur(h)==='USD'?'US':'')}${esc($c(+h.price||0))}`,cost=hCost(h),known=!miss&&(cash||cost>0),avg=!cash&&cost>0&&+h.units>0?cost/(+h.units)/(hCur(h)==='USD'?fxRate():1):0,day=hDay(h),dpsp=/-dp$/.test(String(h.id||''))||/DPSP/i.test(h.account||''),dt=h.priceAsOf&&!cash?new Date(h.priceAsOf+'T12:00:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'}):'';
     return `<div class="hrow" role="button" tabindex="0" ${pl?`data-hplan="${esc(pl.id)}"`:`data-hedit="${esc(h.id)}"`} aria-label="${pl?'Open the share plan for':'Edit'} ${esc(h.ticker||h.account)}">
      <div class="hr-name"><div><b>${esc(h.ticker||(cash?'Cash':'—'))}</b> <span class="small muted">${esc(h.cls||'')}</span></div>
       <div class="hr-tags">${pl?'<span class="pill p-v">from your share plan</span>':''}${unv?'<span class="pill">unvested</span>':''}${miss?'<span class="pill p-y">add units and price</span>':''}</div>
-      <div class="small muted hr-sub">${qty}${cost?' · paid '+esc($m(cost)):''}${dt?' · '+esc(dt):''}</div></div>
-     <div class="hr-qty small">${qty}<div class="muted">${cost?'paid '+esc($m(cost)):pl?'cost on the share plan card':'add what you paid'}${dt?' · price '+esc(dt):''}</div></div>
+      <div class="small muted hr-sub">${qty}${cost?' · paid '+esc($m(cost))+(avg?' (avg '+esc($c(avg))+')':''):''}${dt?' · '+esc(dt):''}</div></div>
+     <div class="hr-qty small">${qty}<div class="muted">${cost?'paid '+esc($m(cost))+(avg?' · avg '+esc($c(avg)):''):pl?'cost on the share plan card':'add what you paid'}${dt?' · price '+esc(dt):''}</div></div>
      <div class="hr-val num">${esc($m(v))}</div>
-     <div class="hr-gain num ${known?(g>=0?'pos':'neg'):'muted'}" title="${known?'':'Needs units, a price and what you paid'}">${known?esc(sgn(g)):'—'}</div></div>`}).join('')}</div>`).join('')}
+     <div class="hr-gain num ${known?(g>=0?'pos':'neg'):'muted'}" title="${known?'':'Needs units, a price and what you paid'}">${known?esc(sgn(g)):'—'}${known&&day?`<small class="${day>=0?'pos':'neg'}">${esc(sgn(Math.round(day)))} today</small>`:''}${known&&dpsp&&cost>0?`<small class="pos" title="Your employer paid for these shares, so to you their whole value is a gain">${esc(sgn(Math.round(v)))} to you</small>`:''}</div></div>`}).join('')}</div>`).join('')}
 let HEDIT=null;
 /* a best guess at the holding type from the name the search returns; the person can always change it */
 function guessCls(sym,name,type,mk){const n=String(name||'').toLowerCase(),t=String(type||'').toLowerCase(),s=String(sym||'').toUpperCase().replace(/\.[A-Z]+$/,'');
@@ -4256,7 +4264,7 @@ const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
 function dataCounts(){const D=myDocs(),pre=dataPrefix(),n=re=>Object.keys(D).filter(k=>re.test(k.slice(pre.length))).length;
   const tx=Object.entries(D).filter(([k])=>/^txns\//.test(k.slice(pre.length))).reduce((a,[,v])=>a+((v?.items)||[]).length,0);
   return {docs:Object.keys(D).length,tx,months:n(/^txns\//),debts:n(/^debts\//),accounts:n(/^accounts\//),files:n(/^files\//),holdings:n(/^holdings\//)}}
-function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-09b',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
+function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-09c',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
   saveBlob(`ctrlfin-${CORP?PROFILE:'household'}-${dataStamp()}.json`,JSON.stringify(out,null,1),'application/json');toast('Downloaded your data')}
 /* Minimal .xlsx writer (no library): stored zip + SpreadsheetML. Numbers stay numbers; amounts get a money format. */
 const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
