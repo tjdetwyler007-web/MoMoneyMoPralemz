@@ -328,7 +328,7 @@ const medal=(c)=>`<svg viewBox="0 0 48 48"><path d="M16 4h6l2 10-6 2zM32 4h-6l-2
 function render(){
   if(!S.loaded) return;
   applyEst();fillPayPickers();fillPeopleUI();syncPeopleDoc();try{renderFirstDay()}catch(e){console.warn(e)}if(!document.body.classList.contains('signedme')&&S.membersLoaded&&!$('#whoDlg')?.open)applyMe();try{renderPeopleCard()}catch(e){}
-  applyPendingIfDue();syncBudgetSnap();quarterReminder();runAutoCharges();autoTickTasks();taskReminders();esopAutoLog();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
+  applyPendingIfDue();syncBudgetSnap();quarterReminder();runAutoCharges();penMove();autoTickTasks();taskReminders();esopAutoLog();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
   renderLevel();try{renderDataCard()}catch(e){}try{renderProfileUI();syncStanding()}catch(e){console.warn(e)}try{sendRuleBase()}catch(e){}setTimeout(()=>{try{applyWFold();applySubfolds();buildJump();vsAll()}catch(e){console.warn(e)}},0);
   const v=(location.hash.slice(1))||'today';
   if(LITE&&!['today','plan'].includes(v)){location.hash='#today';return}
@@ -3194,7 +3194,19 @@ function retDefaults(){const st=S.settings||{},rp=riskProfile(),eq=rp?rp.equity:
 function retLegacy(st){if(st.v>=4)return st;const o={...st};PK().forEach((k,i)=>{const n=i+1,sl=pslug(k),take=(from,to)=>{if(from in o){if(!(to in o))o[to]=o[from];delete o[from]}};
     for(const f of Object.keys(o)){const lf=f.toLowerCase();if(lf===sl+'age')take(f,'age'+n);else if(lf===sl+'retire')take(f,'ret'+n);else if(lf==='cpp'+sl)take(f,'cpp'+n);else if(lf===sl+'staffyear')take(f,'raiseYear');else if(lf===sl+'staffextra')take(f,'raiseExtra')}});
   return o}
-function retCfg(){let st={...(S.settings?.retire||{})};const ver=+st.v||0;if(ver<2){delete st.saveMonthly;delete st.income}if(ver<3){delete st.returnPct}st=retLegacy(st);st.v=4;return {...retDefaults(),...st}}
+/* Pension details (from statements, pay stubs or typed in) live in their own settings field, apart from the
+   retirement what-ifs, so moving a slider, "Back to your own numbers" or the other phone can't overwrite them.
+   Older households kept them inside retire.pension: that copy is read until the first save moves it over. */
+const penStore=()=>S.settings?.pension||S.settings?.retire?.pension||{};
+async function savePension(w,patch){const P={...penStore()};P[w]={...(P[w]||{}),...patch};await write('app/settings',{pension:P},true)}
+/* one-time: move older households' pension details out of the retirement what-ifs */
+let PENMOVED=false;function penMove(){if(PENMOVED||!S.settings||!S.canWrite)return;PENMOVED=true;if(!S.settings.pension&&S.settings.retire?.pension&&Object.keys(S.settings.retire.pension).length)write('app/settings',{pension:S.settings.retire.pension},true).catch(()=>{PENMOVED=false})}
+/* read a kept pension document again (e.g. after details were lost) */
+async function reReadPension(id){const f=(S.files||[]).find(x=>x.id===id);if(!f||!window.OMP?.files)return;const msg=$('#penMsg');if(msg)msg.textContent='Reading '+f.name+' again…';
+  try{const url=await OMP.files.url(f.path),bl=await (await fetch(url)).blob(),file=new File([bl],f.name,{type:bl.type||f.type||''});await readPensionDoc(file,f.person||A1,true)}catch(e){if(msg)msg.textContent='Could not read it again: '+(e?.message||'error')}}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-penreread]');if(b)reReadPension(b.dataset.penreread)});
+const retCur=()=>retDraft?{...retDraft,pension:penStore()}:retCfg();
+function retCfg(){let st={...(S.settings?.retire||{}),pension:penStore()};const ver=+st.v||0;if(ver<2){delete st.saveMonthly;delete st.income}if(ver<3){delete st.returnPct}st=retLegacy(st);st.v=4;return {...retDefaults(),...st}}
 /* stock share for new savings: your investor profile unless you set your own */
 const retProfEq=()=>{const rp=riskProfile();return rp?rp.equity:80};
 const retEq=c=>c.followProfile!==false?retProfEq():Math.max(0,Math.min(100,+(c.eqCustom??retProfEq())));
@@ -3342,7 +3354,7 @@ function retExtraNeeded(c,need){if(retSim(c).atRetire>=need)return 0;let lo=0,hi
 function retWorkingAge(c){for(let a=+c.ret1;a<=72;a++){const cc={...c,ret1:a,ret2:+c.ret2+(a-+c.ret1)};if(retSim(cc).runOut==null)return a}return null}
 let retSaveT=null,retDraft=null;
 let retLiveT=null;
-function retSet(k,v){retDraft={...(retDraft||retCfg()),[k]:v,v:3};if(k==='eqCustom')retDraft.followProfile=false;clearTimeout(retLiveT);retLiveT=setTimeout(()=>renderRetire(true),90);clearTimeout(retSaveT);retSaveT=setTimeout(async()=>{const d=retDraft;retDraft=null;try{await write('app/settings',{retire:d},true)}catch(e){}},700)}
+function retSet(k,v){if(k==='pension'){write('app/settings',{pension:v},true).catch(()=>{});return}retDraft={...(retDraft||retCfg()),[k]:v,v:3};delete retDraft.pension;if(k==='eqCustom')retDraft.followProfile=false;clearTimeout(retLiveT);retLiveT=setTimeout(()=>renderRetire(true),90);clearTimeout(retSaveT);retSaveT=setTimeout(async()=>{const {pension:_p,...d}=retDraft||{};retDraft=null;try{await write('app/settings',{retire:d},true)}catch(e){}},700)}
 /* red flags, account mix, withdrawal plan comparison, CPP timing and checkpoints */
 function retExtras(c,base,lo,need){const W=c.ret1,yrs=Math.max(0,W-c.age1),pc=v=>Math.round(v*100)+'%';
   const std=c.strategy==='meltdown'?retSim(c,{strategy:'standard'}):base,mel=c.strategy==='meltdown'?base:retSim(c,{strategy:'meltdown'});
@@ -3384,7 +3396,7 @@ function retExtras(c,base,lo,need){const W=c.ret1,yrs=Math.max(0,W-c.age1),pc=v=
       return `<tr><td><b>${a}</b> <span class="small muted">(${b?.y+1||''})</span></td><td class="n" data-l="On track needs">${esc(shortM(t?.real||0))}</td><td class="n" data-l="Your plan"><b>${esc(shortM(b?.real||0))}</b> <span class="pill ${ok?'p-g':'p-y'}">${ok?'on track':'behind'}</span></td></tr>`}).join('')}</tbody></table>
     <p class="small muted" style="margin:6px 0 0">"On track" is the path that reaches ${shortM(need)} by ${W}${ex?` (your plan + ${$m(ex)}/month)`:''}. The app checks this every quarter.</p></details>`;
   return flags+where+plan+cppT+chk}
-function renderRetire(live){const el=$('#retBody');if(!el)return;if(!live&&$('#retTiles')&&document.activeElement?.closest?.('#retBody input'))live=true;const c=retDraft||retCfg(),base=retSim(c),RW=retRange(c),lo=retSim(c,{rOff:-RW}),hi=retSim(c,{rOff:RW}),need=retNeeded(c),pct=need?Math.round(base.atRetire/need*100):100;
+function renderRetire(live){const el=$('#retBody');if(!el)return;if(!live&&$('#retTiles')&&document.activeElement?.closest?.('#retBody input'))live=true;const c=retCur(),base=retSim(c),RW=retRange(c),lo=retSim(c,{rOff:-RW}),hi=retSim(c,{rOff:RW}),need=retNeeded(c),pct=need?Math.round(base.atRetire/need*100):100;
   const X=retExtras(c,base,lo,need);
   const extra=retExtraNeeded(c,need),age=base.runOut!=null?retWorkingAge(c):null,T=base.T;
   $('#sumRet').textContent=`${Math.min(pct,999)}% on track · ${pname(A1)} ${c.ret1} in ${base.ry1}`;
@@ -3455,7 +3467,10 @@ document.addEventListener('change',e=>{const k=e.target.dataset?.rk;if(e.target.
 document.addEventListener('change',e=>{const k=e.target.dataset?.rk;if(!k)return;if(e.target.type==='checkbox'){retSet(k,e.target.checked);setTimeout(()=>renderRetire(),20)}else if(e.target.tagName==='SELECT'){retSet(k,e.target.value);setTimeout(()=>renderRetire(),20)}});
 document.addEventListener('click',e=>{const m=e.target.closest('[data-rstrat]');if(!m)return;e.preventDefault();retSet('strategy',m.dataset.rstrat);setTimeout(()=>renderRetire(),20)});
 document.addEventListener('click',e=>{if(e.target.closest('#retUseProf')){retSet('followProfile',true);setTimeout(()=>renderRetire(),120);return}const m=e.target.closest('[data-rmode]');if(m){e.preventDefault();retSet('mode',m.dataset.rmode);if(m.dataset.rmode==='custom'&&!retCfg().custom)retSet('custom',retTarget(retCfg()));setTimeout(()=>renderRetire(),20);return}
-  if(e.target.closest('#retReset')){const c0=retCfg();retDraft=null;write('app/settings',{retire:{v:4,age1:c0.age1,age2:c0.age2}},true).then(()=>{toast('Back to your own numbers');renderRetire()}).catch(()=>{});return}
+  if(e.target.closest('#retReset')){const c0=retCfg(),before={...(S.settings?.retire||{})};retDraft=null;clearTimeout(retSaveT);
+    /* the pension details are kept: they live outside the what-ifs. Keep a copy in the pension field first, for households not moved over yet */
+    (async()=>{try{if(!S.settings?.pension&&before.pension)await write('app/settings',{pension:before.pension},true);await write('app/settings',{retire:{v:4,age1:c0.age1,age2:c0.age2}},true);renderRetire();
+      offerUndo('Back to your own numbers (pension details kept)',async()=>{await write('app/settings',{retire:before},true);renderRetire()})}catch(err){toast('Could not reset')}})();return}
   if(e.target.closest('#retWarren')){location.hash='#coach';setTimeout(()=>{const i=$('#chatIn');if(i){i.value='Help me set our retirement goal: we both want to retire at 55 with the same income we have now. Ask me anything you need, then suggest the planner settings.';i.focus()}},300)}});
 
 /* ---------- Workplace pensions: estimated from T4 boxes 20/50/52, replaced by the annual statement when you add one ---------- */
@@ -3470,7 +3485,9 @@ function pensionFor(w,c){const cfg=(c.pension||{})[w]||{},T=t4Pension(w);if(cfg.
   const earned=cfg.earned!=null&&cfg.earned!==''?+cfg.earned:Math.round(T.years.reduce((a,e)=>a+(e.pa+600)/9,0)),perYear=cfg.perYear!=null&&cfg.perYear!==''?+cfg.perYear:(lastPA?Math.round((lastPA+600)/9):0);
   const normal=+(cfg.normalAge||65),red=cfg.reduction!=null&&cfg.reduction!==''?+cfg.reduction:3,full=earned+perYear*left,cut=Math.min(1,red/100*Math.max(0,normal-retAge));
   return {type,earned,perYear,normal,red,indexed:!!cfg.indexed,annualFull:Math.round(full),annualAt:Math.round(full*(1-cut)),src:cfg.src||(T.years.length?'t4':'manual'),T}}
-function setPension(w,patch){const c=retDraft||retCfg(),P={...(c.pension||{})};P[w]={...(P[w]||{}),...patch};retSet('pension',P)}
+const PENQ={};let PENT=null;
+function setPension(w,patch){PENQ[w]={...(PENQ[w]||{}),...patch};clearTimeout(PENT);PENT=setTimeout(async()=>{const q={...PENQ};for(const k in PENQ)delete PENQ[k];const P={...penStore()};for(const [x,p] of Object.entries(q))P[x]={...(P[x]||{}),...p};try{await write('app/settings',{pension:P},true)}catch(e){}},400);
+  /* show it right away */S.settings={...(S.settings||{}),pension:{...penStore(),[w]:{...(penStore()[w]||{}),...patch}}};clearTimeout(retLiveT);retLiveT=setTimeout(()=>renderRetire(true),90)}
 function pensionHTML(c){const card=w=>{const P=pensionFor(w,c),cfg=(c.pension||{})[w]||{},T=t4Pension(w),inp=(k,label,v,step=1,ph='')=>`<label class="small" style="display:block;margin:6px 0">${label}<input type="number" inputmode="decimal" step="${step}" data-pk="${w}.${k}" value="${v??''}" placeholder="${ph!==''?'estimate: '+Math.round(ph):''}" style="margin-top:2px"></label>`;
     const t4=T.years.length?`From your T4s: ${T.years.map(e=>`${e.y} PA ${$m(e.pa)}${e.rpp?' (you paid '+$m(e.rpp)+')':''}`).join(' · ')}${T.last?.reg?` · plan no. ${esc(T.last.reg)}`:''}`:'No pension amounts on your T4s yet (box 52).';
     return `<div class="drow" style="--k:${pcolor(w)}"><div class="row"><b>${esc(pname(w))}</b><select data-pk="${w}.type" style="max-width:220px"><option value="unsure" ${!cfg.type||cfg.type==='unsure'?'selected':''}>Plan type: not sure</option><option value="dc" ${cfg.type==='dc'?'selected':''}>Defined contribution (a balance)</option><option value="db" ${cfg.type==='db'?'selected':''}>Defined benefit (a set pension)</option><option value="none" ${cfg.off?'selected':''}>No workplace pension</option></select></div>
@@ -3479,6 +3496,7 @@ function pensionHTML(c){const card=w=>{const P=pensionFor(w,c),cfg=(c.pension||{
       :`<p class="small" style="margin:4px 0">About <b>${$m(P.annualAt)}/yr</b> from age ${w===A1?c.ret1:c.ret2}${P.annualAt<P.annualFull?` (${$m(P.annualFull)} at ${P.normal}, cut ${P.red}%/yr for retiring early)`:''}${P.indexed?', rising with inflation':', not indexed (shrinks with inflation)'}.</p><div class="grid g2">${inp('earned','Pension earned so far $/yr',cfg.earned,1,P.earned)}${inp('perYear','Added each year $/yr',cfg.perYear,1,P.perYear)}${inp('normalAge','Normal retirement age',cfg.normalAge??65)}${inp('reduction','Early reduction %/yr',cfg.reduction??3,0.5)}</div><label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-pk="${w}.indexed" ${cfg.indexed?'checked':''} style="width:18px;min-height:0">Rises with inflation</label>`}
      ${(!cfg.type||cfg.type==='unsure')&&!cfg.typeAsked&&(+cfg.myContrib||P)&&!cfg.off?`<p class="small" style="margin:6px 0"><b>${esc(cfg.planName||pposs(w)+' pension')}:</b> which kind is it? <button type="button" class="lbtn" data-pentype="db" data-penw="${esc(w)}">Defined benefit</button><button type="button" class="lbtn" data-pentype="dc" data-penw="${esc(w)}">Defined contribution</button><button type="button" class="lbtn" data-pentype="unsure" data-penw="${esc(w)}">Not sure</button></p>`:''}
      ${+cfg.myContrib?`<p class="small muted" style="margin:4px 0">${esc(pname(w))} puts in ${$m(+cfg.myContrib)}/yr (pay stub${cfg.myContribAsOf?', '+esc(cfg.myContribAsOf):''}).</p>`:''}
+     ${cfg.src!=='statement'&&!cfg.off?(()=>{const kf=(S.files||[]).filter(f=>f.kind==='Pension & pay'&&(f.person||A1)===w).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,3);return kf.length?`<p class="small" style="margin:6px 0">In Your documents: ${kf.map(f=>`<button type="button" class="lbtn" data-penreread="${esc(f.id)}">Read ${esc(f.name.length>28?f.name.slice(0,26)+'…':f.name)} again</button>`).join(' ')}</p>`:''})():''}
      ${P&&!cfg.off&&!penFresh(cfg)?`<p class="pennudge">${cfg.src==='statement'?`The last pension statement is from ${esc(cfg.asOf||'over a year ago')}.`:`This is an estimate from ${T.years.length?'T4s':''}${T.years.length&&+cfg.myContrib?' and ':''}${+cfg.myContrib?'pay stubs':''}${!T.years.length&&!+cfg.myContrib?'what you typed':''}.`} Add ${esc(pname(w))}'s latest pension statement for an accurate number.</p>`:cfg.src==='statement'?`<p class="small muted" style="margin:4px 0">✅ From your pension statement${cfg.asOf?' ('+esc(cfg.asOf)+')':''}.</p>`:''}</div>`};
 /* a statement counts as recent for 15 months */
 function penFresh(cfg){if(cfg.src!=='statement')return false;const d=Date.parse(cfg.asOf||'');return !isNaN(d)&&Date.now()-d<=456*864e5}
@@ -3491,19 +3509,19 @@ function penFresh(cfg){if(cfg.src!=='statement')return false;const d=Date.parse(
 const PEN_PROMPT=`Read this Canadian document. It is either an annual workplace PENSION STATEMENT or a PAYSTUB. Return ONLY JSON:
 {"docType":"pension statement|paystub|other","asOf":"YYYY-MM-DD","employer":"","planType":"DB|DC|unknown","earnedAnnualPension":0,"addedThisYear":0,"normalRetirementAge":65,"earlyReductionPctPerYear":null,"indexed":null,"dcBalance":0,"employeeContribYear":0,"employerContribYear":0,"payFrequency":"weekly|biweekly|semimonthly|monthly","grossPay":0,"netPay":0,"pensionDeduction":0,"pensionYTD":0,"pensionPlanName":"","payDate":"YYYY-MM-DD","esopDeduction":0}
 Pension statement: earnedAnnualPension = yearly pension earned to date at normal retirement age (DB); dcBalance = account balance (DC); contributions are for the latest full year. Paystub: amounts for THIS pay period only, except pensionYTD (year-to-date pension contributions, if shown); pensionPlanName = the pension line's name as printed. Use 0 or null when not shown. Never include SIN, account or member numbers.`;
-async function readPensionDoc(file){const w=$('#penWho')?.value||A1,msg=$('#penMsg');if(!sample){msg.textContent='AI reading is not available.';return}msg.textContent='Reading '+file.name+'…';
-  const kept=keepOriginal(file,'Pension & pay',{person:w,year:String(new Date().getFullYear())});let r;
+async function readPensionDoc(file,who,again){const w=who||$('#penWho')?.value||A1,msg=$('#penMsg');if(!sample){msg.textContent='AI reading is not available.';return}msg.textContent='Reading '+file.name+'…';
+  const kept=again?Promise.resolve(null):keepOriginal(file,'Pension & pay',{person:w,year:String(new Date().getFullYear())});let r;
   try{if(/\.pdf$/i.test(file.name)||file.type==='application/pdf'){const txt=await pdfText(file);r=thinText(txt)?await sample.json(PEN_PROMPT,{images:await pdfPageImages(file,4),modelTier:'default'}):await sample.json(PEN_PROMPT+'\n\nDOCUMENT TEXT:\n'+txt.slice(0,20000),{modelTier:'default'})}
     else r=await sample.json(PEN_PROMPT,{images:await prepImages([file]),modelTier:'default'})}catch(e){msg.textContent='Could not read '+file.name+': '+(e?.message||'error');return}
   r=Array.isArray(r)?r[0]:r;await kept;if(!r){msg.textContent='Nothing found in that document.';return}applyPensionDoc(w,r,file.name)}
 let PENTYPE=null;
-document.addEventListener('click',async e=>{const b=e.target.closest?.('[data-pentype]');if(!b)return;const w=b.dataset.penw||PENTYPE?.w;if(!w)return;const t=b.dataset.pentype,cc=retCfg(),PP={...(cc.pension||{})};PP[w]={...(PP[w]||{}),type:t,typeAsked:true};retDraft=null;try{await write('app/settings',{retire:{...cc,pension:PP}},true);const m=$('#penMsg');if(m)m.innerHTML=`Saved: ${esc(pname(w))}'s pension is ${t==='db'?'a defined benefit plan':t==='dc'?'a defined contribution plan':'not sure yet (counted the safer way)'}. For what it's worth, add the annual pension statement.`}catch(err){toast('Could not save')}});
+document.addEventListener('click',async e=>{const b=e.target.closest?.('[data-pentype]');if(!b)return;const w=b.dataset.penw||PENTYPE?.w;if(!w)return;const t=b.dataset.pentype;try{await savePension(w,{type:t,typeAsked:true});const m=$('#penMsg');if(m)m.innerHTML=`Saved: ${esc(pname(w))}'s pension is ${t==='db'?'a defined benefit plan':t==='dc'?'a defined contribution plan':'not sure yet (counted the safer way)'}. For what it's worth, add the annual pension statement.`}catch(err){toast('Could not save')}});
 function applyPensionDoc(w,r,name){const msg=$('#penMsg'),n=v=>v==null||v===''?null:+String(v).replace(/[^0-9.-]/g,'');
   if(/paystub/i.test(r.docType)){const per={weekly:52,biweekly:26,semimonthly:24,monthly:12}[String(r.payFrequency||'').toLowerCase()]||26,net=n(r.netPay),pd=n(r.pensionDeduction),ytd=n(r.pensionYTD),ed=n(r.esopDeduction);
     const when=r.payDate&&/^\d{4}-\d{2}-\d{2}$/.test(r.payDate)?new Date(r.payDate+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'}):'';
     const items=[],c=retCfg(),cur=(c.pension||{})[w]||{},esop=(S.esop||[]).find(e=>e.person===w);
     if(net){const mo=Math.round(net*per/12),was=+(S.settings?.income?.[w]||0);if(Math.abs(mo-was)>=5)items.push({label:`${pname(w)}'s take-home a month (${$m(net)} × ${per} pays ÷ 12)`,from:was,to:mo,fmt:'money',apply:async()=>{if(typeof saveBudgetChange==='function')await saveBudgetChange({income:{...(S.settings?.income||{}),[w]:mo}});else await write('app/settings',{income:{...(S.settings?.income||{}),[w]:mo}},true)}})}
-    if(pd>0){const yr=Math.round(pd*per);items.push({label:`${pname(w)}'s pension contribution (${$m(pd)} a pay${ytd?`, ${$m(ytd)} so far this year`:''})`,from:+cur.myContrib||0,to:yr,fmt:'money',apply:async()=>{const cc=retCfg(),PP={...(cc.pension||{})};PP[w]={...(PP[w]||{}),myContrib:yr,myContribAsOf:r.payDate||todayStr(),...(r.pensionPlanName?{planName:String(r.pensionPlanName).slice(0,60)}:{})};retDraft=null;await write('app/settings',{retire:{...cc,pension:PP}},true)}})}
+    if(pd>0){const yr=Math.round(pd*per);items.push({label:`${pname(w)}'s pension contribution (${$m(pd)} a pay${ytd?`, ${$m(ytd)} so far this year`:''})`,from:+cur.myContrib||0,to:yr,fmt:'money',apply:async()=>{await savePension(w,{myContrib:yr,myContribAsOf:r.payDate||todayStr(),...(r.pensionPlanName?{planName:String(r.pensionPlanName).slice(0,60)}:{})})}})}
     if(ed>0&&esop)items.push({label:`${pname(w)}'s share plan deduction (a pay)`,from:+esop.stubPerPay||0,to:Math.round(ed*100)/100,fmt:'money',apply:async()=>{await write('esop/'+esop.id,{stubPerPay:Math.round(ed*100)/100,stubAsOf:r.payDate||todayStr()},true)}});
     const done=[net?'take-home pay':'',pd>0?'pension contribution':'',ed>0&&esop?'share plan deduction':''].filter(Boolean);
     const needType=pd>0&&(!cur.type||cur.type==='unsure');PENTYPE={w,plan:r.pensionPlanName||''};
@@ -3514,7 +3532,7 @@ function applyPensionDoc(w,r,name){const msg=$('#penMsg'),n=v=>v==null||v===''?n
     propose(`From ${pname(w)}'s pay stub${when?' ('+when+')':''}`,`${name}. Gross ${$m(n(r.grossPay)||0)}, net ${$m(net||0)} per pay. A pay stub can't tell what the pension is worth: that comes from the annual pension statement.`,items,'plan');return}
   if(!/pension/i.test(r.docType)){msg.textContent='That doesn\'t look like a pension statement or paystub. It was still saved in Your documents.';return}
   const type=/^DB/i.test(r.planType)?'db':/^DC/i.test(r.planType)?'dc':null,c=retCfg(),cur=(c.pension||{})[w]||{},P=pensionFor(w,c),pend={src:'statement',asOf:String(r.asOf||todayStr()).slice(0,10)};
-  const save=async()=>{const cc=retCfg(),PP={...(cc.pension||{})};PP[w]={...(PP[w]||{}),...pend};retDraft=null;await write('app/settings',{retire:{...cc,pension:PP}},true)};
+  const save=async()=>{await savePension(w,{...pend})};
   const items=[],add=(k,label,from,to,fmt='money')=>{if(to==null||isNaN(to))return;items.push({label,from,to,fmt,apply:async()=>{pend[k]=to;await save()}})};
   if(type)add('type',`${pname(w)}: plan type`,cur.type||'not sure',type,'text');
   const t=type||P?.type;
@@ -4264,7 +4282,7 @@ const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
 function dataCounts(){const D=myDocs(),pre=dataPrefix(),n=re=>Object.keys(D).filter(k=>re.test(k.slice(pre.length))).length;
   const tx=Object.entries(D).filter(([k])=>/^txns\//.test(k.slice(pre.length))).reduce((a,[,v])=>a+((v?.items)||[]).length,0);
   return {docs:Object.keys(D).length,tx,months:n(/^txns\//),debts:n(/^debts\//),accounts:n(/^accounts\//),files:n(/^files\//),holdings:n(/^holdings\//)}}
-function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-09c',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
+function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-09d',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
   saveBlob(`ctrlfin-${CORP?PROFILE:'household'}-${dataStamp()}.json`,JSON.stringify(out,null,1),'application/json');toast('Downloaded your data')}
 /* Minimal .xlsx writer (no library): stored zip + SpreadsheetML. Numbers stay numbers; amounts get a money format. */
 const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
