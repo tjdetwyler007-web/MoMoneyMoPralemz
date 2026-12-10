@@ -1683,10 +1683,11 @@ function renderHoldList(){const el=$('#hList');if(!el)return;const H=S.holdings|
     return `<div class="hrow" role="button" tabindex="0" ${pl?`data-hplan="${esc(pl.id)}"`:`data-hedit="${esc(h.id)}"`} aria-label="${pl?'Open the share plan for':'Edit'} ${esc(h.ticker||h.account)}">
      <div class="hr-name"><div><b>${esc(h.ticker||(cash?'Cash':'—'))}</b> <span class="small muted">${esc(h.cls||'')}</span></div>
       <div class="hr-tags">${pl?'<span class="pill p-v">from your share plan</span>':''}${unv?'<span class="pill">unvested</span>':''}${miss?'<span class="pill p-y">add units and price</span>':''}</div>
-      <div class="small muted hr-sub">${qty}${cost?' · paid '+esc($m(cost))+(avg?' (avg '+esc($c(avg))+')':''):''}${dt?' · '+esc(dt):''}</div></div>
-     <div class="hr-qty small">${qty}<div class="muted">${cost?'paid '+esc($m(cost))+(avg?' · avg '+esc($c(avg)):''):pl?'cost on the share plan card':'add what you paid'}${dt?' · price '+esc(dt):''}</div></div>
+      <div class="small muted hr-sub">${qty}${dpsp&&cost>0?' · your cost $0':cost?' · paid '+esc($m(cost))+(avg?' (avg '+esc($c(avg))+')':''):''}${dt?' · '+esc(dt):''}</div></div>
+     <div class="hr-qty small">${qty}<div class="muted">${dpsp&&cost>0?'your cost $0 · your employer paid':cost?'paid '+esc($m(cost))+(avg?' · avg '+esc($c(avg)):''):pl?'cost on the share plan card':'add what you paid'}${dt?' · price '+esc(dt):''}</div></div>
      <div class="hr-val num">${esc($m(v))}</div>
-     <div class="hr-gain num ${known?(g>=0?'pos':'neg'):'muted'}" title="${known?'':'Needs units, a price and what you paid'}">${known?esc(sgn(g)):'—'}${known&&day?`<small class="${day>=0?'pos':'neg'}">${esc(sgn(Math.round(day)))} today</small>`:''}${known&&dpsp&&cost>0?`<small class="pos" title="Your employer paid for these shares, so to you their whole value is a gain">${esc(sgn(Math.round(v)))} to you</small>`:''}</div></div>`}).join('')}</div>`).join('')}
+     ${known&&dpsp&&cost>0?`<div class="hr-gain num pos" title="Your employer paid for these shares, so their whole value is yours">${esc(sgn(Math.round(v)))} yours${day?`<small class="${day>=0?'pos':'neg'}">${esc(sgn(Math.round(day)))} today</small>`:''}<small class="muted dpsp-px">price ${esc(sgn(Math.round(g)))} since bought</small></div>`
+     :`<div class="hr-gain num ${known?(g>=0?'pos':'neg'):'muted'}" title="${known?'':'Needs units, a price and what you paid'}">${known?esc(sgn(g)):'—'}${known&&day?`<small class="${day>=0?'pos':'neg'}">${esc(sgn(Math.round(day)))} today</small>`:''}</div>`}</div>`}).join('')}</div>`).join('')}
 let HEDIT=null;
 /* a best guess at the holding type from the name the search returns; the person can always change it */
 function guessCls(sym,name,type,mk){const n=String(name||'').toLowerCase(),t=String(type||'').toLowerCase(),s=String(sym||'').toUpperCase().replace(/\.[A-Z]+$/,'');
@@ -4282,7 +4283,7 @@ const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
 function dataCounts(){const D=myDocs(),pre=dataPrefix(),n=re=>Object.keys(D).filter(k=>re.test(k.slice(pre.length))).length;
   const tx=Object.entries(D).filter(([k])=>/^txns\//.test(k.slice(pre.length))).reduce((a,[,v])=>a+((v?.items)||[]).length,0);
   return {docs:Object.keys(D).length,tx,months:n(/^txns\//),debts:n(/^debts\//),accounts:n(/^accounts\//),files:n(/^files\//),holdings:n(/^holdings\//)}}
-function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-09d',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
+function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-10a',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
   saveBlob(`ctrlfin-${CORP?PROFILE:'household'}-${dataStamp()}.json`,JSON.stringify(out,null,1),'application/json');toast('Downloaded your data')}
 /* Minimal .xlsx writer (no library): stored zip + SpreadsheetML. Numbers stay numbers; amounts get a money format. */
 const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();

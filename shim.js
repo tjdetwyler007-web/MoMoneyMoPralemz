@@ -192,6 +192,9 @@ function showSignIn(sb, startMode) {
   if (startMode === 'up') setMode('up');
   const msg = t => document.getElementById('gMsg').textContent = t;
   const emailVal = () => document.getElementById('gEmail').value.trim();
+  /* email sending limits (Supabase or the mail service): say it plainly instead of a raw error */
+  const mailBusy = er => er && (er.status === 429 || /rate limit|too many|over_email_send/i.test((er.code || '') + ' ' + (er.message || '')));
+  const BUSY = 'Too many sign-in emails were sent in the last little while. Wait a few minutes and try again.';
   document.getElementById('gPwForm').addEventListener('submit', async e => {
     e.preventDefault(); const pw = document.getElementById('gPw').value;
     if (mode === 'up') {
@@ -200,7 +203,7 @@ function showSignIn(sb, startMode) {
       if (pw !== document.getElementById('gPw2').value) return msg('The two passwords don\'t match.');
       msg('Creating your account…');
       const { data, error } = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin + location.pathname } });
-      if (error) return msg(/already|registered|exists/i.test(error.message) ? 'That email already has an account. Sign in instead.' : error.message);
+      if (error) return msg(mailBusy(error) ? BUSY : /already|registered|exists/i.test(error.message) ? 'That email already has an account. Sign in instead.' : error.message);
       if (data?.user && Array.isArray(data.user.identities) && !data.user.identities.length) { setMode('in'); return msg('That email already has an account. Sign in with your password.'); }
       if (!data?.session) { setMode('in'); return msg(`Account created. Confirm it from the email sent to ${email}, then sign in here with your password.`); }
       return; // signed in straight away: the app opens
@@ -213,14 +216,14 @@ function showSignIn(sb, startMode) {
   document.getElementById('gSendLink').addEventListener('click', async () => {
     const email = emailVal(); if (!email) return msg('Type your email first.');
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: false } });
-    if (error) return msg(/signup|not allowed|not found|no user/i.test(error.message) ? 'There\'s no account for that email yet. Tap Create account.' : error.message);
+    if (error) return msg(mailBusy(error) ? BUSY : /signup|not allowed|not found|no user/i.test(error.message) ? 'There\'s no account for that email yet. Tap Create account.' : error.message);
     document.getElementById('gCodeForm').hidden = false;
     msg(`Sent to ${email}. Tap the link in the email${standalone ? ' (it opens in Safari)' : ' on this device'}, or type the code if the email shows one.`);
   });
   document.getElementById('gForgot').addEventListener('click', async () => {
     const email = emailVal(); if (!email) return msg('Type your email first.');
     const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname + '?reset=1' });
-    msg(error ? error.message : 'Check your email and tap the link. It will ask you for a new password.');
+    msg(error ? (mailBusy(error) ? BUSY : error.message) : 'Check your email and tap the link. It will ask you for a new password.');
   });
   const otp = document.getElementById('gOtp');
   const tidy = () => { const d = (otp.value.match(/\d{6,10}/) || [otp.value.replace(/\D/g, '')])[0].slice(0, 10); if (otp.value !== d) otp.value = d; if (d.length >= 6 && !otp.dataset.sent) { otp.dataset.sent = '1'; document.getElementById('gCodeForm').requestSubmit(); } };
