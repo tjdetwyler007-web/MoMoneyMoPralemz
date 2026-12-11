@@ -121,14 +121,48 @@ async function boot() {
     removeFiles: async (paths) => { for (let i = 0; i < paths.length; i += 100) { const { error } = await sb.storage.from(BUCKET).remove(paths.slice(i, i + 100)); if (error) throw storageErr(error); } },
     wipe: (prefix) => api.db.wipe(prefix),
     deleteHousehold: async (deleteLogin) => {
-      const { error } = await sb.rpc('delete_my_household', { p_delete_login: !!deleteLogin });
+      const { data, error } = await sb.rpc('delete_my_household', { p_delete_login: !!deleteLogin });
       if (error) { const m = String(error.message || ''); throw new Error(/function|does not exist|schema cache/i.test(m) ? 'NEEDS_SQL' : m); }
+      return data === 'left' ? 'left' : 'deleted';
     },
+    /* who's in the household; null when security.sql hasn't been run yet */
+    members: async () => { const { data, error } = await sb.rpc('household_members'); return error ? null : (data || []); },
     signOut: async () => { try { await sb.auth.signOut(); } catch (e) {} }
   };
 
-  // Household card in Budget setup
-  const code = document.getElementById('hhCode'); if (code) code.textContent = hh?.join_code || '';
+  // Household card in Budget setup: invite code (works 7 days), who's in, remove someone (owner only)
+  const showCode = (h) => {
+    const code = document.getElementById('hhCode'), note = document.getElementById('hhCodeNote');
+    if (code) code.textContent = h?.join_code || '';
+    if (!note) return;
+    const at = h?.join_code_at ? new Date(h.join_code_at) : null;
+    if (!at) { note.textContent = ''; return; }
+    const until = new Date(at.getTime() + 7 * 864e5), live = until > new Date();
+    note.textContent = live ? 'Works until ' + until.toLocaleDateString('en-CA', { month: 'short', day: 'numeric' }) : 'Expired';
+    if (code) code.style.opacity = live ? '' : '.45';
+  };
+  showCode(hh);
+  const showMembers = async () => {
+    const box = document.getElementById('hhMembers'); if (!box) return;
+    const list = await window.OMP.data.members();
+    if (!list || list.length < 2) { box.innerHTML = ''; return; }
+    const owner = list.some(m => m.is_me && m.is_owner);
+    box.innerHTML = '<p class="small" style="margin:0 0 4px">In this household</p>' + list.map(m => `<p class="small" style="margin:0 0 4px;display:flex;gap:8px;align-items:center">${esc0(m.email || 'Someone')}${m.is_me ? ' <span class="muted">(you)</span>' : ''}${m.is_owner ? ' <span class="muted">· set it up</span>' : ''}${owner && !m.is_me ? ` <button type="button" class="lbtn" data-rmmember="${esc0(m.user_id)}" data-rmname="${esc0(m.email || '')}">Remove</button>` : ''}</p>`).join('');
+  };
+  const esc0 = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  showMembers();
+  document.addEventListener('click', async e => {
+    const nb = e.target.closest?.('#hhNewCode');
+    if (nb) { nb.disabled = true; const { data, error } = await sb.rpc('new_join_code'); nb.disabled = false; if (!error && data) { Object.assign(hh, data); showCode(data); } else { const n = document.getElementById('hhCodeNote'); if (n) n.textContent = 'Could not make a new code' + (error ? ': ' + error.message : ''); } return; }
+    const rb = e.target.closest?.('[data-rmmember]');
+    if (rb) {
+      if (!confirm(`Remove ${rb.dataset.rmname || 'this person'} from the household? They lose access right away, and the invite code changes.`)) return;
+      rb.disabled = true; const { error } = await sb.rpc('remove_member', { p_user: rb.dataset.rmmember });
+      if (error) { rb.disabled = false; alert(error.message); return; }
+      const { data: h2 } = await sb.from('households').select('*').eq('id', hid).single(); if (h2) { Object.assign(hh, h2); showCode(h2); }
+      showMembers();
+    }
+  });
   const em = document.getElementById('hhEmail'); if (em) em.textContent = user.email || '';
   // Password sign-in: the home-screen app can't receive email links, and changing Supabase's
   // email templates needs custom SMTP, so a password is the simplest way into the app.
@@ -307,7 +341,9 @@ function chooseHousehold(sb, user, existing) {
     const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const wireJoin = () => document.getElementById('gJoin').addEventListener('submit', async e => {
       e.preventDefault(); const { data, error } = await sb.rpc('join_household', { p_code: document.getElementById('gCode').value });
-      if (error) return msg(error.message); resolve(data);
+      if (error) return msg(error.message);
+      if (!data) return msg('That invite code wasn\'t found or has expired. Codes work for 7 days. Ask for a new one in Budget setup → Household.');
+      resolve(data);
     });
     step1();
   });

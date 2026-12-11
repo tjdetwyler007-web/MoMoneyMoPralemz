@@ -1684,7 +1684,7 @@ function renderHoldList(){const el=$('#hList');if(!el)return;const H=S.holdings|
      <div class="hr-name"><div><b>${esc(h.ticker||(cash?'Cash':'—'))}</b> <span class="small muted">${esc(h.cls||'')}</span></div>
       <div class="hr-tags">${pl?'<span class="pill p-v">from your share plan</span>':''}${unv?'<span class="pill">unvested</span>':''}${miss?'<span class="pill p-y">add units and price</span>':''}</div>
       <div class="small muted hr-sub">${qty}${dpsp&&cost>0?' · your cost $0':cost?' · paid '+esc($m(cost))+(avg?' (avg '+esc($c(avg))+')':''):''}${dt?' · '+esc(dt):''}</div></div>
-     <div class="hr-qty small">${qty}<div class="muted">${dpsp&&cost>0?'your cost $0 · your employer paid':cost?'paid '+esc($m(cost))+(avg?' · avg '+esc($c(avg)):''):pl?'cost on the share plan card':'add what you paid'}${dt?' · price '+esc(dt):''}</div></div>
+     <div class="hr-qty small">${qty}<div class="muted">${dpsp&&cost>0?'your cost $0':cost?'paid '+esc($m(cost))+(avg?' · avg '+esc($c(avg)):''):pl?'cost on the share plan card':'add what you paid'}${dt?' · price '+esc(dt):''}</div></div>
      <div class="hr-val num">${esc($m(v))}</div>
      ${known&&dpsp&&cost>0?`<div class="hr-gain num pos" title="Your employer paid for these shares, so their whole value is yours">${esc(sgn(Math.round(v)))} yours${day?`<small class="${day>=0?'pos':'neg'}">${esc(sgn(Math.round(day)))} today</small>`:''}<small class="muted dpsp-px">price ${esc(sgn(Math.round(g)))} since bought</small></div>`
      :`<div class="hr-gain num ${known?(g>=0?'pos':'neg'):'muted'}" title="${known?'':'Needs units, a price and what you paid'}">${known?esc(sgn(g)):'—'}${known&&day?`<small class="${day>=0?'pos':'neg'}">${esc(sgn(Math.round(day)))} today</small>`:''}</div>`}</div>`}).join('')}</div>`).join('')}
@@ -4283,7 +4283,7 @@ const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
 function dataCounts(){const D=myDocs(),pre=dataPrefix(),n=re=>Object.keys(D).filter(k=>re.test(k.slice(pre.length))).length;
   const tx=Object.entries(D).filter(([k])=>/^txns\//.test(k.slice(pre.length))).reduce((a,[,v])=>a+((v?.items)||[]).length,0);
   return {docs:Object.keys(D).length,tx,months:n(/^txns\//),debts:n(/^debts\//),accounts:n(/^accounts\//),files:n(/^files\//),holdings:n(/^holdings\//)}}
-function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-10a',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
+function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-10b',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
   saveBlob(`ctrlfin-${CORP?PROFILE:'household'}-${dataStamp()}.json`,JSON.stringify(out,null,1),'application/json');toast('Downloaded your data')}
 /* Minimal .xlsx writer (no library): stored zip + SpreadsheetML. Numbers stay numbers; amounts get a money format. */
 const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
@@ -4342,13 +4342,21 @@ function renderDataCard(){const el=$('#dataBody');if(!el)return;const c=dataCoun
    <button type="button" class="ghost dangerline" id="wipeOpen">${CORP?`Delete ${esc(nm)} data`:'Delete all our data'}</button></div>`}
 function openWipe(){const c=dataCounts(),nm=dataName();$('#wpTitle').textContent=CORP?`Delete ${nm} data?`:'Delete all our data?';
   $('#wpWhat').innerHTML=`<p style="margin:0 0 6px">This permanently deletes:</p><ul style="margin:0;padding-left:20px"><li>${pl(c.tx,'transaction')} and ${pl(c.months,'month')} of spending</li><li>${pl(c.debts,'debt')}, ${pl(c.accounts,'account')} and ${pl(c.holdings,'holding')}</li><li>${pl(c.files,'uploaded document')}</li><li>${CORP?'Its settings, tax records and plans':'All settings, plans, tax records and both corporation profiles'}</li></ul>${CORP||SOLO()?'':'<p style="margin:8px 0 0"><b>This deletes it for both of you.</b> Your partner will see an empty app.</p>'}`;
-  const em=$('#hhEmail')?.textContent||'';$('#wpEmail').textContent=em;$('#wpLogin').checked=false;$('#wpType').value='';$('#wpGo').disabled=true;$('#wpMsg').textContent='';$('#wpCancel').disabled=false;$('#wipeDlg').showModal()}
+  const em=$('#hhEmail')?.textContent||'';$('#wpEmail').textContent=em;$('#wpLogin').checked=false;$('#wpType').value='';$('#wpGo').disabled=true;$('#wpMsg').textContent='';$('#wpCancel').disabled=false;$('#wpGo').textContent='Delete forever';WPLEAVE=false;$('#wipeDlg').showModal();
+  /* someone who didn't set up a shared household can only leave it; it stays for the others */
+  if(!CORP&&window.OMP?.data?.members)window.OMP.data.members().then(list=>{if(!list||!$('#wipeDlg').open)return;const me=list.find(m=>m.is_me),others=list.filter(m=>!m.is_me);if(!others.length||me?.is_owner)return;WPLEAVE=true;
+    $('#wpTitle').textContent='Leave the household?';$('#wpGo').textContent='Leave household';
+    $('#wpWhat').innerHTML=`<p style="margin:0 0 6px">You'll lose access to this household. ${esc(others.map(o=>o.email||'The others').join(' and '))} keep${others.length===1?'s':''} all the numbers and documents.</p><p style="margin:0" class="muted">Only the person who set up the household can delete it for everyone.</p>`}).catch(()=>{})}
+let WPLEAVE=false;
 async function runWipe(){const msg=t=>{$('#wpMsg').textContent=t};$('#wpGo').disabled=true;$('#wpCancel').disabled=true;const D=window.OMP?.data;
   try{if(!D)throw new Error('Not connected');
    if(CORP){const pre=dataPrefix(),paths=Object.values(myDocs()).map(d=>d?.path).filter(p=>typeof p==='string'&&p.startsWith(D.household().id+'/'));
     msg(`Deleting ${paths.length} document${paths.length===1?'':'s'}…`);if(paths.length)await D.removeFiles(paths);msg('Deleting the numbers…');await D.wipe(pre);
     try{for(const k of Object.keys(localStorage))if(k.endsWith('-'+PROFILE)||k.includes('-'+PROFILE+'-'))localStorage.removeItem(k)}catch(e){}
     msg('Done. Starting fresh…');setTimeout(()=>{location.hash='#today';location.reload()},1200);return}
+   if(!WPLEAVE&&D.members){const l=await D.members().catch(()=>null);if(l&&l.some(m=>!m.is_me)&&!l.find(m=>m.is_me)?.is_owner)WPLEAVE=true}
+   if(WPLEAVE){msg('Leaving the household…');const r=await D.deleteHousehold($('#wpLogin').checked);try{for(const k of Object.keys(localStorage))if(/^omp-/.test(k))localStorage.removeItem(k)}catch(e){}
+     msg(r==='left'?'You\'ve left the household. Signing you out…':'Done. Signing you out…');setTimeout(async()=>{await D.signOut();location.hash='';location.reload()},1500);return}
    const paths=await D.filePaths();msg(`Deleting ${paths.length} document${paths.length===1?'':'s'}…`);if(paths.length)await D.removeFiles(paths);
    msg('Deleting the household…');let needsSql=false;
    try{await D.deleteHousehold($('#wpLogin').checked)}catch(e){if(e.message==='NEEDS_SQL'){needsSql=true;await D.wipe()}else throw e}
@@ -5209,7 +5217,7 @@ document.addEventListener('click',async e=>{const a=e.target.closest('[data-rapp
   if(a){const c=S.rulechg.find(x=>x.id===a.dataset.rapply);if(c){a.disabled=true;await applyRuleChange(c)}}
   if(d){const c=S.rulechg.find(x=>x.id===d.dataset.rdismiss);if(c){d.disabled=true;await dismissRuleChange(c)}}
   if(e.target.closest('#rulesCheck')){const b=e.target.closest('#rulesCheck'),m=$('#rulesMsg');b.disabled=true;m.textContent='Checking official sources… this takes about a minute.';
-    try{const r=await window.OMP.rules({check:true});m.textContent=r?.skipped?r.skipped:`Checked ${r?.pages||0} sources · ${r?.found||0} new change${r?.found===1?'':'s'}`}catch(err){m.textContent='Check failed: '+(err?.message||'error')}b.disabled=false}});
+    try{const r=await window.OMP.rules({check:true});m.textContent=r?.skipped?r.skipped:`Checked ${r?.pages||0} sources · ${r?.found||0} new change${r?.found===1?'':'s'}`}catch(err){m.textContent=err?.code==='cooldown'?err.message:'Check failed: '+(err?.message||'error')}b.disabled=false}});
 /* ---------- boot ---------- */
 {const td=()=>{const e=$('#todayDate');if(e)e.textContent=new Date().toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric',year:'numeric'})};td();setInterval(td,60000)}
 (async()=>{
