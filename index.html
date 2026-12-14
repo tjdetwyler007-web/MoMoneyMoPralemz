@@ -924,7 +924,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <details class="card acc"><summary><span id="qaTitle">Log a spend</span><span class="acc-s" id="sumQuick">add a purchase as it happens</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
         
         <form class="form" id="quickAdd">
-          <label>Amount<input id="qaAmt" type="number" inputmode="decimal" step="0.01" min="0" required placeholder="0.00"></label>
+          <label>Amount<input id="qaAmt" type="number" step="any" inputmode="decimal" min="0" required placeholder="0.00"></label>
           <label>What for<input id="qaDesc" placeholder="e.g. No Frills"></label>
           <label>When<input id="qaDate" type="date" data-auto="1" aria-label="Date of the spend"></label>
           <label>Category<select id="qaCat"></select></label>
@@ -1048,7 +1048,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <div class="acc-b"><div class="fig" style="min-height:220px"><svg id="nwChart" aria-label="Net worth over time"></svg></div></div></details>
   <details class="card acc"><summary><span>Cash buffer</span><span class="acc-s" id="sumBuf"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b"><p class="small" style="margin-top:0">How much you always keep in chequing for bills and surprises. Anything above it in a no-interest account is flagged as idle. Leave blank to use one month of bills and minimum payments.</p>
-    <label style="max-width:240px">Buffer $<input type="number" inputmode="decimal" id="bufIn"></label></div></details>
+    <label style="max-width:240px">Buffer $<input type="number" step="any" inputmode="decimal" id="bufIn"></label></div></details>
   </div>
 </section>
 
@@ -1197,7 +1197,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
       <label>Date<input type="date" id="cDate"></label>
       <label>Account<select id="cAcct"></select></label>
       <label>Type<select id="cKind"><option value="deposit">Deposit</option><option value="withdrawal">Withdrawal</option><option value="starting">Starting balance</option><option value="match">Employer match</option></select></label>
-      <label>Amount<input type="number" inputmode="decimal" id="cAmt" min="0" step="0.01" required></label>
+      <label>Amount<input type="number" step="any" inputmode="decimal" id="cAmt" min="0" required></label>
       <label>Note<input id="cNote" placeholder="optional"></label>
       <button class="go" type="submit">Log it</button>
     </form>
@@ -1218,7 +1218,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
       <label class="chk-t" style="position:relative">Name or ticker<input id="chkTicker" placeholder="Company name or ticker, e.g. Enbridge, XEQT" autocomplete="off" spellcheck="false"></label>
       <label>Market<select id="chkMkt"><option value="">Find it for me</option><option value="TSX">Canada (TSX)</option><option value="US">US</option></select></label>
       <label>This money is for<select id="chkGoal"><option value="long">Retirement / 5+ years</option><option value="mid">Something in 3–5 years</option><option value="house">The house (within ~3 years)</option></select></label>
-      <label>Amount (optional)<input id="chkAmt" type="number" inputmode="decimal" min="0" placeholder="$"></label>
+      <label>Amount (optional)<input id="chkAmt" type="number" step="any" inputmode="decimal" min="0" placeholder="$"></label>
       <label class="hh">Whose<select id="chkWho" data-people="Joint"></select></label>
     </div>
     <div id="ckExtra" style="margin-top:8px"></div>
@@ -1349,7 +1349,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-12a</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-13a</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b> <span class="muted" id="hhCodeNote"></span> <button type="button" class="lbtn" id="hhNewCode">New code</button></p>
     <div id="hhMembers" style="margin:0 0 12px"></div>
@@ -1380,13 +1380,13 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <label>Name<input name="dfName" required placeholder="e.g. TD Visa"></label>
     <label>Whose<select name="dfOwner" data-people="Joint"></select></label>
     <label>Type<select name="dfCat" id="dfCat"><option value="card">Credit card</option><option value="tax">Taxes owed (CRA)</option><option value="loc">Line of credit</option><option value="student">Student loan</option><option value="vehicle">Vehicle loan / lease</option><option value="other">Other loan</option></select></label>
-    <label>Balance $<input name="dfBal" type="number" inputmode="decimal" step="0.01" required></label>
-    <label>Interest rate %<input name="dfRate" type="number" inputmode="decimal" step="0.01" placeholder="from statement"></label>
+    <label>Balance $<input name="dfBal" type="number" step="any" inputmode="decimal" required></label>
+    <label>Interest rate %<input name="dfRate" type="number" step="any" inputmode="decimal" placeholder="from statement"></label>
     <label>Payment type<select name="dfType" id="dfType"><option value="minimum">Minimum payment (card)</option><option value="amortizing">Required payment (pays down balance)</option><option value="interest-only">Interest only</option><option value="none">No set payment</option></select></label>
-    <label>Your monthly payment $<input name="dfPay" type="number" inputmode="decimal" step="0.01"></label>
-    <label>Someone else pays $/mo<input name="dfCoPay" type="number" inputmode="decimal" step="0.01" placeholder="0"></label>
+    <label>Your monthly payment $<input name="dfPay" type="number" step="any" inputmode="decimal"></label>
+    <label>Someone else pays $/mo<input name="dfCoPay" type="number" step="any" inputmode="decimal" placeholder="0"></label>
     <label>Who pays it<input name="dfCoPayer" placeholder="e.g. Ade"></label>
-    <label>Credit limit $<input name="dfLimit" type="number" inputmode="decimal" placeholder="optional"></label>
+    <label>Credit limit $<input name="dfLimit" type="number" step="any" inputmode="decimal" placeholder="optional"></label>
     <label>Interest-only ends<input name="dfConv" type="month"></label>
     <label style="display:flex;gap:8px;align-items:center;margin-top:22px"><input type="checkbox" name="dfVar" id="dfVar" style="width:20px;min-height:0"> Variable rate</label>
   </div>
@@ -1403,7 +1403,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <div class="row"><button type="button" class="ghost" id="chgCancel">Not now</button><button type="button" class="go" id="chgApply">Apply selected</button></div></div></dialog>
 <dialog id="payDlg"><form class="dlg" id="payForm">
   <h2 style="font-size:24px" id="payTitle">Log a payment</h2>
-  <div class="form"><label>Amount paid $<input type="number" inputmode="decimal" step="0.01" min="0" id="payAmt" required></label><label>Date<input type="date" id="payDate"></label><label>Note<input id="payNote" placeholder="optional"></label><label>Paid from<select id="payFrom"><option value="">Not tracked here</option></select></label></div>
+  <div class="form"><label>Amount paid $<input type="number" step="any" inputmode="decimal" min="0" id="payAmt" required></label><label>Date<input type="date" id="payDate"></label><label>Note<input id="payNote" placeholder="optional"></label><label>Paid from<select id="payFrom"><option value="">Not tracked here</option></select></label></div>
   <label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="payReduce" style="width:20px;min-height:0"> Lower the balance by this amount</label>
   <p class="small muted" id="payHint" style="margin:0"></p>
   <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;color:var(--ink)"><input type="checkbox" id="payFromSpend" style="width:20px;min-height:0;margin-top:2px"> <span>This came out of our spending money<br><span class="small muted">Tick this for payments above your plan, paid from everyday money. It lowers this month's spending budget and today's amount. Leave it unticked for minimum payments and your plan's extra, which are already set aside.</span></span></label>
@@ -1415,8 +1415,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <label>Whose<select name="afOwner" data-people="Joint"></select></label>
     <label>Type<select name="afType"><option value="chequing">Chequing</option><option value="savings">Savings / high-interest</option><option value="other">Other cash</option></select></label>
     <label>Bank<input name="afInst" placeholder="e.g. TD, EQ Bank"></label>
-    <label>Balance $<input name="afBal" type="number" inputmode="decimal" step="0.01" required></label>
-    <label>Interest rate %<input name="afRate" type="number" inputmode="decimal" step="0.01" placeholder="0 for most chequing"></label>
+    <label>Balance $<input name="afBal" type="number" step="any" inputmode="decimal" required></label>
+    <label>Interest rate %<input name="afRate" type="number" step="any" inputmode="decimal" placeholder="0 for most chequing"></label>
     <label>Used for<select name="afPurp" id="afPurp"><option value="bills">Bills &amp; spending</option><option value="emergency">Emergency fund</option><option value="home">Home fund</option><option value="general">General savings</option></select></label>
     <label>Counts toward a goal<select name="afLink" id="afLink"></select></label>
   </div>
@@ -1456,10 +1456,10 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <label>Type<select id="hfCls"></select></label>
     <label id="hfTickerL" class="hf-wide" style="position:relative">Ticker or name<input id="hfTicker" autocomplete="off" spellcheck="false" placeholder="e.g. XEQT or iShares" style="text-transform:uppercase"></label>
     <label>Market<select id="hfMkt"></select></label>
-    <label id="hfUnitsL">Units<input id="hfUnits" type="number" inputmode="decimal" step="any" min="0"></label>
-    <label id="hfPaidL">Paid per unit $ (optional)<input id="hfPaid" type="number" inputmode="decimal" step="any" min="0"></label>
-    <label id="hfPriceL">Today's price $<input id="hfPrice" type="number" inputmode="decimal" step="any" min="0"></label>
-    <label class="hf-wide">Book cost $ (what you paid in total)<input id="hfCost" type="number" inputmode="decimal" step="any" min="0"></label>
+    <label id="hfUnitsL">Units<input id="hfUnits" type="number" step="any" inputmode="decimal" min="0"></label>
+    <label id="hfPaidL">Paid per unit $ (optional)<input id="hfPaid" type="number" step="any" inputmode="decimal" min="0"></label>
+    <label id="hfPriceL">Today's price $<input id="hfPrice" type="number" step="any" inputmode="decimal" min="0"></label>
+    <label class="hf-wide">Book cost $ (what you paid in total)<input id="hfCost" type="number" step="any" inputmode="decimal" min="0"></label>
   </div>
   <p class="small muted" id="hfNote" style="margin:8px 0 0"></p>
   <div class="row" style="margin-top:14px"><button type="button" class="ghost" id="hfDel" style="color:#e23c55">Delete</button><span class="chips" style="margin-left:auto"><button type="button" class="ghost" id="hfCancel">Cancel</button><button type="button" class="go" id="hfSave">Save</button></span></div></form></dialog>
@@ -1467,14 +1467,14 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="form" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)">
 <label style="grid-column:1/-1">Type<select id="pfType"></select></label>
 <label>Who is insured<select id="pfInsured" data-people=""></select></label><label>Insurance company<input id="pfProvider" placeholder="e.g. Sun Life"></label>
-<label>Coverage $ (disability: per month)<input id="pfCov" type="number" inputmode="decimal" min="0"></label><label>Premium per month $<input id="pfPrem" type="number" inputmode="decimal" min="0" step="0.01"></label>
+<label>Coverage $ (disability: per month)<input id="pfCov" type="number" step="any" inputmode="decimal" min="0"></label><label>Premium per month $<input id="pfPrem" type="number" step="any" inputmode="decimal" min="0"></label>
 <label>Paid by<select id="pfPaid"><option>Employer</option><option>Personal</option><option>Corporation</option></select></label><label>Owner<select id="pfOwner"></select></label>
-<label>Cash value $ (permanent only)<input id="pfCash" type="number" inputmode="decimal" min="0"></label><label>Ends (date or note)<input id="pfEnds" placeholder="e.g. 2046-06 or when leaving BMO"></label>
+<label>Cash value $ (permanent only)<input id="pfCash" type="number" step="any" inputmode="decimal" min="0"></label><label>Ends (date or note)<input id="pfEnds" placeholder="e.g. 2046-06 or when leaving BMO"></label>
 <label style="grid-column:1/-1">Beneficiary<input id="pfBen"></label><label style="grid-column:1/-1">Notes<input id="pfNote"></label></div>
 <div class="row" style="margin-top:12px"><span style="flex:1"></span><button type="button" class="ghost" id="pfCancel">Cancel</button><button type="button" class="go" id="pfSave">Save</button></div></form></dialog>
 <dialog id="txDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:24px">Edit transaction</h2>
 <p class="small muted" id="teInfo" style="margin:0 0 8px"></p>
-<div class="form" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><label>Date<input type="date" id="teDate"></label><label>Amount<input type="number" inputmode="decimal" step="0.01" id="teAmt"></label>
+<div class="form" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr)"><label>Date<input type="date" id="teDate"></label><label>Amount<input type="number" step="any" inputmode="decimal" id="teAmt"></label>
 <label style="grid-column:1/-1">Description<input id="teDesc"></label><label>Category<select id="teCat"></select></label><label>Account<input id="teAcct" placeholder="e.g. RBC VISA"></label></div>
 <p class="small muted" style="margin:6px 0 0">Compare with your statement. Positive = money out, negative = refund or money in. Your edit is kept even if the same statement is uploaded again.</p>
 <div class="row" style="margin-top:12px"><button type="button" class="ghost" id="teDel" style="color:var(--coral)">Delete</button><span style="flex:1"></span><button type="button" class="ghost" id="teCancel">Cancel</button><button type="button" class="go" id="teSave">Save</button></div></form></dialog>
@@ -1494,9 +1494,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-12a"></script>
-<script src="shim.js?v=2026-12-12a"></script>
-<script src="app.js?v=2026-12-12a"></script>
+<script src="config.js?v=2026-12-13a"></script>
+<script src="shim.js?v=2026-12-13a"></script>
+<script src="app.js?v=2026-12-13a"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>
