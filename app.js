@@ -199,8 +199,11 @@ async function acSkip(id,on){const k=todayStr().slice(0,7),sk={...(S.settings?.a
 function renderAutoCard(){const el=$('#autoCard');if(!el)return;const L=acBills();el.hidden=!L.length;if(!L.length)return;const k=todayStr().slice(0,7);
   const rows=L.map(b=>({b,...acStatus(b,k)})).sort((a,b)=>a.due<b.due?-1:1),done=rows.filter(r=>['counted','matched','logged'].includes(r.s)),tot=rows.filter(r=>r.s!=='skipped').reduce((a,r)=>a+acAmt(r.b),0);
   const lab={matched:['s1','Matched to statement'],logged:['s1','Logged'],counted:['s2','Counted'],skipped:['s3','Skipped this month']};
-  el.innerHTML=`<div class="row" style="align-items:baseline"><h3 style="margin:0">This month's auto-charges</h3><span class="small muted">${$m(done.reduce((a,r)=>a+(+r.t?.amt||0),0))} of ${$m(tot)} counted</span></div>
-   <div class="list">${rows.map(r=>`<div class="acrow"><span><b>${esc(r.b.name)}</b> <span class="small muted">· ${esc(pwName(r.b.acct))} · ${ordinal(+r.b.day)}${r.b.vary?` · ~${$m(acAmt(r.b))}`:` · ${$m(acAmt(r.b))}`}</span></span>
+  const up=rows.filter(r=>r.s==='upcoming'),dueNow=up.filter(r=>r.days===0).length;
+  $('#acSum').textContent=`${$m(done.reduce((a,r)=>a+(+r.t?.amt||0),0))} of ${$m(tot)} counted`+(dueNow?` · ${dueNow} due today`:up.length?` · ${up.length} coming up`:'');
+  /* closed unless you opened it last time */
+  if(!el.dataset.w){el.dataset.w=1;try{el.open=localStorage.getItem('omp-acopen')==='1'}catch(e){}el.addEventListener('toggle',()=>{try{localStorage.setItem('omp-acopen',el.open?'1':'0')}catch(e){}})}
+  $('#acBody').innerHTML=`<div class="list">${rows.map(r=>`<div class="acrow"><span><b>${esc(r.b.name)}</b> <span class="small muted">· ${esc(pwName(r.b.acct))} · ${ordinal(+r.b.day)}${r.b.vary?` · ~${$m(acAmt(r.b))}`:` · ${$m(acAmt(r.b))}`}</span></span>
      <span class="acact">${r.s==='upcoming'?`<span class="acst s3">${r.days===0?'Due today':`Due in ${r.days} day${r.days===1?'':'s'}`}</span><button type="button" class="lbtn" data-acmark="${esc(r.b.id)}">Mark charged</button><button type="button" class="lbtn" data-acskip="${esc(r.b.id)}">Skip this month</button>`
        :`<span class="acst ${lab[r.s][0]}">${lab[r.s][1]}</span>${r.s==='counted'?`<button type="button" class="lbtn" data-acskip="${esc(r.b.id)}">Not charged?</button>`:r.s==='skipped'?`<button type="button" class="lbtn" data-acunskip="${esc(r.b.id)}">Undo</button>`:''}`}</span></div>`).join('')}</div>
    <p class="small muted" style="margin:8px 0 0">Counted on their day as bills, not everyday spending. A statement line or a quick entry for the same charge replaces it. Set these up on your bills in Budget setup.</p>`}
@@ -1669,6 +1672,8 @@ $('#hPrices').addEventListener('click',()=>updatePrices(false));
 $('#hAdd').addEventListener('click',()=>openHold(null));
 /* ---------- holdings list: grouped by account; tap one to edit it in a pop-up ----------
    Share-plan rows come from the share plan card and are edited there. */
+const holdMine=h=>{const c=hCost(h);if(!(c>0)||isCashH(h))return c;if(/-dp$/.test(String(h.id||''))||/DPSP/i.test(h.account||''))return 0;
+  const m=/^esop-(.+)-(v|u)$/.exec(String(h.id||''));if(m){const e=(S.esop||[]).find(x=>x.id===m[1]),em=+e?.contribEmp||0,mt=+e?.contribMatch||0;if(em+mt>0)return Math.round(c*em/(em+mt)*100)/100}return c};
 const holdPlan=h=>{const m=/^esop-(.+)-(v|u|rr|tf|dp)$/.exec(String(h.id||''));return m?(S.esop||[]).find(e=>e.id===m[1])||{id:m[1],missing:true}:null};
 const holdMissing=h=>!isCashH(h)&&h.cls!=='Cash / GIC / HISA'&&(!(+h.units)||!(+h.price));
 function renderHoldList(){const el=$('#hList');if(!el)return;const H=S.holdings||[];
@@ -1676,18 +1681,17 @@ function renderHoldList(){const el=$('#hList');if(!el)return;const H=S.holdings|
   const G={};for(const h of H){const k=String(h.account||'Other').replace(/\s*\(unvested\)/i,'');(G[k]=G[k]||[]).push(h)}
   const groups=Object.entries(G).map(([k,L])=>[k,L.sort((a,b)=>hVal(b)-hVal(a)),L.reduce((a,h)=>a+hVal(h),0)]).sort((a,b)=>b[2]-a[2]);
   const n=v=>(+v||0).toLocaleString('en-CA',{maximumFractionDigits:4});
-  const PP=portfolio(),gAll=H.filter(h=>!/\(unvested\)/i.test(h.account||'')&&!holdMissing(h)&&(isCashH(h)||hCost(h)>0)).reduce((a,h)=>a+hVal(h)-hCost(h),0)+H.filter(h=>/\(unvested\)/i.test(h.account||'')&&!holdMissing(h)&&hCost(h)>0).reduce((a,h)=>a+hVal(h)-hCost(h),0),wk=mktSince(7,PP),mo=mktSince(30,PP);
-  const sumLine=`<div class="hsum"><span><b class="${gAll>=0?'pos':'neg'}">${esc(sgn(Math.round(gAll)))}</b> gain</span><span><b class="${PP.day>=0?'pos':'neg'}">${esc(sgn(Math.round(PP.day)))}</b> today</span>${wk!=null?`<span><b class="${wk>=0?'pos':'neg'}">${esc(sgn(wk))}</b> this week</span>`:''}${mo!=null?`<span><b class="${mo>=0?'pos':'neg'}">${esc(sgn(mo))}</b> this month</span>`:''}</div>`;
+  const PP=portfolio(),gAll=H.filter(h=>!/\(unvested\)/i.test(h.account||'')&&!holdMissing(h)&&(isCashH(h)||hCost(h)>0)).reduce((a,h)=>a+hVal(h)-holdMine(h),0)+H.filter(h=>/\(unvested\)/i.test(h.account||'')&&!holdMissing(h)&&hCost(h)>0).reduce((a,h)=>a+hVal(h)-holdMine(h),0),wk=mktSince(7,PP),mo=mktSince(30,PP);
+  const sumLine=`<div class="hsum"><span><b class="${gAll>=0?'pos':'neg'}">${esc(sgn(Math.round(gAll)))}</b> yours</span><span><b class="${PP.day>=0?'pos':'neg'}">${esc(sgn(Math.round(PP.day)))}</b> today</span>${wk!=null?`<span><b class="${wk>=0?'pos':'neg'}">${esc(sgn(wk))}</b> this week</span>`:''}${mo!=null?`<span><b class="${mo>=0?'pos':'neg'}">${esc(sgn(mo))}</b> this month</span>`:''}</div>`;
   el.innerHTML=sumLine+`<div class="hhead"><span>Holding</span><span>Units × price</span><span class="n">Value</span><span class="n">Gain</span></div>`+groups.map(([k,L,tot])=>`<div class="hgroup"><div class="hg-h"><b>${esc(k)}</b><span class="num">${esc($m(tot))}</span></div>${L.map(h=>{const v=hVal(h),g=v-hCost(h),pl=holdPlan(h),unv=/\(unvested\)/i.test(h.account||''),cash=isCashH(h)||h.cls==='Cash / GIC / HISA',miss=holdMissing(h);
-    const qty=cash?`Cash ${esc($m(+h.units||+h.cost||0))}`:`${esc(n(h.units))} × ${esc(hCur(h)==='USD'?'US':'')}${esc($c(+h.price||0))}`,cost=hCost(h),known=!miss&&(cash||cost>0),avg=!cash&&cost>0&&+h.units>0?cost/(+h.units)/(hCur(h)==='USD'?fxRate():1):0,day=hDay(h),dpsp=/-dp$/.test(String(h.id||''))||/DPSP/i.test(h.account||''),dt=h.priceAsOf&&!cash?new Date(h.priceAsOf+'T12:00:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'}):'';
+    const qty=cash?`Cash ${esc($m(+h.units||+h.cost||0))}`:`${esc(n(h.units))} × ${esc(hCur(h)==='USD'?'US':'')}${esc($c(+h.price||0))}`,cost=hCost(h),known=!miss&&(cash||cost>0),avg=!cash&&cost>0&&+h.units>0?cost/(+h.units)/(hCur(h)==='USD'?fxRate():1):0,day=hDay(h),mine=holdMine(h),match=Math.max(0,cost-mine),dt=h.priceAsOf&&!cash?new Date(h.priceAsOf+'T12:00:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'}):'';
     return `<div class="hrow" role="button" tabindex="0" ${pl?`data-hplan="${esc(pl.id)}"`:`data-hedit="${esc(h.id)}"`} aria-label="${pl?'Open the share plan for':'Edit'} ${esc(h.ticker||h.account)}">
      <div class="hr-name"><div><b>${esc(h.ticker||(cash?'Cash':'—'))}</b> <span class="small muted">${esc(h.cls||'')}</span></div>
       <div class="hr-tags">${pl?'<span class="pill p-v">from your share plan</span>':''}${unv?'<span class="pill">unvested</span>':''}${miss?'<span class="pill p-y">add units and price</span>':''}</div>
-      <div class="small muted hr-sub">${qty}${dpsp&&cost>0?' · your cost $0':cost?' · paid '+esc($m(cost))+(avg?' (avg '+esc($c(avg))+')':''):''}${dt?' · '+esc(dt):''}</div></div>
-     <div class="hr-qty small">${qty}<div class="muted">${dpsp&&cost>0?'your cost $0':cost?'paid '+esc($m(cost))+(avg?' · avg '+esc($c(avg)):''):pl?'cost on the share plan card':'add what you paid'}${dt?' · price '+esc(dt):''}</div></div>
+      <div class="small muted hr-sub">${qty}${cost?' · your cost '+esc($m(mine))+(avg&&!match?' (avg '+esc($c(avg))+')':''):''}${dt?' · '+esc(dt):''}</div></div>
+     <div class="hr-qty small">${qty}<div class="muted">${cost?'your cost '+esc($m(mine))+(avg&&!match?' · avg '+esc($c(avg)):''):pl?'cost on the share plan card':'add what you paid'}${dt?' · price '+esc(dt):''}</div></div>
      <div class="hr-val num">${esc($m(v))}</div>
-     ${known&&dpsp&&cost>0?`<div class="hr-gain num pos" title="Your employer paid for these shares, so their whole value is yours">${esc(sgn(Math.round(v)))} yours${day?`<small class="${day>=0?'pos':'neg'}">${esc(sgn(Math.round(day)))} today</small>`:''}<small class="muted dpsp-px">price ${esc(sgn(Math.round(g)))} since bought</small></div>`
-     :`<div class="hr-gain num ${known?(g>=0?'pos':'neg'):'muted'}" title="${known?'':'Needs units, a price and what you paid'}">${known?esc(sgn(g)):'—'}${known&&day?`<small class="${day>=0?'pos':'neg'}">${esc(sgn(Math.round(day)))} today</small>`:''}</div>`}</div>`}).join('')}</div>`).join('')}
+     ${(()=>{const y=v-mine;return `<div class="hr-gain num ${known?(y>=0?'pos':'neg'):'muted'}" title="${known?(match?'Your gain on the money you put in. Your employer added '+esc($m(match))+', so the share price change is shown separately':'Your gain on the money you put in'):'Needs units, a price and what you paid'}">${known?esc(sgn(Math.round(y)))+' yours':'—'}${known&&day?`<small class="${day>=0?'pos':'neg'}">${esc(sgn(Math.round(day)))} today</small>`:''}${known&&match&&!cash?`<small class="muted dpsp-px">price ${esc(sgn(Math.round(g)))} since bought${mine>0?' · match '+esc($m(match)):''}</small>`:''}</div>`})()}</div>`}).join('')}</div>`).join('')}
 let HEDIT=null;
 /* a best guess at the holding type from the name the search returns; the person can always change it */
 function guessCls(sym,name,type,mk){const n=String(name||'').toLowerCase(),t=String(type||'').toLowerCase(),s=String(sym||'').toUpperCase().replace(/\.[A-Z]+$/,'');
@@ -4283,7 +4287,7 @@ const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
 function dataCounts(){const D=myDocs(),pre=dataPrefix(),n=re=>Object.keys(D).filter(k=>re.test(k.slice(pre.length))).length;
   const tx=Object.entries(D).filter(([k])=>/^txns\//.test(k.slice(pre.length))).reduce((a,[,v])=>a+((v?.items)||[]).length,0);
   return {docs:Object.keys(D).length,tx,months:n(/^txns\//),debts:n(/^debts\//),accounts:n(/^accounts\//),files:n(/^files\//),holdings:n(/^holdings\//)}}
-function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-10b',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
+function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-12a',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
   saveBlob(`ctrlfin-${CORP?PROFILE:'household'}-${dataStamp()}.json`,JSON.stringify(out,null,1),'application/json');toast('Downloaded your data')}
 /* Minimal .xlsx writer (no library): stored zip + SpreadsheetML. Numbers stay numbers; amounts get a money format. */
 const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
