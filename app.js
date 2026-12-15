@@ -876,7 +876,10 @@ function mdLite(t){
    The saved balance never changes when you log a purchase. Instead each card/account shows
    saved balance + logged purchases (and payments from accounts) dated after its "as of" stamp.
    Any new balance (statement, edit, payment) re-stamps "as of", so nothing is counted twice. */
-const afterAsOf=(it,o)=>!o.asOf||((it.date||'')>=o.asOf&&(+it.at||0)>(+o.asOfAt||0));
+/* A balance you typed (check-in, edit): every spend logged after you saved it counts, whatever its date.
+   A statement: spends dated after the statement date count (anything dated on or before it is on the statement). */
+const stmtAsOf=o=>o.asOfSrc==='stmt'||(!!o.asOf&&+o.asOfAt===Date.parse(o.asOf+'T23:59:59'));
+const afterAsOf=(it,o)=>!o.asOf||(stmtAsOf(o)?((it.date||'')>o.asOf||((it.date||'')===o.asOf&&(+it.at||0)>(+o.asOfAt||0))):(+it.at||0)>(+o.asOfAt||0));
 function pendingFor(kind,o){const key=(kind==='d'?'d:':'a:')+o.id,out=[];
   for(const m of Object.values(S.months||{}))for(const t of m.items||[])if(((t.manual&&t.pw===key)||(!t.manual&&t.link===key))&&afterAsOf(t,o))out.push({date:t.date,desc:t.desc,amt:+t.amt||0,kind:'buy'});
   if(kind==='a')for(const p of S.payments||[])if(p.fromAcct===o.id&&afterAsOf(p,o))out.push({date:p.date,desc:'Payment to '+(p.debtName||'debt'),amt:+p.amount||0,kind:'pay'});
@@ -943,9 +946,14 @@ $('#quickAdd').addEventListener('submit',async e=>{e.preventDefault();const amt=
   const t={id:'m'+uid(),date,desc:$('#qaDesc').value.trim()||$('#qaCat').value,amt,cat:$('#qaCat').value,acct:offBooks(pw)?(pw==='cash'?'Quick entry · Cash':'Quick entry'):'Quick entry · '+pwName(pw),pw,at:Date.now(),who:who(),manual:true};
   let items=[...monthTx(k),t];
   {/* logging a bill yourself replaces its expected auto-charge */const ac=items.find(x=>x.auto&&x!==t&&!offBooks(pw)&&x.pw===pw&&acNear(amt,x.amt,acTol(x.bill))&&acDays(x.date,date)<=AC_DAYS);if(ac){items=items.filter(x=>x!==ac);t.bill=ac.bill;acLearn(ac.bill,amt)}}
-  try{await write('txns/'+k,{items});$('#qaAmt').value='';$('#qaDesc').value='';qaDateReset();const w=balWarn(pw);
+  try{await write('txns/'+k,{items});$('#qaAmt').value='';$('#qaDesc').value='';qaDateReset();const w=balWarn(pw),bmsg=balMsg(pw,t);
     if(w){/* the toast shows every time; the inbox gets one per card or account per day */const wk='omp-balwarn-'+pw+'-'+todayStr();let seen=false;try{seen=!!localStorage.getItem(wk);localStorage.setItem(wk,'1')}catch(e){}
-      if(!seen)notify(w,`After logging ${$m(amt)} (${t.desc}). Estimated from your last statement plus what you've logged since.`,[],'budget');toast(w)}else toast(date!==todayStr()?`Added for ${new Date(date+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`+(!offBooks(pw)?` · ${pwName(pw)} updated`:''):'Added. '+$m(budgetNums().todayLeft)+' left today'+(!offBooks(pw)?` · ${pwName(pw)} updated`:''))}catch(err){}});
+      if(!seen)notify(w,`After logging ${$m(amt)} (${t.desc}). Estimated from your last statement plus what you've logged since.`,[],'budget');toast(w)}else toast(date!==todayStr()?`Added for ${new Date(date+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`+bmsg:'Added. '+$m(budgetNums().todayLeft)+' left today'+bmsg,5000)}catch(err){}});
+/* what logging did to the card or account it was paid with */
+function balMsg(pw,t){if(offBooks(pw))return pw==='cash'?'':' · not added to a balance (paid with Other)';try{applyEst()}catch(e){}
+  const [k,id]=[pw[0],pw.slice(2)],o=k==='d'?S.debts.find(d=>d.id===id):S.accounts.find(a=>a.id===id);if(!o)return'';
+  if(o.asOf&&!afterAsOf(t,o))return ` · ${o.name} not changed: already on the ${new Date(o.asOf+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'})} statement`;
+  return ` · ${o.name} now ${$m(o.balance)}${k==='d'?' owing':''}`}
 
 /* budget save */
 /* Unsaved budget edits: tracked, kept safe from incoming updates, and saved in one go. */
@@ -1399,7 +1407,10 @@ function matchDebt(name){const words=String(name||'').toLowerCase().replace(/[^a
     const spec=words.filter(w=>!GENW.includes(w)&&n.includes(w)).length,gen=words.filter(w=>GENW.includes(w)&&n.includes(w)).length,onlyGen=nw.every(w=>GENW.includes(w)||['card','credit'].includes(w));
     const unmatchedSpec=words.some(w=>!GENW.includes(w))&&!spec;const sc=spec?spec*10+gen:(onlyGen&&gen&&!unmatchedSpec)?gen:0;if(sc>score){score=sc;best=d}}return best}
 function matchAcct(name){const words=String(name||'').toLowerCase().replace(/[^a-z ]/g,' ').split(/\s+/).filter(w=>w.length>1&&!['account','the','bank','of','statement'].includes(w));let best=null,score=0;for(const a of S.accounts){const n=(String(a.name)+' '+String(a.institution||'')).toLowerCase();const sc=words.filter(w=>n.includes(w)).length;if(sc>score){score=sc;best=a}}return best}
-const stmtStamp=sm=>{const d=/^\d{4}-\d{2}-\d{2}$/.test(sm?.statementDate||'')?sm.statementDate:todayStr();return {asOf:d,asOfAt:Date.parse(d+'T23:59:59')}};
+const stmtStamp=sm=>{const raw=/^\d{4}-\d{2}-\d{2}$/.test(sm?.statementDate||'')?sm.statementDate:'';
+  /* a date after today is a misread (often the payment due date): use the upload, or every new spend would be skipped */
+  if(!raw||raw>todayStr()){if(raw)toast(`The statement date read as ${raw}, which hasn't happened yet, so this balance counts as of today.`,6000);return {asOf:todayStr(),asOfAt:Date.now(),asOfSrc:'upload'}}
+  return {asOf:raw,asOfAt:Date.parse(raw+'T23:59:59'),asOfSrc:'stmt'}};
 let NEWDEBT=null;
 function showNewDebtOffer(){const el=$('#newDebtOffer');if(!el)return;if(!NEWDEBT){el.hidden=true;el.innerHTML='';return}const n=NEWDEBT;el.hidden=false;
   el.innerHTML=`<div class="row"><div><b>Add "${esc(n.name)}" as a new debt?</b><div class="small muted">From the statement: ${$m(n.balance)}${n.rate?' at '+n.rate+'%':''}${n.payment?', minimum '+$m(n.payment):''}. You can check everything before saving.</div></div><span class="chips"><button type="button" class="go" id="ndAdd">Review &amp; add</button><button type="button" class="ghost" id="ndNo">Not mine</button></span></div>`}
@@ -4287,7 +4298,7 @@ const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
 function dataCounts(){const D=myDocs(),pre=dataPrefix(),n=re=>Object.keys(D).filter(k=>re.test(k.slice(pre.length))).length;
   const tx=Object.entries(D).filter(([k])=>/^txns\//.test(k.slice(pre.length))).reduce((a,[,v])=>a+((v?.items)||[]).length,0);
   return {docs:Object.keys(D).length,tx,months:n(/^txns\//),debts:n(/^debts\//),accounts:n(/^accounts\//),files:n(/^files\//),holdings:n(/^holdings\//)}}
-function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-13a',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
+function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-15a',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
   saveBlob(`ctrlfin-${CORP?PROFILE:'household'}-${dataStamp()}.json`,JSON.stringify(out,null,1),'application/json');toast('Downloaded your data')}
 /* Minimal .xlsx writer (no library): stored zip + SpreadsheetML. Numbers stay numbers; amounts get a money format. */
 const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
