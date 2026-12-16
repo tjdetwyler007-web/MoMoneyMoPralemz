@@ -847,7 +847,7 @@ input[type=checkbox],input[type=radio]{width:22px!important;height:22px!importan
 label:has(>input[type=checkbox]),label:has(>input[type=radio]){display:flex;align-items:center;gap:8px;min-height:40px;cursor:pointer}
 
 .hsum{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;margin:0 0 10px;color:var(--mut)}.hsum b{font-size:15px;margin-right:4px}.hsum .pos{color:#2f9a4c}.hsum .neg{color:#e5484d}
-.hr-gain small{display:block;font-size:11.5px;font-weight:600;margin-top:2px}.hr-gain small.pos{color:#2f9a4c}.hr-gain small.neg{color:#e5484d}#acBody{padding:0 18px 14px}#acBody .acrow{padding:10px 0}#acBody .acrow:first-child{padding-top:2px}.hr-gain small.muted{color:var(--muted,#8a8f98);font-weight:500}
+.hr-gain small{display:block;font-size:11.5px;font-weight:600;margin-top:2px}.hr-gain small.pos{color:#2f9a4c}.hr-gain small.neg{color:#e5484d}.fxleave{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-2px 0 4px}#acBody{padding:0 18px 14px}#acBody .acrow{padding:10px 0}#acBody .acrow:first-child{padding-top:2px}.hr-gain small.muted{color:var(--muted,#8a8f98);font-weight:500}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -1349,7 +1349,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-15b</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-16a</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b> <span class="muted" id="hhCodeNote"></span> <button type="button" class="lbtn" id="hhNewCode">New code</button></p>
     <div id="hhMembers" style="margin:0 0 12px"></div>
@@ -1482,7 +1482,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="list"><button id="sdList" type="button" style="display:block;width:100%;text-align:left">Remove from subscriptions only<br><span class="small" style="font-weight:400">Its charges stay in your spending, moved to Other</span></button><button class="danger" id="sdAll" type="button" style="display:block;width:100%;text-align:left;color:var(--coral)">Delete the charges too<br><span class="small" style="font-weight:400">For duplicates or mistakes: removes them from your spending</span></button><button class="ghost" id="sdCancel" type="button">Cancel</button></div></div></dialog>
 <dialog id="delDlg"><div class="dlg"><h2 style="font-size:24px" id="delTitle"></h2><p id="delTxt" class="muted" style="margin:0"></p>
 <div class="list"><button class="go" id="delPaid" type="button">It's paid off: count it as progress</button><button id="delMistake" type="button">Added by mistake: remove it completely</button><button class="ghost" id="delCancel" type="button">Cancel</button></div></div></dialog>
-<dialog id="whenDlg"><div class="dlg"><h2 style="font-size:24px">When should this change start?</h2>
+<dialog id="whenDlg"><div class="dlg"><h2 style="font-size:24px">When should this change start?</h2><p class="small" id="whenNote" hidden style="margin:0 0 10px;padding:10px 12px;border-radius:12px;background:var(--soft,rgba(127,127,127,.12))"></p>
 <div class="list"><button class="go" id="whenNow" type="button" style="text-align:left;display:block;width:100%"><b>Now, this month</b><div class="small" id="whenNowSub" style="font-weight:400;opacity:.9;margin-top:4px"></div></button>
 <button id="whenNext" type="button" style="text-align:left;display:block;width:100%"><b id="whenNextTitle">Start next month</b><div class="small muted" id="whenNextSub" style="font-weight:400;margin-top:4px"></div></button>
 <button class="ghost" id="whenCancel" type="button">Cancel</button></div></div></dialog>
@@ -1494,9 +1494,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-15b"></script>
-<script src="shim.js?v=2026-12-15b"></script>
-<script src="app.js?v=2026-12-15b"></script>
+<script src="config.js?v=2026-12-16a"></script>
+<script src="shim.js?v=2026-12-16a"></script>
+<script src="app.js?v=2026-12-16a"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>
