@@ -480,7 +480,7 @@ const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.on
 // Fix the usual ways an AI's JSON goes wrong: a note after it, trailing commas, or an answer cut off
 // part-way (close the open strings/brackets and drop the half-written last item).
 function repairJSON(src) {
-  let t = String(src).replace(/\n_\(Answer shortened[^\n]*\)_\s*$/, '').trim();
+  let t = String(src).replace(/\n_\((Answer shortened|Cut short)[^\n]*\)_\s*$/, '').trim();
   const attempt = x => { try { return JSON.parse(x.replace(/,\s*([}\]])/g, '$1')); } catch { return undefined; } };
   let r = attempt(t); if (r !== undefined) return r;
   // walk the text, remembering where each complete value ended
@@ -502,7 +502,7 @@ function makeSample(sb) {
   const call = async (input, opts = {}) => {
     const messages = typeof input === 'string' ? [{ role: 'user', content: input }] : input;
     const images = opts.images ? await Promise.all(opts.images.map(async b => ({ type: b.type || 'image/png', data: await b64(b) }))) : undefined;
-    const r = await sb.functions.invoke('coach', { body: { messages, system: opts.system, web: !!opts.web, maxSearches: opts.maxSearches, tier: opts.modelTier === 'quick' ? 'quick' : 'default', maxTokens: opts.maxTokens, images } });
+    const r = await sb.functions.invoke('coach', { body: { messages, system: opts.system, web: !!opts.web, maxSearches: opts.maxSearches, tier: opts.modelTier === 'quick' ? 'quick' : 'default', maxTokens: opts.maxTokens, images, ...(opts.free ? { free: String(opts.free) } : {}) } });
     if (r.error) throw await fnErr(r.error);
     setUsage(r.data?.usage);
     const text = r.data?.text || '';
