@@ -78,6 +78,7 @@ async function boot() {
   window.OMP.article = async (url) => { const r = await sb.functions.invoke('prices', { body: { article: url } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.news = async (opts) => { const r = await sb.functions.invoke('prices', { body: { news: opts || {} } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.search = async (q) => { const r = await sb.functions.invoke('prices', { body: { search: String(q || '').slice(0, 60) } }); if (r.error) throw await fnErr(r.error); return r.data; };
+  window.OMP.daily = async (ticker, market) => { const r = await sb.functions.invoke('prices', { body: { daily: { ticker, market } } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.history = async (ticker, market) => { const r = await sb.functions.invoke('prices', { body: { history: { ticker, market } } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.fundamentals = async (ticker) => { const r = await sb.functions.invoke('investors', { body: { fundamentals: { ticker } } }); if (r.error) throw await fnErr(r.error); return r.data; };
   // Original documents, kept in a private Supabase Storage bucket under the household's folder.
