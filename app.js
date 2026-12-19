@@ -1571,13 +1571,14 @@ function portfolio(){
   const plans={},start={};for(const e of S.esop||[]){if(esopSplitMode(e)){for(const k of ESOP_SUBS){const n=esopSubAcct(e,k);plans[n]=e;start[n]={emp:k==='DPSP'?0:+(e.snap.cost?.[k]||0),match:k==='DPSP'?+(e.snap.cost?.DPSP||0):0,asOf:e.snap.lastPay}}}else if(+e.contribEmp>0){const n=esopAcct(e);plans[n]=e;start[n]={emp:+e.contribEmp||0,match:+e.contribMatch||0,asOf:e.contribAsOf}}}
   const counts=c=>{const e=plans[c.account];if(!e)return true;if(c.kind==='starting')return false;if(c.auto&&start[c.account].asOf&&c.date<=start[c.account].asOf)return false;return true};
   /* unvested shares sit with their plan account (a.unv) so growth compares like with like: what you put in vs all the shares it bought, match included */
-  const acct={};H.forEach(h=>{const k=String(h.account||'').replace(/\s*\(unvested\)/i,''),a=acct[k]=acct[k]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};if(isU(h)){a.unv+=hVal(h);return}a.value+=hVal(h);a.cost+=hCost(h)});
+  const acct={};H.forEach(h=>{const k=String(h.account||'').replace(/\s*\(unvested\)/i,''),a=acct[k]=acct[k]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};if(isU(h)){a.unv+=hVal(h);return}a.value+=hVal(h);a.cost+=hCost(h);
+    /* pension funds: the employer's share of the cost (from the statement) is a match, not money you put in */if(h.pension&&h.mine!=null&&h.mine!==''&&hCost(h)>0)a.penMatch=(a.penMatch||0)+Math.max(0,hCost(h)-Math.min(hCost(h),+h.mine))});
   let matched=0;
   S.contribs.forEach(c=>{if(!counts(c))return;const a=acct[c.account]=acct[c.account]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};a.logged=true;if(c.kind==='match'){a.matched+=+c.amount||0;matched+=+c.amount||0}a.contrib+=contribSign(c)*(+c.amount||0);if(c.auto&&plans[c.account]){a.autoSince=(a.autoSince||0)+(+c.amount||0);a.autoFrom=a.autoFrom&&a.autoFrom<c.date?a.autoFrom:c.date}});
   for(const [k,st] of Object.entries(start)){const a=acct[k]=acct[k]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};a.logged=true;a.contrib+=st.emp;a.matched+=st.match;matched+=st.match}
-  let contributed=0,growth=0;for(const a of Object.values(acct)){a.basis=a.logged?a.contrib:a.cost;contributed+=a.basis;growth+=a.value+a.unv-a.basis}
+  let contributed=0,growth=0,penMatched=0;const planMatched=matched;for(const a of Object.values(acct)){if(!a.logged&&a.penMatch){a.matched+=a.penMatch;matched+=a.penMatch;penMatched+=a.penMatch}a.basis=a.logged?a.contrib:a.cost-(a.penMatch||0);contributed+=a.basis;growth+=a.value+a.unv-a.basis}
   const loggedAll=Object.values(acct).every(a=>a.logged||!a.value);
-  return {value,unvested,cost,day,contributed,matched,growth,acct,loggedAll};
+  return {value,unvested,cost,day,contributed,matched,planMatched,penMatched,growth,acct,loggedAll};
 }
 /* ---------- chart hover: vertical guide, dots on each line and a value box (mouse, pen or finger) ---------- */
 function chartHover(svg,{xs,series,label,top=10,bottom}){const fig=svg.parentElement;if(!fig)return;let tip=fig.querySelector('.ctip');if(!tip){tip=document.createElement('div');tip.className='ctip';tip.hidden=true;fig.appendChild(tip)}
@@ -1640,7 +1641,7 @@ function renderPortfolio(){
   const P=portfolio(),p=riskProfile();
   const asOf=S.holdings.map(h=>h.priceAsOf).filter(Boolean).sort().pop();
   const mkt=P.growth-P.matched;
-  $('#gTiles').innerHTML=[['t3','What it\'s worth now',$m(P.value),(P.unvested?`+ ${$m(P.unvested)} locked shares (yours once they vest) · `:'')+(asOf?'prices from '+asOf:'add what you own below')],['t1','Money you put in',$m(P.contributed),P.loggedAll?'your own deposits, minus anything taken out':'deposits logged, or book cost where none are logged'],[mkt>=0?'t2':'t4','Market change',sgn(mkt)+(P.contributed?` (${mkt>=0?'+':''}${pct(mkt,P.contributed).toFixed(1)}%)`:''),P.contributed?`today ${sgn(P.day)}${(()=>{const w=mktSince(7,P),m=mktSince(30,P);return (w!=null?` · week ${sgn(w)}`:'')+(m!=null?` · month ${sgn(m)}`:'')})()}`:'log contributions to see this'],['t2','Employer match',$m(P.matched),P.matched?'free money from share plans, on top of your own':'none yet']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
+  $('#gTiles').innerHTML=[['t3','What it\'s worth now',$m(P.value),(P.unvested?`+ ${$m(P.unvested)} locked shares (yours once they vest) · `:'')+(asOf?'prices from '+asOf:'add what you own below')],['t1','Money you put in',$m(P.contributed),P.loggedAll?'your own deposits, minus anything taken out':'deposits logged, or book cost where none are logged'],[mkt>=0?'t2':'t4','Market change',sgn(mkt)+(P.contributed?` (${mkt>=0?'+':''}${pct(mkt,P.contributed).toFixed(1)}%)`:''),P.contributed?`today ${sgn(P.day)}${(()=>{const w=mktSince(7,P),m=mktSince(30,P);return (w!=null?` · week ${sgn(w)}`:'')+(m!=null?` · month ${sgn(m)}`:'')})()}`:'log contributions to see this'],['t2','Employer match',$m(P.matched),P.penMatched?`${$m(P.planMatched)} share plans + ${$m(P.penMatched)} pensions, on top of your own`:P.matched?'free money from share plans, on top of your own':'none yet']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
   growthChart();gro.observe($('#gChart'));
   const A=Object.entries(P.acct).sort((a,b)=>b[1].value-a[1].value);
   /* each row: worth now (+ unvested), what you put in, and the gain = everything it holds − what you put in */
@@ -2469,7 +2470,7 @@ function idleCash(){
 function netWorth(){const P=typeof portfolio==='function'?portfolio():{value:0,unvested:0},cash=cashTotal(),debt=totalDebt();let inv=P.value+(typeof polCash==='function'?polCash():0),pen=0,dbYr=0;
   /* pensions you can take with you (DC, the DC part of a hybrid, a LIRA) count; a DB promise is shown beside it, not added */
   if(!CORP){let c0=null;try{c0=retCfg()}catch(e){}if(c0)for(const w of PK()){let Pn=null;try{Pn=pensionFor(w,c0)}catch(e){}if(!Pn)continue;
-    if(Pn.dc){if(Pn.inInv)inv-=Pn.balance;pen+=Pn.balance||0}if(Pn.db)dbYr+=Pn.annualFull||0}}
+    if(Pn.dc){inv-=Pn.invBal||0;pen+=Pn.balance||0}if(Pn.db)dbYr+=Pn.annualFull||0}}
   inv=Math.max(0,inv);return {cash,inv,pen,dbYr,debt,unvested:P.unvested,nw:cash+inv+pen-debt}}
 async function snapNW(){if(!db||!S.canWrite||!S.loaded)return;const n=netWorth(),d=todayStr(),cur=S.nwhist.find(v=>v.id===d),data={cash:Math.round(n.cash),inv:Math.round(n.inv),debt:Math.round(n.debt),nw:Math.round(n.nw)};
   if(cur&&cur.nw===data.nw&&cur.cash===data.cash)return;try{await write('nwhist/'+d,data)}catch(e){}}
@@ -3278,6 +3279,14 @@ function retLegacy(st){if(st.v>=4)return st;const o={...st};PK().forEach((k,i)=>
    retirement what-ifs, so moving a slider, "Back to your own numbers" or the other phone can't overwrite them.
    Older households kept them inside retire.pension: that copy is read until the first save moves it over. */
 const penStore=()=>S.settings?.pension||S.settings?.retire?.pension||{};
+/* A person can have several pension plans: the first ("main", stored on the person) plus any others in .others[] */
+const penOthers=w=>{const o=penStore()[w]?.others;return Array.isArray(o)?o:[]};
+const penCfg=(w,pid)=>!pid||pid==='main'?(penStore()[w]||{}):(penOthers(w).find(o=>o.id===pid)||{});
+const penName=(w,pid)=>{const c=penCfg(w,pid);return c.planName||c.name||(pid==='main'?'':'Pension plan')};
+/* the plan a pay stub feeds: the first one still active */
+const penActive=w=>{const m=penStore()[w]||{};if(m.status!=='left')return 'main';const o=penOthers(w).find(x=>x.status!=='left'&&!x.off);return o?o.id:'main'};
+async function savePlan(w,pid,patch){if(!pid||pid==='main')return savePension(w,patch);const P={...penStore()},m={...(P[w]||{})};m.others=(Array.isArray(m.others)?m.others:[]).map(o=>o.id===pid?{...o,...patch}:o);P[w]=m;S.settings={...(S.settings||{}),pension:P};await write('app/settings',{pension:P},true)}
+async function addPlan(w,plan){const P={...penStore()},m={...(P[w]||{})},id=plan.id||uid();m.others=[...(Array.isArray(m.others)?m.others:[]),{...plan,id}];P[w]=m;S.settings={...(S.settings||{}),pension:P};await write('app/settings',{pension:P},true);return id}
 async function savePension(w,patch){const P={...penStore()};P[w]={...(P[w]||{}),...patch};await write('app/settings',{pension:P},true)}
 /* one-time: move older households' pension details out of the retirement what-ifs */
 let PENMOVED=false;function penMove(){if(PENMOVED||!S.settings||!S.canWrite)return;PENMOVED=true;if(!S.settings.pension&&S.settings.retire?.pension&&Object.keys(S.settings.retire.pension).length)write('app/settings',{pension:S.settings.retire.pension},true).catch(()=>{PENMOVED=false})}
@@ -3285,6 +3294,16 @@ let PENMOVED=false;function penMove(){if(PENMOVED||!S.settings||!S.canWrite)retu
 async function reReadPension(id){const f=(S.files||[]).find(x=>x.id===id);if(!f||!window.OMP?.files)return;const msg=$('#penMsg');if(msg)msg.textContent='Reading '+f.name+' again…';
   try{const url=await OMP.files.url(f.path),bl=await (await fetch(url)).blob(),file=new File([bl],f.name,{type:bl.type||f.type||''});await readPensionDoc(file,f.person||A1,true)}catch(e){if(msg)msg.textContent='Could not read it again: '+(e?.message||'error')}}
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-penreread]');if(b)reReadPension(b.dataset.penreread)});
+/* add / remove a pension plan */
+document.addEventListener('click',async e=>{const a=e.target.closest?.('[data-penadd]');if(a){const f=document.querySelector(`[data-penaddf="${CSS.escape(a.dataset.penadd)}"]`);if(f){f.hidden=!f.hidden;f.querySelector('[data-pnew=name]')?.focus()}return}
+  const x=e.target.closest?.('[data-penaddx]');if(x){const f=document.querySelector(`[data-penaddf="${CSS.escape(x.dataset.penaddx)}"]`);if(f)f.hidden=true;return}
+  const g=e.target.closest?.('[data-penaddgo]');if(g){const w=g.dataset.penaddgo,f=document.querySelector(`[data-penaddf="${CSS.escape(w)}"]`),v=k=>f?.querySelector(`[data-pnew=${k}]`)?.value||'';
+    const nm=v('name').trim().slice(0,60);if(!nm){toast('Give the plan a name');return}const st=v('status')==='left'?'left':'active',ly=+v('leftYear')||null;
+    g.disabled=true;try{await addPlan(w,{name:nm,planName:nm,type:v('type')||'db',status:st,...(st==='left'&&ly?{leftYear:ly}:{})});toast(`${nm} added`);logEntry(`added the pension plan ${nm}`).catch(()=>{});renderRetire()}catch(err){g.disabled=false;toast('Could not add it. Try again.')}return}
+  const r=e.target.closest?.('[data-penrm]');if(r){const [w,pid]=r.dataset.penrm.split('~'),o=penOthers(w).find(x=>x.id===pid);if(!o)return;
+    const hs=penHold(w,pid).map(h=>({...h}));if(!confirm(`Remove ${o.planName||o.name||'this plan'} from ${pposs(w)} pensions?${hs.length?` Its ${hs.length} fund${hs.length===1?'':'s'} in Investments go too.`:''}`))return;
+    try{const P={...penStore()},m={...(P[w]||{})};m.others=penOthers(w).filter(x=>x.id!==pid);P[w]=m;await write('app/settings',{pension:P},true);for(const h of hs)await db.doc('holdings/'+h.id).delete();renderRetire();
+      offerUndo(`${o.planName||o.name||'Plan'} removed`,async()=>{const P2={...penStore()},m2={...(P2[w]||{})};m2.others=[...penOthers(w),o];P2[w]=m2;await write('app/settings',{pension:P2},true);for(const h of hs){const {id,...d}=h;await write('holdings/'+id,d)}renderRetire()})}catch(err){toast('Could not remove it. Try again.')}}});
 /* once: a DC/hybrid pension with no funds in Investments but a saved pension document gets its latest documents
    read again (free), in case they list funds. Remembered per person, so it's tried once. */
 let PENRR=false;async function penReread(){if(PENRR||CORP||!S.canWrite||!window.OMP?.files||typeof sample!=='function')return;PENRR=true;
@@ -3349,7 +3368,7 @@ function esopSplitFrac(e){if(esopType(e)!=='match'){const z={rr:0,tf:0,nr:1};ret
 function acctKind(a){return /RRSP|RRIF|LIRA|LIF\b|RPP|DPSP|\bDC\b|pension/i.test(a)?'rr':/TFSA/i.test(a)?'tf':'nr'}
 function retPools(){const z=()=>({rr:{g:0,s:0},tf:{g:0,s:0},nr:{g:0,s:0}}),B={[A1]:z(),[A2]:z()};let grow=0,safe=0,unv=0,bmo=0;
   const add=(who,k,v,isSafe)=>{const ws=who===A1||who===A2?[[who,1]]:SOLO()?[[A1,1]]:[[A1,.5],[A2,.5]];for(const [w,f] of ws)B[w][k][isSafe?'s':'g']+=v*f};
-  const penSkip=new Set();{const c0=retCfg();for(const w of PK()){const P=pensionFor(w,c0);if(P?.dc&&P.type!=='lira')penHold(w).forEach(h=>penSkip.add(h.id))}}
+  const penSkip=new Set();{const c0=retCfg();for(const w of PK()){const P=pensionFor(w,c0);for(const pt of P?.parts||[])if(pt.dc&&pt.type!=='lira')penHold(w,pt.pid).forEach(h=>penSkip.add(h.id))}}
   for(const h of S.holdings){const a=h.account||'';if(penSkip.has(h.id))continue;if(/FHSA/i.test(a)||/^Savings \(HISA\)/i.test(a)||/corporation|holdco|corp\b/i.test(a))continue;const v=hVal(h),isSafe=h.cls==='Cash / GIC / HISA',who=acctOwner(a);
     if(isSafe)safe+=v;else grow+=v;if(/\(unvested\)/i.test(a))unv+=v;
     const e=esopForAcct(a);
@@ -3382,7 +3401,7 @@ function retSim(c,{rOff=0,extra=0,start=null,attack:attackO=null,dfy:dfyO=null,s
   const pools=start!=null?null:retPools(),W=SOLO()?[A1]:[A1,A2],K=['rr','tf','nr'];
   const mixOk=c.__mix&&W.some(w=>K.some(k=>c.__mix[w]?.[k]>0)),B={};
   for(const w of W){B[w]={};for(const k of K)B[w][k]=start!=null?{g:start*(mixOk?(c.__mix[w][k]||0):(k==='rr'?.5:0)),s:0}:{...pools.B[w][k]}}
-  for(const w of W)if(PN[w]?.dc&&!PN[w].inPools)B[w].rr.g+=PN[w].balance;
+  for(const w of W)if(PN[w]?.dc)B[w].rr.g+=PN[w].poolBal||0;
   const bal=(w,k)=>B[w][k].g+B[w][k].s,tot=()=>W.reduce((a,w)=>a+K.reduce((b,k)=>b+bal(w,k),0),0);
   const take=(w,k,amt)=>{const o=B[w][k];const a1=Math.min(o.g,amt);o.g-=a1;const a2=Math.min(o.s,amt-a1);o.s-=a2;return a1+a2};
   const takeAll=(k,amt)=>{const tb=W.reduce((a,w)=>a+bal(w,k),0);if(tb<=0)return {[A1]:0,[A2]:0};const r={};for(const w of W)r[w]=take(w,k,amt*bal(w,k)/tb);return r};
@@ -3567,53 +3586,89 @@ function t4Pension(w){const by={};for(const s of S.slips||[]){if(s.person!==w||s
   const years=Object.values(by).filter(e=>e.pa>0||e.rpp>0).sort((a,b)=>a.y<b.y?-1:1);return {years,last:years[years.length-1]||null}}
 /* Pension funds held in Investments: an account with "Pension", "DC" or "RPP" in its name (a LIRA/LIF is separate: an old pension moved out). */
 const penAcct=a=>/\bpension\b|\bDC\b|\bRPP\b/i.test(a||'')&&!/\bLIRA\b|\bLIF\b/i.test(a||''),liraAcct=a=>/\bLIRA\b|\bLIF\b/i.test(a||'');
-const penHold=w=>(S.holdings||[]).filter(h=>h.pension===w||(penAcct(h.account)&&!h.pension&&acctOwner(h.account)===w));
+const penHold=(w,pid='main')=>(S.holdings||[]).filter(h=>pid==='main'?((h.pension===w&&(!h.penPlan||h.penPlan==='main'))||(penAcct(h.account)&&!h.pension&&acctOwner(h.account)===w)):(h.pension===w&&h.penPlan===pid));
 const liraHold=w=>(S.holdings||[]).filter(h=>liraAcct(h.account)&&acctOwner(h.account)===w);
 const PEN_TYPES=['db','dc','hybrid','lira'];
-function pensionFor(w,c){const cfg=(c.pension||{})[w]||{},T=t4Pension(w);if(cfg.off)return null;
-  const type=PEN_TYPES.includes(cfg.type)?cfg.type:(T.years.length?'dc':null);if(!type)return null;
-  const P=pensionPart(w,c,cfg,T,type==='hybrid'?'db':type==='lira'?'dc':type);if(type==='db'||type==='dc')return {...P,db:type==='db',dc:type==='dc',type};
-  if(type==='lira'){const lh=liraHold(w),held=lh.reduce((a,h)=>a+hVal(h),0);return {...P,type,dc:true,db:false,annual:0,balance:lh.length?Math.round(held):(cfg.balance!=null&&cfg.balance!==''?+cfg.balance:0),inInv:lh.length>0,inPools:lh.length>0}}
-  const D=pensionPart(w,c,cfg,T,'dc');return {...P,...D,type,db:true,dc:true}}
-function pensionPart(w,c,cfg,T,type){
+/* one plan */
+function planFor(w,c,cfg,pid){const main=pid==='main',T=main?t4Pension(w):{years:[],last:null};if(cfg.off)return null;
+  const type=PEN_TYPES.includes(cfg.type)?cfg.type:(main&&T.years.length?'dc':null);if(!type)return null;const gone=cfg.status==='left',part=t=>pensionPart(w,c,cfg,T,t,pid,gone);let P;
+  if(type==='db'||type==='dc')P={...part(type),db:type==='db',dc:type==='dc',type};
+  else if(type==='lira'){const lh=main?liraHold(w):[],held=lh.reduce((a,h)=>a+hVal(h),0);P={...part('dc'),type,dc:true,db:false,annual:0,balance:lh.length?Math.round(held):(cfg.balance!=null&&cfg.balance!==''?+cfg.balance:0),inInv:lh.length>0,inPools:lh.length>0}}
+  else P={...part('db'),...part('dc'),type,db:true,dc:true};
+  return {...P,pid,name:cfg.planName||cfg.name||'',status:gone?'left':'active'}}
+/* all of a person's plans added up (parts keeps each one) */
+function pensionFor(w,c){const m=(c.pension||{})[w]||{},L=[{id:'main',cfg:m},...(Array.isArray(m.others)?m.others:[]).map(o=>({id:o.id,cfg:o}))];
+  const parts=L.map(p=>planFor(w,c,p.cfg,p.id)).filter(Boolean);if(!parts.length)return null;
+  const dcs=parts.filter(p=>p.dc),dbs=parts.filter(p=>p.db),sum=(a,k)=>a.reduce((x,p)=>x+(+p[k]||0),0);
+  const agg={dc:dcs.length>0,db:dbs.length>0,balance:sum(dcs,'balance'),annual:sum(dcs,'annual'),annualAt:sum(dbs,'annualAt'),annualFull:sum(dbs,'annualFull'),earned:sum(dbs,'earned'),perYear:sum(dbs,'perYear'),
+    poolBal:dcs.filter(p=>!p.inPools).reduce((x,p)=>x+(+p.balance||0),0),invBal:dcs.filter(p=>p.inInv).reduce((x,p)=>x+(+p.balance||0),0),inInv:dcs.some(p=>p.inInv),parts};
+  if(parts.length===1)return {...parts[0],...agg};
+  return {...(parts.find(p=>p.pid==='main')||parts[0]),...agg,type:'multi',inPools:false,indexed:dbs.length?dbs.every(p=>p.indexed):false,normal:dbs[0]?.normal,red:dbs[0]?.red}}
+function pensionPart(w,c,cfg,T,type,pid='main',gone=false){
   const age0=(c.__age0||{[A1]:+c.age1,[A2]:+c.age2})[w],retAge=w===A1?+c.ret1:+c.ret2,left=Math.max(0,retAge-age0),r=retBlend(c)/100,Y0=new Date().getFullYear(),lastPA=T.last?.pa||0;
-  if(type==='dc'){const ph=penHold(w),held=ph.reduce((a,h)=>a+hVal(h),0);
+  if(type==='dc'){const ph=penHold(w,pid),held=ph.reduce((a,h)=>a+hVal(h),0);
     const balance=ph.length?Math.round(held):cfg.balance!=null&&cfg.balance!==''?+cfg.balance:Math.round(T.years.reduce((a,e)=>a+e.pa*Math.pow(1+r,Math.max(0,Y0-1-+e.y)),0));
-    const annual=cfg.annual!=null&&cfg.annual!==''?+cfg.annual:Math.max(lastPA,+cfg.myContrib||0);return {type,balance,annual,inInv:ph.length>0,src:cfg.src||(T.years.length?'t4':'manual'),T}}
-  const earned=cfg.earned!=null&&cfg.earned!==''?+cfg.earned:Math.round(T.years.reduce((a,e)=>a+(e.pa+600)/9,0)),perYear=cfg.perYear!=null&&cfg.perYear!==''?+cfg.perYear:(lastPA?Math.round((lastPA+600)/9):0);
+    const annual=gone?0:cfg.annual!=null&&cfg.annual!==''?+cfg.annual:Math.max(lastPA,+cfg.myContrib||0);return {type,balance,annual,inInv:ph.length>0,src:cfg.src||(T.years.length?'t4':'manual'),T}}
+  const earned=cfg.earned!=null&&cfg.earned!==''?+cfg.earned:Math.round(T.years.reduce((a,e)=>a+(e.pa+600)/9,0)),perYear=gone?0:cfg.perYear!=null&&cfg.perYear!==''?+cfg.perYear:(lastPA?Math.round((lastPA+600)/9):0);
   const normal=+(cfg.normalAge||65),red=cfg.reduction!=null&&cfg.reduction!==''?+cfg.reduction:3,full=earned+perYear*left,cut=Math.min(1,red/100*Math.max(0,normal-retAge));
   return {type,earned,perYear,normal,red,indexed:!!cfg.indexed,annualFull:Math.round(full),annualAt:Math.round(full*(1-cut)),src:cfg.src||(T.years.length?'t4':'manual'),T}}
 const PENQ={};let PENT=null;
-function setPension(w,patch){PENQ[w]={...(PENQ[w]||{}),...patch};clearTimeout(PENT);PENT=setTimeout(async()=>{const q={...PENQ};for(const k in PENQ)delete PENQ[k];const P={...penStore()};for(const [x,p] of Object.entries(q))P[x]={...(P[x]||{}),...p};try{await write('app/settings',{pension:P},true)}catch(e){}},400);
-  /* show it right away */S.settings={...(S.settings||{}),pension:{...penStore(),[w]:{...(penStore()[w]||{}),...patch}}};clearTimeout(retLiveT);retLiveT=setTimeout(()=>renderRetire(true),90)}
+const penApply=(P,w,pid,p)=>{const m={...(P[w]||{})};if(!pid||pid==='main')Object.assign(m,p);else m.others=(Array.isArray(m.others)?m.others:[]).map(o=>o.id===pid?{...o,...p}:o);P[w]=m};
+function setPension(w,patch,pid='main'){const key=w+'~'+pid;PENQ[key]={...(PENQ[key]||{}),...patch};clearTimeout(PENT);PENT=setTimeout(async()=>{const q={...PENQ};for(const k in PENQ)delete PENQ[k];const P={...penStore()};for(const [k,p] of Object.entries(q)){const i=k.lastIndexOf('~');penApply(P,k.slice(0,i),k.slice(i+1),p)}try{await write('app/settings',{pension:P},true)}catch(e){}},400);
+  /* show it right away */const L={...penStore()};penApply(L,w,pid,patch);S.settings={...(S.settings||{}),pension:L};clearTimeout(retLiveT);retLiveT=setTimeout(()=>renderRetire(true),90)}
 /* a DC statement's funds become holdings in "<name> Pension", replacing the last statement's.
    Prices come from the statement (these funds don't trade on an exchange). Your cost vs the employer's is split by value. */
 const penCls=nm=>/bond|income|fixed|money market|mortgage/i.test(nm)?'Bonds':/target|balanced|lifecycle|retirement 20|portfolio|growth fund|conservative|moderate/i.test(nm)?'All-in-one ETF':/canad/i.test(nm)?'Canadian stocks':/\bU\.?S\.?\b|american|s&p|nasdaq/i.test(nm)?'US stocks':/international|global|world|eafe|emerging|overseas/i.test(nm)?'International stocks':'Other';
-async function savePensionFunds(w,funds,bal,you,emp,asOf,plan){const acct=`${pname(w)} Pension`,old=penHold(w),tot=you+emp,list=funds.length?funds:[{name:'Pension balance',units:1,price:bal,value:bal}];
+const penNorm=t=>String(t||'').toLowerCase().replace(/[^a-z0-9 ]/g,' ').split(/\s+/).filter(x=>x.length>2&&!/^(the|plan|plans|pension|pensions|retirement|savings|group|registered|and|for|inc|ltd|limited|canada|canadian)$/.test(x));
+const penSame=(a,b)=>{const A=penNorm(a),B=penNorm(b);return !!A.length&&!!B.length&&A.some(x=>B.includes(x))};
+/* 'main', another plan's id, or 'new' when the name matches none of the person's named plans */
+function penMatch(w,nm){const m=penStore()[w]||{},mn=m.planName||m.employer||'';if(!nm)return 'main';
+  if(mn&&penSame(mn,nm))return 'main';const o=penOthers(w).find(x=>penSame(x.planName||x.name,nm));if(o)return o.id;
+  if(!mn&&!penOthers(w).length)return 'main';return 'new'}
+async function savePensionFunds(w,funds,bal,you,emp,asOf,plan,pid='main'){const acct=pid==='main'?`${pname(w)} Pension`:`${pname(w)} Pension (${String(plan||penName(w,pid)||'other').slice(0,30)})`,old=penHold(w,pid),tot=you+emp,list=funds.length?funds:[{name:'Pension balance',units:1,price:bal,value:bal}];
   const sum=list.reduce((a,f)=>a+(f.value||f.units*f.price),0)||1,keep=new Set();
   for(const f of list){const v=f.value||f.units*f.price,share=v/sum,ex=old.find(h=>(h.label||'').toLowerCase()===f.name.toLowerCase()),id=ex?.id||uid();keep.add(id);
     const units=f.units||(f.price?v/f.price:1),price=f.price||(f.units?v/f.units:v);
-    await write('holdings/'+id,{account:acct,pension:w,label:f.name,ticker:'',units:Math.round(units*10000)/10000,price:Math.round(price*10000)/10000,cost:tot?Math.round(tot*share*100)/100:0,mine:tot?Math.round(you*share*100)/100:null,currency:'CAD',market:'Manual',cls:penCls(f.name),priceAsOf:asOf||todayStr(),note:`From ${plan||'pension'} statement${asOf?' ('+asOf+')':''}`},!!ex)}
+    await write('holdings/'+id,{account:acct,pension:w,penPlan:pid,label:f.name,ticker:'',units:Math.round(units*10000)/10000,price:Math.round(price*10000)/10000,cost:tot?Math.round(tot*share*100)/100:0,mine:tot?Math.round(you*share*100)/100:null,currency:'CAD',market:'Manual',cls:penCls(f.name),priceAsOf:asOf||todayStr(),note:`From ${plan||'pension'} statement${asOf?' ('+asOf+')':''}`},!!ex)}
   for(const h of old)if(!keep.has(h.id)&&h.pension===w)await db.doc('holdings/'+h.id).delete();
-  await savePension(w,{balance:'',src:'statement',asOf:asOf||todayStr()})}
+  await savePlan(w,pid,{balance:'',src:'statement',asOf:asOf||todayStr()})}
 /* the balance part of a pension (DC, the DC part of a hybrid, a LIRA) */
-function penDCHTML(w,P,cfg,c,inp){const lira=P.type==='lira',ph=lira?liraHold(w):penHold(w);
+function penDCHTML(w,P,cfg,c,inp){const lira=P.type==='lira',ph=lira?(P.pid==='main'?liraHold(w):[]):penHold(w,P.pid||'main');
   const where=P.inInv?`<p class="small muted" style="margin:4px 0">From ${ph.length} holding${ph.length===1?'':'s'} in Investments (${esc([...new Set(ph.map(h=>h.account))].join(', '))}), counted once.</p>`:'';
   if(lira)return `<p class="small" style="margin:4px 0">About <b>${$m(P.balance)}</b>, locked in until 55 (then it can become a LIF paying an income). Nothing more goes in.</p>${where}${P.inInv?'':`<div class="grid g2">${inp('balance','LIRA balance now $',cfg.balance,1,P.balance)}</div><p class="small muted" style="margin:4px 0">Or add its statement under Investments to track the funds.</p>`}`;
   return `<p class="small" style="margin:4px 0">${!cfg.type||cfg.type==='unsure'?'Not sure which plan: counted as a <b>balance</b> (the lower, safer estimate). ':''}${P.db?'<b>Balance part:</b> about':'About'} <b>${$m(P.balance)}</b> now, with <b>${$m(P.annual)}/yr</b> going in until ${esc(pname(w))} retires.</p>${where}<div class="grid g2">${P.inInv?'':inp('balance','Balance now $ (from statement)',cfg.balance,1,P.balance)}${inp('annual','Going in per year $ (you + employer)',cfg.annual,1,P.annual)}</div>`}
-function pensionHTML(c){const card=w=>{const P=pensionFor(w,c),cfg=(c.pension||{})[w]||{},T=t4Pension(w),inp=(k,label,v,step=1,ph='')=>`<label class="small" style="display:block;margin:6px 0">${label}<input type="number" step="any" inputmode="decimal" data-pk="${w}.${k}" value="${v??''}" placeholder="${ph!==''?'estimate: '+Math.round(ph):''}" style="margin-top:2px"></label>`;
-    const t4=T.years.length?`From your T4s: ${T.years.map(e=>`${e.y} PA ${$m(e.pa)}${e.rpp?' (you paid '+$m(e.rpp)+')':''}`).join(' · ')}${T.last?.reg?` · plan no. ${esc(T.last.reg)}`:''}`:'No pension amounts on your T4s yet (box 52).';
-    return `<div class="drow" style="--k:${pcolor(w)}"><div class="row"><b>${esc(pname(w))}</b><select data-pk="${w}.type" style="max-width:220px"><option value="unsure" ${!cfg.type||cfg.type==='unsure'?'selected':''}>Plan type: not sure</option><option value="dc" ${cfg.type==='dc'?'selected':''}>Defined contribution (a balance)</option><option value="db" ${cfg.type==='db'?'selected':''}>Defined benefit (a set pension)</option><option value="hybrid" ${cfg.type==='hybrid'?'selected':''}>Hybrid (both parts)</option><option value="lira" ${cfg.type==='lira'?'selected':''}>Old pension moved to a LIRA</option><option value="none" ${cfg.off?'selected':''}>No workplace pension</option></select></div>
-     <p class="small muted" style="margin:4px 0">${esc(t4)}</p>
-     ${cfg.off?'':!P?'<p class="small">Add a T4 or your pension statement to include it.</p>':P.dc&&!P.db?penDCHTML(w,P,cfg,c,inp)
-      :`${P.dc?penDCHTML(w,P,cfg,c,inp):''}<p class="small" style="margin:4px 0">${P.dc?'<b>Defined benefit part:</b> about':'About'} <b>${$m(P.annualAt)}/yr</b> from age ${w===A1?c.ret1:c.ret2}${P.annualAt<P.annualFull?` (${$m(P.annualFull)} at ${P.normal}, cut ${P.red}%/yr for retiring early)`:''}${P.indexed?', rising with inflation':', not indexed (shrinks with inflation)'}.</p><div class="grid g2">${inp('earned','Pension earned so far $/yr',cfg.earned,1,P.earned)}${inp('perYear','Added each year $/yr',cfg.perYear,1,P.perYear)}${inp('normalAge','Normal retirement age',cfg.normalAge??65)}${inp('reduction','Early reduction %/yr',cfg.reduction??3,0.5)}</div><label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-pk="${w}.indexed" ${cfg.indexed?'checked':''} style="width:18px;min-height:0">Rises with inflation</label>`}
-     ${(!cfg.type||cfg.type==='unsure')&&!cfg.typeAsked&&(+cfg.myContrib||P)&&!cfg.off?`<p class="small" style="margin:6px 0"><b>${esc(cfg.planName||pposs(w)+' pension')}:</b> which kind is it? <button type="button" class="lbtn" data-pentype="db" data-penw="${esc(w)}">Defined benefit</button><button type="button" class="lbtn" data-pentype="dc" data-penw="${esc(w)}">Defined contribution</button><button type="button" class="lbtn" data-pentype="hybrid" data-penw="${esc(w)}">Hybrid</button><button type="button" class="lbtn" data-pentype="unsure" data-penw="${esc(w)}">Not sure</button></p>`:''}
+const penSum=P=>P.db&&P.dc?$m(P.balance)+' + '+$m(P.annualAt)+'/yr':P.db?$m(P.annualAt)+'/yr':$m(P.balance);
+function pensionHTML(c){
+  /* one plan's block: pid 'main' is the person's first plan; others live in .others[] */
+  const block=(w,pid)=>{const main=pid==='main',cfg=penCfg(w,pid),P=planFor(w,c,cfg,pid),T=main?t4Pension(w):{years:[]},key=main?w:`${w}~${pid}`,gone=cfg.status==='left',
+      inp=(k,label,v,step=1,ph='')=>`<label class="small" style="display:block;margin:6px 0">${label}<input type="number" step="any" inputmode="decimal" data-pk="${key}.${k}" value="${v??''}" placeholder="${ph!==''?'estimate: '+Math.round(ph):''}" style="margin-top:2px"></label>`;
+    const sel=(k,opts,v)=>`<select data-pk="${key}.${k}" style="max-width:220px">${opts.map(([val,lab])=>`<option value="${val}" ${v===val?'selected':''}>${lab}</option>`).join('')}</select>`;
+    const typeSel=sel('type',[['unsure','Plan type: not sure'],['dc','Defined contribution (a balance)'],['db','Defined benefit (a set pension)'],['hybrid','Hybrid (both parts)'],['lira','Old pension moved to a LIRA'],...(main?[['none','No workplace pension']]:[])],cfg.off?'none':(cfg.type||'unsure'));
+    const stSel=sel('status',[['active','Active (still there)'],['left','Left this job']],gone?'left':'active');
+    const t4=main?(T.years.length?`From your T4s: ${T.years.map(e=>`${e.y} PA ${$m(e.pa)}${e.rpp?' (you paid '+$m(e.rpp)+')':''}`).join(' · ')}${T.last?.reg?` · plan no. ${esc(T.last.reg)}`:''}`:'No pension amounts on your T4s yet (box 52).'):'';
+    const nm=cfg.planName||cfg.name||'';
+    return `<div class="penplan"${main?'':' style="border-top:1px dashed var(--line,rgba(127,127,127,.3));margin-top:10px;padding-top:10px"'}>
+     <div class="row" style="flex-wrap:wrap;gap:6px"><input type="text" data-pk="${key}.planName" value="${esc(nm)}" placeholder="${main?'Plan name (e.g. from the statement)':'Plan name'}" maxlength="60" style="flex:1 1 160px;min-width:0">${typeSel}${cfg.off?'':stSel}${main?'':`<button type="button" class="lbtn" data-penrm="${esc(w)}~${esc(pid)}">Remove</button>`}</div>
+     ${gone&&!cfg.off?`<label class="small" style="display:block;margin:6px 0">Year you left<input type="number" step="1" inputmode="numeric" data-pk="${key}.leftYear" value="${cfg.leftYear??''}" style="margin-top:2px;max-width:120px"></label>`:''}
+     ${main?`<p class="small muted" style="margin:4px 0">${esc(t4)}</p>`:''}
+     ${cfg.off?'':!P?`<p class="small">${main?'Add a T4 or your pension statement to include it.':'Pick the plan type, or add its statement.'}</p>`:P.dc&&!P.db?penDCHTML(w,P,cfg,c,inp)
+      :`${P.dc?penDCHTML(w,P,cfg,c,inp):''}<p class="small" style="margin:4px 0">${P.dc?'<b>Defined benefit part:</b> about':'About'} <b>${$m(P.annualAt)}/yr</b> from age ${w===A1?c.ret1:c.ret2}${P.annualAt<P.annualFull?` (${$m(P.annualFull)} at ${P.normal}, cut ${P.red}%/yr for retiring early)`:''}${P.indexed?', rising with inflation':', not indexed (shrinks with inflation)'}${gone?'. Nothing more is added since leaving':''}.</p><div class="grid g2">${inp('earned','Pension earned so far $/yr',cfg.earned,1,P.earned)}${gone?'':inp('perYear','Added each year $/yr',cfg.perYear,1,P.perYear)}${inp('normalAge','Normal retirement age',cfg.normalAge??65)}${inp('reduction','Early reduction %/yr',cfg.reduction??3,0.5)}</div><label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-pk="${key}.indexed" ${cfg.indexed?'checked':''} style="width:18px;min-height:0">Rises with inflation</label>`}
+     ${main&&(!cfg.type||cfg.type==='unsure')&&!cfg.typeAsked&&(+cfg.myContrib||P)&&!cfg.off?`<p class="small" style="margin:6px 0"><b>${esc(cfg.planName||pposs(w)+' pension')}:</b> which kind is it? <button type="button" class="lbtn" data-pentype="db" data-penw="${esc(w)}">Defined benefit</button><button type="button" class="lbtn" data-pentype="dc" data-penw="${esc(w)}">Defined contribution</button><button type="button" class="lbtn" data-pentype="hybrid" data-penw="${esc(w)}">Hybrid</button><button type="button" class="lbtn" data-pentype="unsure" data-penw="${esc(w)}">Not sure</button></p>`:''}
      ${+cfg.myContrib?`<p class="small muted" style="margin:4px 0">${esc(pname(w))} puts in ${$m(+cfg.myContrib)}/yr (pay stub${cfg.myContribAsOf?', '+esc(cfg.myContribAsOf):''}).</p>`:''}
-     ${!cfg.off?(()=>{const kf=(S.files||[]).filter(f=>f.kind==='Pension & pay'&&(f.person||A1)===w).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,3);return kf.length?`<p class="small" style="margin:6px 0">In Your documents: ${kf.map(f=>`<button type="button" class="lbtn" data-penreread="${esc(f.id)}">Read ${esc(f.name.length>28?f.name.slice(0,26)+'…':f.name)} again</button>`).join(' ')}</p>`:''})():''}
-     ${P&&!cfg.off&&!penFresh(cfg)?`<p class="pennudge">${cfg.src==='statement'?`The last pension statement is from ${esc(cfg.asOf||'over a year ago')}.`:`This is an estimate from ${T.years.length?'T4s':''}${T.years.length&&+cfg.myContrib?' and ':''}${+cfg.myContrib?'pay stubs':''}${!T.years.length&&!+cfg.myContrib?'what you typed':''}.`} Add ${esc(pname(w))}'s latest pension statement for an accurate number.</p>`:cfg.src==='statement'?`<p class="small muted" style="margin:4px 0">✅ From your pension statement${cfg.asOf?' ('+esc(cfg.asOf)+')':''}.</p>`:''}</div>`};
+     ${P&&!cfg.off&&!penFresh(cfg)?`<p class="pennudge">${cfg.src==='statement'?`The last statement for this plan is from ${esc(cfg.asOf||'over a year ago')}.`:`This is an estimate from ${T.years.length?'T4s':''}${T.years.length&&+cfg.myContrib?' and ':''}${+cfg.myContrib?'pay stubs':''}${!T.years.length&&!+cfg.myContrib?'what you typed':''}.`} Add ${main&&!nm&&!penOthers(w).length?esc(pposs(w))+' latest':'the latest'} pension statement for an accurate number.</p>`:cfg.src==='statement'?`<p class="small muted" style="margin:4px 0">✅ From the pension statement${cfg.asOf?' ('+esc(cfg.asOf)+')':''}.</p>`:''}</div>`};
+  const card=w=>{const P=pensionFor(w,c),m=penStore()[w]||{};
+    return `<div class="drow" style="--k:${pcolor(w)}"><div class="row"><b>${esc(pname(w))}</b><span class="small muted">${P?penSum(P):''}</span></div>
+     ${block(w,'main')}${m.off?'':penOthers(w).map(o=>block(w,o.id)).join('')}
+     ${m.off?'':`<div class="penaddrow" style="margin-top:8px"><button type="button" class="lbtn" data-penadd="${esc(w)}">+ Add a pension plan</button>
+      <div class="penaddf" data-penaddf="${esc(w)}" hidden style="margin-top:6px"><div class="grid g2"><label class="small">Plan name<input type="text" data-pnew="name" maxlength="60" placeholder="e.g. HOOPP, old employer plan"></label>
+       <label class="small">Type<select data-pnew="type"><option value="db">Defined benefit (a set pension)</option><option value="dc">Defined contribution (a balance)</option><option value="hybrid">Hybrid (both parts)</option><option value="lira">Old pension moved to a LIRA</option></select></label>
+       <label class="small">Status<select data-pnew="status"><option value="active">Active (still there)</option><option value="left">Left this job</option></select></label>
+       <label class="small">Year left (if left)<input type="number" step="1" inputmode="numeric" data-pnew="leftYear"></label></div>
+       <div class="row" style="justify-content:flex-start;gap:8px;margin-top:6px"><button type="button" class="go" data-penaddgo="${esc(w)}">Add plan</button><button type="button" class="lbtn" data-penaddx="${esc(w)}">Cancel</button><span class="small muted">Or add its statement below and it's filled in for you.</span></div></div></div>`}
+     ${!m.off?(()=>{const kf=(S.files||[]).filter(f=>f.kind==='Pension & pay'&&(f.person||A1)===w).sort((a,b)=>(b.at||0)-(a.at||0)).slice(0,3);return kf.length?`<p class="small" style="margin:6px 0">In Your documents: ${kf.map(f=>`<button type="button" class="lbtn" data-penreread="${esc(f.id)}">Read ${esc(f.name.length>28?f.name.slice(0,26)+'…':f.name)} again</button>`).join(' ')}</p>`:''})():''}</div>`};
 /* a statement counts as recent for 15 months */
 function penFresh(cfg){if(cfg.src!=='statement')return false;const d=Date.parse(cfg.asOf||'');return !isNaN(d)&&Date.now()-d<=456*864e5}
-  return `<details class="acc" data-acck="retpen" ${openAcc.has('retpen')?'open':''} style="margin-top:8px"><summary><b>Workplace pensions</b> <span class="small muted">${PK().map(w=>{const P=pensionFor(w,c);return P?`${esc(pname(w))}: ${P.db&&P.dc?$m(P.balance)+' + '+$m(P.annualAt)+'/yr':P.db?$m(P.annualAt)+'/yr':$m(P.balance)}`:''}).filter(Boolean).join(' · ')||'none yet'}</span></summary>
+  return `<details class="acc" data-acck="retpen" ${openAcc.has('retpen')?'open':''} style="margin-top:8px"><summary><b>Workplace pensions</b> <span class="small muted">${PK().map(w=>{const P=pensionFor(w,c);return P?`${esc(pname(w))}: ${penSum(P)}`:''}).filter(Boolean).join(' · ')||'none yet'}</span></summary>
    ${PK().map(card).join('')}
    <div class="penwhich"><div class="pw best"><b>Best: annual pension statement</b>What the pension is worth, plan type and the employer's share</div><div class="pw"><b>Pay stub</b>Your contribution each pay and take-home pay only</div></div>
    <div class="row" style="margin-top:8px"><label class="small">Whose document<select id="penWho" style="margin-top:2px">${peopleOpts()}</select></label>
@@ -3632,14 +3687,14 @@ document.addEventListener('click',async e=>{const b=e.target.closest?.('[data-pe
 function applyPensionDoc(w,r,name,auto){const msg=$('#penMsg')||{set textContent(v){},set innerHTML(v){}},n=v=>v==null||v===''?null:+String(v).replace(/[^0-9.-]/g,'');
   /* automatic re-read: only offer the funds, and only from a pension statement that lists them */
   if(auto){if(!/pension/i.test(r.docType||''))return 'not-statement';const funds=(Array.isArray(r.funds)?r.funds:[]).map(f=>({name:String(f?.name||'').trim().slice(0,60),units:n(f?.units)||0,price:n(f?.price)||0,value:n(f?.value)||0})).filter(f=>f.name&&(f.value||f.units*f.price));
-    if(!funds.length)return 'no-funds';const bal=n(r.dcBalance)||funds.reduce((a,f)=>a+(f.value||f.units*f.price),0),asOf=String(r.asOf||todayStr()).slice(0,10);
+    if(!funds.length)return 'no-funds';const apid=penMatch(w,String(r.pensionPlanName||r.employer||'').trim());if(apid==='new')return 'no-funds';const bal=n(r.dcBalance)||funds.reduce((a,f)=>a+(f.value||f.units*f.price),0),asOf=String(r.asOf||todayStr()).slice(0,10);
     propose(`Found ${funds.length} fund${funds.length===1?'':'s'} in ${pposs(w)} pension statement`,`From ${name}${asOf?' ('+asOf+')':''}, already in Your documents. Add them to Investments, so the pension shows what it's invested in and is counted once. This read didn't count toward Warren's monthly limit.`,
-      [{label:`${pname(w)}: pension funds in Investments`,from:'none',to:`${funds.length} fund${funds.length===1?'':'s'}, ${$m(bal)}`,fmt:'text',apply:async()=>{await savePensionFunds(w,funds,bal,n(r.employeeContribTotal)||0,n(r.employerContribTotal)||0,asOf,r.pensionPlanName||r.employer||'')}}],'goals',()=>{setTimeout(()=>renderRetire(),300)});return 'offered'}
+      [{label:`${pname(w)}: pension funds in Investments`,from:'none',to:`${funds.length} fund${funds.length===1?'':'s'}, ${$m(bal)}`,fmt:'text',apply:async()=>{await savePensionFunds(w,funds,bal,n(r.employeeContribTotal)||0,n(r.employerContribTotal)||0,asOf,r.pensionPlanName||r.employer||'',apid)}}],'goals',()=>{setTimeout(()=>renderRetire(),300)});return 'offered'}
   if(/paystub/i.test(r.docType)){const per={weekly:52,biweekly:26,semimonthly:24,monthly:12}[String(r.payFrequency||'').toLowerCase()]||26,net=n(r.netPay),pd=n(r.pensionDeduction),ytd=n(r.pensionYTD),ed=n(r.esopDeduction);
     const when=r.payDate&&/^\d{4}-\d{2}-\d{2}$/.test(r.payDate)?new Date(r.payDate+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'}):'';
     const items=[],c=retCfg(),cur=(c.pension||{})[w]||{},esop=(S.esop||[]).find(e=>e.person===w);
     if(net){const mo=Math.round(net*per/12),was=+(S.settings?.income?.[w]||0);if(Math.abs(mo-was)>=5)items.push({label:`${pname(w)}'s take-home a month (${$m(net)} × ${per} pays ÷ 12)`,from:was,to:mo,fmt:'money',apply:async()=>{if(typeof saveBudgetChange==='function')await saveBudgetChange({income:{...(S.settings?.income||{}),[w]:mo}});else await write('app/settings',{income:{...(S.settings?.income||{}),[w]:mo}},true)}})}
-    if(pd>0){const yr=Math.round(pd*per);items.push({label:`${pname(w)}'s pension contribution (${$m(pd)} a pay${ytd?`, ${$m(ytd)} so far this year`:''})`,from:+cur.myContrib||0,to:yr,fmt:'money',apply:async()=>{await savePension(w,{myContrib:yr,myContribAsOf:r.payDate||todayStr(),...(r.pensionPlanName?{planName:String(r.pensionPlanName).slice(0,60)}:{})})}})}
+    if(pd>0){const yr=Math.round(pd*per);items.push({label:`${pname(w)}'s pension contribution (${$m(pd)} a pay${ytd?`, ${$m(ytd)} so far this year`:''})`,from:+cur.myContrib||0,to:yr,fmt:'money',apply:async()=>{await savePlan(w,penActive(w),{myContrib:yr,myContribAsOf:r.payDate||todayStr(),...(r.pensionPlanName?{planName:String(r.pensionPlanName).slice(0,60)}:{})})}})}
     if(ed>0&&esop)items.push({label:`${pname(w)}'s share plan deduction (a pay)`,from:+esop.stubPerPay||0,to:Math.round(ed*100)/100,fmt:'money',apply:async()=>{await write('esop/'+esop.id,{stubPerPay:Math.round(ed*100)/100,stubAsOf:r.payDate||todayStr()},true)}});
     const done=[net?'take-home pay':'',pd>0?'pension contribution':'',ed>0&&esop?'share plan deduction':''].filter(Boolean);
     const needType=pd>0&&(!cur.type||cur.type==='unsure');PENTYPE={w,plan:r.pensionPlanName||''};
@@ -3649,24 +3704,32 @@ function applyPensionDoc(w,r,name,auto){const msg=$('#penMsg')||{set textContent
     msg.innerHTML=`Pay stub read${when?' ('+esc(when)+')':''}. Review: ${esc(done.join(', '))}.${typeAsk}${tail}`;
     propose(`From ${pname(w)}'s pay stub${when?' ('+when+')':''}`,`${name}. Gross ${$m(n(r.grossPay)||0)}, net ${$m(net||0)} per pay. A pay stub can't tell what the pension is worth: that comes from the annual pension statement.`,items,'plan');return}
   if(!/pension/i.test(r.docType)){msg.textContent='That doesn\'t look like a pension statement or paystub. It was still saved in Your documents.';return}
-  const type=/^hybrid/i.test(r.planType)?'hybrid':/^DB/i.test(r.planType)?'db':/^DC/i.test(r.planType)?'dc':null,c=retCfg(),cur=(c.pension||{})[w]||{},P=pensionFor(w,c),pend={src:'statement',asOf:String(r.asOf||todayStr()).slice(0,10)};
-  const save=async()=>{await savePension(w,{...pend})};
-  const items=[],add=(k,label,from,to,fmt='money')=>{if(to==null||isNaN(to))return;items.push({label,from,to,fmt,apply:async()=>{pend[k]=to;await save()}})};
-  if(type)add('type',`${pname(w)}: plan type`,cur.type||'not sure',type,'text');
+  const type=/^hybrid/i.test(r.planType)?'hybrid':/^DB/i.test(r.planType)?'db':/^DC/i.test(r.planType)?'dc':null,c=retCfg(),pend={src:'statement',asOf:String(r.asOf||todayStr()).slice(0,10)};
+  /* which of this person's plans the statement is for (by the plan name on it); a new name can become a new plan */
+  const nm=String(r.pensionPlanName||r.employer||'').trim().slice(0,60);let pid=penMatch(w,nm);
+  if(pid==='new'){const mn=penName(w,'main')||'the current plan';pid=confirm(`This statement is for "${nm}".\n\nOK: add it as a new pension plan for ${pname(w)}.\nCancel: it's an update to ${mn}.`)?'new':'main'}
+  const cur=pid==='new'?{}:penCfg(w,pid),P=pid==='new'?null:planFor(w,c,cur,pid),PL=nm&&(pid!=='main'||penOthers(w).length)?`${pname(w)} · ${nm}`:pname(w);
+  if(nm&&!cur.planName)pend.planName=nm;let made=null;
+  const ensure=async()=>{if(pid==='new'&&!made)made=await addPlan(w,{name:nm||'Pension plan',planName:nm||'Pension plan',status:'active',...pend});return made||pid};
+  const save=async()=>{const id=await ensure();await savePlan(w,id,{...pend})};
+  const items=[],add=(k,label,from,to,fmt='money')=>{if(to==null||(fmt!=='text'&&isNaN(to)))return;items.push({label,from,to,fmt,apply:async()=>{pend[k]=to;await save()}})};
+  if(type)add('type',`${PL}: plan type`,cur.type||'not sure',type,'text');
   const t=type||P?.type;
-  if(t==='db'||t==='hybrid'){add('earned',`${pname(w)}: pension earned so far ($/yr)`,P?.earned??0,n(r.earnedAnnualPension));add('perYear',`${pname(w)}: added each year ($/yr)`,P?.perYear??0,n(r.addedThisYear)||null);add('normalAge',`${pname(w)}: normal retirement age`,cur.normalAge??65,n(r.normalRetirementAge)||null,'num');
-    if(r.earlyReductionPctPerYear!=null)add('reduction',`${pname(w)}: early reduction %/yr`,cur.reduction??3,n(r.earlyReductionPctPerYear),'num');if(r.indexed!=null)items.push({label:`${pname(w)}: rises with inflation`,from:cur.indexed?'yes':'no',to:r.indexed?'yes':'no',fmt:'text',apply:async()=>{pend.indexed=!!r.indexed;await save()}})}
+  if(t==='db'||t==='hybrid'){add('earned',`${PL}: pension earned so far ($/yr)`,P?.earned??0,n(r.earnedAnnualPension));add('perYear',`${PL}: added each year ($/yr)`,P?.perYear??0,n(r.addedThisYear)||null);add('normalAge',`${PL}: normal retirement age`,cur.normalAge??65,n(r.normalRetirementAge)||null,'num');
+    if(r.earlyReductionPctPerYear!=null)add('reduction',`${PL}: early reduction %/yr`,cur.reduction??3,n(r.earlyReductionPctPerYear),'num');if(r.indexed!=null)items.push({label:`${PL}: rises with inflation`,from:cur.indexed?'yes':'no',to:r.indexed?'yes':'no',fmt:'text',apply:async()=>{pend.indexed=!!r.indexed;await save()}})}
   if(t!=='db'){const funds=(Array.isArray(r.funds)?r.funds:[]).map(f=>({name:String(f?.name||'').trim().slice(0,60),units:n(f?.units)||0,price:n(f?.price)||0,value:n(f?.value)||0})).filter(f=>f.name&&(f.value||f.units*f.price));
     const bal=n(r.dcBalance)||funds.reduce((a,f)=>a+(f.value||f.units*f.price),0)||null;
-    if(funds.length||bal){const old=penHold(w),you=n(r.employeeContribTotal)||0,emp=n(r.employerContribTotal)||0;
-      items.push({label:`${pname(w)}: pension funds in Investments`,from:old.length?`${old.length} holding${old.length===1?'':'s'}, ${$m(old.reduce((a,h)=>a+hVal(h),0))}`:'none',to:funds.length?`${funds.length} fund${funds.length===1?'':'s'}, ${$m(bal)}`:`one balance line, ${$m(bal)}`,fmt:'text',apply:async()=>{await savePensionFunds(w,funds,bal,you,emp,pend.asOf,r.pensionPlanName||r.employer||'')}})}
-    const yr=(n(r.employeeContribYear)||0)+(n(r.employerContribYear)||0);if(yr)add('annual',`${pname(w)}: going in per year`,P?.annual??0,yr)}
+    if(funds.length||bal){const old=pid==='new'?[]:penHold(w,pid),you=n(r.employeeContribTotal)||0,emp=n(r.employerContribTotal)||0;
+      items.push({label:`${PL}: pension funds in Investments`,from:old.length?`${old.length} holding${old.length===1?'':'s'}, ${$m(old.reduce((a,h)=>a+hVal(h),0))}`:'none',to:funds.length?`${funds.length} fund${funds.length===1?'':'s'}, ${$m(bal)}`:`one balance line, ${$m(bal)}`,fmt:'text',apply:async()=>{const id=await ensure();await savePensionFunds(w,funds,bal,you,emp,pend.asOf,nm,id)}})}
+    const yr=(n(r.employeeContribYear)||0)+(n(r.employerContribYear)||0);if(yr)add('annual',`${PL}: going in per year`,P?.annual??0,yr)}
   if(!items.length){msg.textContent='Read the statement, but found no amounts to update.';return}
-  msg.textContent='Pension statement read. Review the suggested changes.';propose(`Update ${pname(w)}'s pension from the statement?`,`From ${name}${r.employer?' ('+r.employer+')':''}. These replace the T4 estimate.`,items,'goals',()=>{setTimeout(()=>renderRetire(),300)})}
-document.addEventListener('change',async e=>{const k=e.target.dataset?.pk;if(k){const [w,f]=k.split('.');
-    if(f==='type'){setPension(w,e.target.value==='none'?{off:true}:{off:false,type:e.target.value})}
-    else if(f==='indexed')setPension(w,{indexed:e.target.checked});
-    else setPension(w,{[f]:e.target.value===''?null:+e.target.value,...(f==='balance'||f==='earned'?{src:'manual'}:{})});
+  msg.textContent='Pension statement read. Review the suggested changes.';propose(pid==='new'?`Add ${nm||'a pension plan'} for ${pname(w)}?`:`Update ${PL==pname(w)?pposs(w)+' pension':PL} from the statement?`,`From ${name}${r.employer?' ('+r.employer+')':''}. These replace the T4 estimate.`,items,'goals',()=>{setTimeout(()=>renderRetire(),300)})}
+document.addEventListener('change',async e=>{const k=e.target.dataset?.pk;if(k){const dot=k.lastIndexOf('.'),wp=k.slice(0,dot),f=k.slice(dot+1),ti=wp.indexOf('~'),w=ti<0?wp:wp.slice(0,ti),pid=ti<0?'main':wp.slice(ti+1);
+    if(f==='type'){setPension(w,e.target.value==='none'?{off:true}:{off:false,type:e.target.value},pid)}
+    else if(f==='indexed')setPension(w,{indexed:e.target.checked},pid);
+    else if(f==='planName')setPension(w,{planName:String(e.target.value||'').trim().slice(0,60),...(pid==='main'?{}:{name:String(e.target.value||'').trim().slice(0,60)})},pid);
+    else if(f==='status')setPension(w,{status:e.target.value==='left'?'left':'active'},pid);
+    else setPension(w,{[f]:e.target.value===''?null:+e.target.value,...(f==='balance'||f==='earned'?{src:'manual'}:{})},pid);
     setTimeout(()=>renderRetire(),20);return}
   if(e.target.id==='penIn'){for(const f of e.target.files)await readPensionDoc(f);e.target.value=''}});
 
@@ -4406,7 +4469,7 @@ const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
 function dataCounts(){const D=myDocs(),pre=dataPrefix(),n=re=>Object.keys(D).filter(k=>re.test(k.slice(pre.length))).length;
   const tx=Object.entries(D).filter(([k])=>/^txns\//.test(k.slice(pre.length))).reduce((a,[,v])=>a+((v?.items)||[]).length,0);
   return {docs:Object.keys(D).length,tx,months:n(/^txns\//),debts:n(/^debts\//),accounts:n(/^accounts\//),files:n(/^files\//),holdings:n(/^holdings\//)}}
-function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-18a',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
+function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-18c',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
   saveBlob(`ctrlfin-${CORP?PROFILE:'household'}-${dataStamp()}.json`,JSON.stringify(out,null,1),'application/json');toast('Downloaded your data')}
 /* Minimal .xlsx writer (no library): stored zip + SpreadsheetML. Numbers stay numbers; amounts get a money format. */
 const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
