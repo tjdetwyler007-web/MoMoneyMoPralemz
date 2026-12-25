@@ -1749,7 +1749,12 @@ function openHold(h){HEDIT=h?{...h}:{};holdHelpInit();const acc=[...new Set([...
   $('#hfCls').innerHTML=ACLS.map(a=>`<option ${a===(h?.cls||'All-in-one ETF')?'selected':''}>${esc(a)}</option>`).join('');
   $('#hfTicker').value=h?.ticker||'';$('#hfUnits').value=h?.units||'';$('#hfPrice').value=h?.price||'';$('#hfPaid').value=h?.paid||'';$('#hfCost').value=h?.cost||'';$('#hfDel').hidden=!h;
   document.querySelectorAll('#holdDlg .ihelp').forEach(x=>x.hidden=true);holdNote();$('#holdDlg').showModal()}
-async function saveHold(){const g=id=>$('#'+id).value,old=HEDIT||{},d={account:g('hfAcct'),ticker:g('hfTicker').toUpperCase().trim(),market:g('hfMkt'),cls:g('hfCls'),units:+g('hfUnits')||0,price:g('hfCls')==='Cash / GIC / HISA'?0:+g('hfPrice')||0,paid:+g('hfPaid')||null,cost:+g('hfCost')||0};if(d.market==='US'&&!old.currency)d.currency='USD';if(d.market==='TSX'&&old.market==='US'&&old.currency==='USD')d.currency='CAD';
+let SAVING=false;
+async function saveHold(){if(SAVING)return;const g=id=>$('#'+id).value,old=HEDIT||{},d={account:g('hfAcct'),ticker:g('hfTicker').toUpperCase().trim(),market:g('hfMkt'),cls:g('hfCls'),units:+g('hfUnits')||0,price:g('hfCls')==='Cash / GIC / HISA'?0:+g('hfPrice')||0,paid:+g('hfPaid')||null,cost:+g('hfCost')||0};if(d.market==='US'&&!old.currency)d.currency='USD';if(d.market==='TSX'&&old.market==='US'&&old.currency==='USD')d.currency='CAD';
+  /* a name typed instead of a ticker: offer the right one before saving (Cancel keeps what was typed) */
+  if(d.ticker&&d.ticker!==old.ticker&&d.cls!=='Cash / GIC / HISA'&&!/^[A-Z]{2,4}\d{3,}$/.test(d.ticker)&&!SAVING){SAVING=true;try{const b=tickBase(d.ticker),al=d.market==='US'?null:stockAlias(d.ticker);let m=al&&tickBase(al.symbol)!==b?al:null;
+      if(!al&&window.OMP?.search){const r=await Promise.race([OMP.search(d.ticker),new Promise(z=>setTimeout(()=>z(null),4000))]),L=rankQuotes(d.ticker,r?.quotes);if(L.length&&!L.some(q=>tickBase(q.symbol)===b))m=L[0]}
+      if(m&&confirm(`Did you mean ${m.name} (${m.symbol})?\n\nOK: use ${m.symbol}.\nCancel: keep ${d.ticker}.`)){d.ticker=m.symbol.replace(/\.(TO|V|NE|CN)$/,'');d.market=mktOf(m.symbol);d.currency=d.market==='US'?'USD':'CAD'}}catch(e){}finally{SAVING=false}}
   try{const id=old.id||uid();await write('holdings/'+id,d,!!old.id);$('#holdDlg').close();toast(old.id?'Holding saved':'Holding added');setTimeout(snapValue,300);if(d.ticker&&d.cls!=='Cash / GIC / HISA'&&(d.ticker!==old.ticker||!d.price))updatePrices(true)}catch(e){toast('Could not save. Try again')}}
 document.addEventListener('click',async e=>{
   const r=e.target.closest('[data-hedit]');if(r){openHold(S.holdings.find(h=>h.id===r.dataset.hedit));return}
@@ -2630,7 +2635,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if
    Sources: Yahoo (5 years of monthly prices), SEC EDGAR (company financials and filing red flags),
    and Warren's web research only for facts with no free data feed (ETF fees/size, Canadian-only filings). */
 S.checks=S.checks||[];
-const RULES_VERSION='2026-12';
+const RULES_VERSION='2026-12b';
 const LIMITS={single:5,stocks:10,employer:10};   // % of everything you have invested
 const BANKS=/^(BMO|RY|TD|BNS|CM|NA|CWB|LB|EQB|JPM|BAC|WFC|C|GS|MS|USB|PNC|HSBC)$/i;
 const P_=1,C_=.5,F_=0;
@@ -2721,6 +2726,36 @@ function perfRule(perf,bench,isFund){
     `${perf.maxDD<-50?'It once lost more than half its value: be ready for that. ':''}${gap!=null&&gap<-5?'It trailed the market by a lot. ':''}Past returns don't predict future ones, so this never counts in a product's favour; it only flags extreme risk.`)}
 
 /* --- single-stock rules --- */
+/* ---------- since the last annual report ----------
+   Same months this year vs last year. Caution: revenue or profit down over 5%, or debt up over 10%.
+   Fail: profit down over 25%, or it started losing money. Nothing recent found: shown, but left out of the grade. */
+const RCUT={down:-5,debt:10,bad:-25};
+const okISO=d=>/^\d{4}-\d{2}-\d{2}$/.test(d||'')&&!isNaN(Date.parse(d));
+const isNum=v=>v!=null&&v!==''&&isFinite(+v);
+const bigM=v=>{const a=Math.abs(v),sg=v<0?'−':'';return sg+'$'+(a>=1e9?(a/1e9).toFixed(a>=1e11?0:1)+'B':a>=1e6?(a/1e6).toFixed(0)+'M':Math.round(a).toLocaleString('en-CA'))};
+const chgPct=p=>p&&isNum(p.now)&&isNum(p.prior)&&+p.prior>0?(p.now-p.prior)/p.prior*100:null;
+const monYr=d=>new Date(d+'T12:00').toLocaleDateString('en-CA',{month:'short',year:'numeric'});
+/* recent results: the company's filings first, then web research. Must be after the annual report and not in the future */
+function recentResults(fin,web,annualEnd){const good=r=>r&&okISO(r.end)&&r.end>annualEnd&&r.end<=todayStr()&&r.netIncome&&isNum(r.netIncome.now)&&isNum(r.netIncome.prior);
+  if(good(fin?.recent))return {...fin.recent,src:'company filings'};
+  const w=web?.recent;if(!w)return null;const pr=(a,b)=>isNum(a)&&isNum(b)?{now:+a,prior:+b}:null;
+  const r={end:w.periodEnd,months:+w.months||null,revenue:pr(w.revenue,w.revenuePrior),netIncome:pr(w.netIncome,w.netIncomePrior),debt:pr(w.debt,w.debtPrior),ttm:isNum(w.epsLast12Months)?{end:w.periodEnd,eps:+w.epsLast12Months,netIncome:null,dividends:null}:null,currency:w.currency||'',src:'web research'};return good(r)?r:null}
+function recentRules(fin,web,annualEnd,bank,rec){const out=[],nm='Since the last annual report',age=Math.round((Date.parse(todayStr())-Date.parse(annualEnd))/864e5);
+  if(!rec)out.push(rule('product',nm,'info',age<=135?'Annual report is recent':'Not checked',age<=135?`The annual report runs to ${monYr(annualEnd)}, so newer results may not be out yet. This isn't counted for or against the grade.`:`No quarterly results found. The scores rest on the ${monYr(annualEnd)} annual report, which is about ${Math.round(age/30.4)} months old. This isn't counted for or against the grade.`));
+  else{const n=rec.netIncome,rv=chgPct(rec.revenue),ni=chgPct(n),de=bank?null:chgPct(rec.debt),started=+n.now<0&&+n.prior>=0,still=+n.now<0&&+n.prior<0,back=+n.now>=0&&+n.prior<0;
+    const bad=started||(ni!=null&&ni<RCUT.bad),warn=still||(rv!=null&&rv<RCUT.down)||(ni!=null&&ni<RCUT.down)||(de!=null&&de>RCUT.debt);
+    const pt=started?'started losing money':still?'still losing money':back?'back to making a profit':ni==null?'':`profit ${ni>=0?'up':'down'} ${Math.abs(ni).toFixed(0)}%`;
+    const bits=[rv==null?'':`revenue ${rv>=0?'up':'down'} ${Math.abs(rv).toFixed(0)}%`,pt,de!=null&&de>RCUT.debt?`debt up ${de.toFixed(0)}%`:''].filter(Boolean).join(', ');
+    const r=rule('product',nm,bad?'fail':warn?'caution':'pass',bits.charAt(0).toUpperCase()+bits.slice(1),`${bad?'Results have dropped sharply since the annual report, so the yearly scores look better than things are now.':warn?'Something has slipped since the annual report.':'Holding steady or growing since the annual report.'} From: ${rec.src}, to ${monYr(rec.end)}.${bank?' Debt is skipped for banks and insurers.':''}`);
+    r.table={head:[rec.months?`First ${rec.months} months`:'Year to date','Year before','Latest','Change'],rows:[['Revenue',rec.revenue],['Profit',n],...(bank?[]:[['Debt',rec.debt]])].filter(x=>x[1]).map(([k,p])=>{const c=chgPct(p);return [k,bigM(+p.prior),bigM(+p.now),c==null?'—':pctf(c,0),c==null?0:(k==='Debt'?-c:c)]})};out.push(r)}
+  /* announcements: dated after the annual report; a link only when it's a page the search really returned (or the SEC) */
+  const urls=new Set((web?._urls||[])),ev=[...(fin?.events||[]).map(e=>({...e,sec:true})),...(Array.isArray(web?.announcements)?web.announcements:[])].filter(e=>e&&e.text&&okISO(e.date)&&e.date>annualEnd&&e.date<=todayStr())
+    .map(e=>({date:e.date,text:String(e.text).slice(0,160),neg:e.impact==='negative',url:e.sec||urls.has(e.url)?e.url||'':''})).sort((a,b)=>a.date<b.date?1:-1).slice(0,6);
+  if(ev.length||web){const neg=ev.filter(e=>e.neg).length,r=rule('product','Announcements since then',neg?'caution':ev.length?'pass':'info',neg?`${neg} to look at`:ev.length?'Nothing negative':'None found',ev.length?'Major news since the annual report. Only negative news (a dividend cut, a lowered forecast, a major lawsuit) affects the grade.':'Warren\'s search found no major announcements since the annual report. This isn\'t counted for or against the grade.');r.events=ev;out.push(r)}
+  return out}
+/* the red flags line says what was really checked for this company */
+function flagsWhy(fin,web){const a=[];if(fin)a.push(fin.domestic===false?'US filings for late or amended reports':'US filings for late or amended reports, restatements and auditor changes');if(web)a.push('the web for restatements, auditor changes and regulator action');
+  return a.length?`Checked ${a.join(', and ')}${web?'':'. The web search didn\'t finish, so run it again to be sure'}.`:'Nothing could be checked this time. Run it again.'}
 function stockRules(ctx,fin,web,perf,bench,h){
   const out=[],Y=(fin?.years?.length?fin.years:(web?.years||[])).filter(y=>y&&y.end).sort((a,b)=>a.end<b.end?-1:1).slice(-6),src=fin?.years?.length?'SEC filings':'web research';
   const bank=!!web?.isBank||/\b(bank|banque|bancorp|financial|insurance|assurance|trust)\b/i.test(ctx.name||'')||BANKS.test(ctx.ticker);
@@ -2741,21 +2776,22 @@ function stockRules(ctx,fin,web,perf,bench,h){
       const op=L.opIncome??(L.netIncome!=null&&L.interest!=null?L.netIncome+L.interest:null);
       if(op!=null&&L.interest){const cov=op/Math.abs(L.interest);out.push(rule('product','Interest covered',cov>=5?'pass':cov>=2?'caution':'fail',`${cov.toFixed(1)}× earnings`,cov>=5?'Easily pays its interest.':'Interest eats a big part of earnings.'))}
     } else out.push(rule('product','Cash flow & debt tests','pass','Skipped for banks and insurers','Their cash flow and debt work differently (deposits are their raw material), so these tests don\'t apply.'));
-    const curOk=!fin?.currency||!h.currency||fin.currency===h.currency;
-    if(L.eps!=null&&h.price&&curOk){
-      if(L.eps<=0)out.push(rule('product','Price vs earnings (P/E)','fail','Losing money','No earnings to pay for: a bet on a turnaround.'));
-      else{const pe=h.price/L.eps,hist=Y.filter(y=>y.eps>0).map(y=>{const mm=(h.monthly||[]).filter(x=>x.d<=y.end).pop();return mm?mm.c/y.eps:null}).filter(x=>x&&isFinite(x)),avg=hist.length?hist.reduce((a,b)=>a+b,0)/hist.length:null,r=avg?pe/avg:null;
-        out.push(rule('product','Price vs earnings (P/E)',r==null?(pe<=25?'pass':'caution'):r<=1.1?'pass':r<=1.4?'caution':'fail',`P/E ${pe.toFixed(1)}${avg?` vs its ${hist.length}-yr avg ${avg.toFixed(1)}`:''}`,r==null?'No history to compare with.':r<=1.1?'Not expensive compared with its own history.':'Priced well above its usual level: expectations are high.'))}}
-    else if(L.eps!=null)out.push(rule('product','Price vs earnings (P/E)','caution','Not compared','The filings and the share price are in different currencies.'));
-    const dps=perf?.yieldPct&&h.price?perf.yieldPct/100*h.price:null,payout=L.dividends&&L.netIncome>0?Math.abs(L.dividends)/L.netIncome*100:dps&&L.eps>0&&curOk?dps/L.eps*100:null;
-    if(payout!=null)out.push(rule('product','Dividend safety',payout<70?'pass':payout<=100?'caution':'fail',`Pays out ${payout.toFixed(0)}% of profits`,payout<70?'Room to keep paying, even in a soft year.':'Little room: the dividend could be cut if profits dip.'));
+    const rec=recentResults(fin,web,L.end),finCur=fin?.years?.length?fin.currency:web?.currency;out.push(...recentRules(fin,web,L.end,bank,rec));
+    const curOk=!finCur||!h.currency||finCur===h.currency,ttm=rec?.ttm&&(!rec.currency||!finCur||rec.currency===finCur)?rec.ttm:null,eps=ttm&&isNum(ttm.eps)?+ttm.eps:L.eps,epsTo=eps!==L.eps||ttm&&isNum(ttm.eps)?`Uses the last 12 months to ${monYr(rec.end)}${L.eps>0&&h.price&&curOk?` (${(h.price/L.eps).toFixed(1)} on the annual report)`:''}. `:`Uses the annual report to ${monYr(L.end)}. `;
+    if(eps!=null&&h.price&&curOk){
+      if(eps<=0)out.push(rule('product','Price vs earnings (P/E)','fail','Losing money',epsTo+'No earnings to pay for: a bet on a turnaround.'));
+      else{const pe=h.price/eps,hist=Y.filter(y=>y.eps>0).map(y=>{const mm=(h.monthly||[]).filter(x=>x.d<=y.end).pop();return mm?mm.c/y.eps:null}).filter(x=>x&&isFinite(x)),avg=hist.length?hist.reduce((a,b)=>a+b,0)/hist.length:null,r=avg?pe/avg:null;
+        out.push(rule('product','Price vs earnings (P/E)',r==null?(pe<=25?'pass':'caution'):r<=1.1?'pass':r<=1.4?'caution':'fail',`P/E ${pe.toFixed(1)}${avg?` vs its ${hist.length}-yr avg ${avg.toFixed(1)}`:''}`,epsTo+(r==null?'No history to compare with.':r<=1.1?'Not expensive compared with its own history.':'Priced well above its usual level: expectations are high.')))}}
+    else if(eps!=null)out.push(rule('product','Price vs earnings (P/E)','caution','Not compared','The filings and the share price are in different currencies.'));
+    const dps=perf?.yieldPct&&h.price?perf.yieldPct/100*h.price:null,tPay=ttm&&isNum(ttm.dividends)&&+ttm.dividends&&+ttm.netIncome>0,payTo=tPay?`Last 12 months to ${monYr(rec.end)}. `:'',payout=tPay?Math.abs(ttm.dividends)/ttm.netIncome*100:L.dividends&&L.netIncome>0?Math.abs(L.dividends)/L.netIncome*100:dps&&eps>0&&curOk?dps/eps*100:null;
+    if(payout!=null)out.push(rule('product','Dividend safety',payout<70?'pass':payout<=100?'caution':'fail',`Pays out ${payout.toFixed(0)}% of profits`,payTo+(payout<70?'Room to keep paying, even in a soft year.':'Little room: the dividend could be cut if profits dip.')));
     else out.push(rule('product','Dividend safety','pass','No dividend','Not a dividend payer, so nothing to cut.'));
     const sh=Y.filter(y=>y.shares>0);if(sh.length>=3){const yrs=(Date.parse(sh[sh.length-1].end)-Date.parse(sh[0].end))/(365.25*864e5),g=yrs>0?(Math.pow(sh[sh.length-1].shares/sh[0].shares,1/yrs)-1)*100:0;
       out.push(rule('product','Share count',g<=2?'pass':g<=5?'caution':'fail',`${g>=0?'+':''}${g.toFixed(1)}% a year`,g<=0?'Buying back shares: your slice grows.':g<=2?'Barely changing.':'Issuing lots of new shares shrinks your slice.'))}
   }
   const flags=[...(fin?.flags||[]),...((web?.redFlags||[]).filter(f=>f&&f.text))];if(web?.goingConcern)flags.push({level:'fail',text:'Auditor raised a going-concern doubt'});
   const fl=flags.some(f=>f.level==='fail')?'fail':flags.length?'caution':'pass';
-  out.push(rule('product','Red flags in filings',fl,flags.length?flags.slice(0,3).map(f=>f.text+(f.date?` (${f.date})`:'')).join('; '):fin?'None in the last 3 years':'None found',fl==='pass'?`Checked ${fin?'SEC filings for late filings, restatements and auditor changes':'recent news and reports'}${web?.insiderNet6mo&&web.insiderNet6mo!=='unknown'?`. Insiders, last 6 months: ${web.insiderNet6mo}`:''}.`:'Serious warning signs. Read the filings before going further.'));
+  out.push(rule('product','Red flags in filings',fl,flags.length?flags.slice(0,3).map(f=>f.text+(f.date?` (${f.date})`:'')).join('; '):fin?'None in the last 3 years':'None found',fl==='pass'?flagsWhy(fin,web)+(web?.insiderNet6mo&&web.insiderNet6mo!=='unknown'?` Insiders, last 6 months: ${web.insiderNet6mo}.`:''):'Serious warning signs. Read the filings before going further.'));
   if(web?.insiderNet6mo==='selling')out.push(rule('product','Insider selling','caution','Insiders mostly selling (6 months)','Not always bad (taxes, diversification), but worth a look.'));
   if(h.price!=null&&h.price<1)out.push(rule('product','Penny stock','fail',`Price $${h.price}`,'Under $1: easy to manipulate and very risky. Never suggested.'));
   if(perf)out.push(perfRule(perf,bench,false));
@@ -2763,7 +2799,7 @@ function stockRules(ctx,fin,web,perf,bench,h){
 
 /* --- verdict --- */
 function grade(rules){
-  const prod=rules.filter(r=>r.group==='product'),fit=rules.filter(r=>r.group==='fit'),val={pass:P_,caution:C_,fail:F_};
+  const prod=rules.filter(r=>r.group==='product'&&r.status!=='info'),fit=rules.filter(r=>r.group==='fit'),val={pass:P_,caution:C_,fail:F_};
   const hard=prod.some(r=>r.status==='fail'&&/Leveraged|Penny|Red flags|Crypto/.test(r.name));
   const score=prod.length?Math.round(prod.reduce((a,r)=>a+val[r.status],0)/prod.length*100):0;
   const product=hard?'Weak':score>=75?'Strong':score>=55?'Mixed':'Weak';
@@ -2796,6 +2832,8 @@ const FACTOR_HELP={
  'Share count':['Whether the company keeps creating new shares.','New shares shrink your slice of the company, like more people sharing the same pizza.','Good: flat or shrinking.'],
  'Insider selling':['Whether the company\'s own executives have been buying or selling its shares.','Insiders know the business best. Heavy selling can be a warning sign (though they sell for personal reasons too).','Good: buying, or little selling.'],
  'Red flags in filings':['Serious problems in official reports: doubts it can keep operating, restated numbers, regulator action.','These often come before big losses.','Good: none found.'],
+ 'Since the last annual report':['How the newest quarters compare with the same months a year earlier.','A yearly report can be almost a year old. This shows whether things have changed since.','Good: revenue and profit steady or growing, and debt not climbing fast.'],
+ 'Announcements since then':['Major news since the annual report, such as a dividend cut, a lowered forecast or a takeover.','Big news can change the story before the next yearly numbers show it.','Good: nothing negative.'],
  'Penny stock':['A very cheap share in a very small company.','They\'re easy to manipulate, hard to sell and often lose most of their value.','Good: avoid.'],
  'Fee (MER)':['What the fund charges you every year, taken quietly from your money.','1% vs 0.2% sounds small, but over 20 years it can eat about 15% of your savings.','Good: under 0.30% for an index ETF; watch anything over 1%.'],
  'Cheaper ETF available':['Whether a low-fee ETF does the same job.','Paying more for the same thing is a sure loss every single year.','Good: you\'re already in the cheaper option.'],
@@ -2864,6 +2902,25 @@ function chkTypeUI(){const t=$('#chkType')?.value||'listed';$('#ckExtra').innerH
 document.addEventListener('change',e=>{if(e.target.id==='chkType')chkTypeUI()});
 
 /* ---------- search by company name ---------- */
+/* everyday names whose ticker isn't the name (CIBC trades as CM). Toronto listing, Canadian dollars. */
+const STOCK_NAMES=[['CM.TO','Canadian Imperial Bank of Commerce','cibc|canadian imperial|canadian imperial bank'],['BNS.TO','Bank of Nova Scotia','scotiabank|scotia bank|scotia'],['RY.TO','Royal Bank of Canada','rbc|royal bank'],
+ ['TD.TO','Toronto-Dominion Bank','td bank|toronto dominion'],['BMO.TO','Bank of Montreal','bmo|bmo bank'],['NA.TO','National Bank of Canada','national bank'],['MFC.TO','Manulife Financial','manulife'],['SLF.TO','Sun Life Financial','sun life|sunlife'],
+ ['GWO.TO','Great-West Lifeco','canada life|great west life|great west'],['IFC.TO','Intact Financial','intact|intact insurance'],['CNR.TO','Canadian National Railway','cn rail|cn railway|canadian national'],['CP.TO','Canadian Pacific Kansas City','cp rail|cpkc|canadian pacific'],
+ ['BCE.TO','BCE Inc. (Bell Canada)','bell|bell canada'],['T.TO','TELUS Corporation','telus'],['RCI-B.TO','Rogers Communications','rogers'],['ATD.TO','Alimentation Couche-Tard','couche tard|circle k'],['L.TO','Loblaw Companies','loblaws|loblaw'],
+ ['QSR.TO','Restaurant Brands International','tim hortons|burger king'],['CTC-A.TO','Canadian Tire','canadian tire'],['AC.TO','Air Canada','air canada'],['SHOP.TO','Shopify','shopify'],['ENB.TO','Enbridge','enbridge'],['SU.TO','Suncor Energy','suncor|petro canada'],['CNQ.TO','Canadian Natural Resources','cnrl|canadian natural']];
+const nameKey=t=>String(t||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const tickBase=t=>String(t||'').toUpperCase().trim().replace(/\.(TO|V|NE|CN)$/,'').replace(/-(CAD|USD)$/,'').replace(/[.\-\s]/g,'');
+function stockAlias(q,part){const k=nameKey(q);if(!k)return null;const h=STOCK_NAMES.find(x=>x[2].split('|').includes(k))||(part&&k.length>=4?STOCK_NAMES.find(x=>x[2].split('|').some(a=>a.startsWith(k))):null);return h?{symbol:h[0],name:h[1],exchange:'Toronto',type:'Stock'}:null}
+/* order results: the everyday-name match, an exact ticker, then the company's own stock ahead of funds that only mention the name */
+function rankQuotes(q,list){const a=stockAlias(q,true),b=tickBase(q),w=nameKey(q).split(' ').filter(Boolean),L=(list||[]).filter(x=>!a||x.symbol!==a.symbol);
+  const sc=x=>tickBase(x.symbol)===b?0:x.type==='Stock'&&w.every(y=>nameKey(x.name).split(' ').some(n=>n.startsWith(y)))?1:2;
+  const S2=L.map((x,i)=>[sc(x),i,x]).sort((m,n)=>m[0]-n[0]||m[1]-n[1]).map(x=>x[2]);return a?[a,...S2]:S2}
+const mktOf=sym=>/\.(TO|V|NE|CN)$/.test(sym)?'TSX':'US';
+/* "Did you mean…" under the checker: never picks for you */
+function didYouMean(list,typed,lead){const m=$('#chkMsg');if(!m||!list?.length)return false;
+  m.innerHTML=`${lead?esc(lead)+' ':''}Did you mean: ${list.slice(0,3).map(q=>`<button type="button" class="lbtn" data-dym="${esc(q.symbol)}">${esc(q.name||q.symbol)} (${esc(q.symbol)})</button>`).join(' ')}${typed?` <button type="button" class="lbtn" data-dymno="${esc(typed)}">No, check ${esc(typed)}</button>`:''}`;return true}
+document.addEventListener('click',e=>{const y=e.target.closest?.('[data-dym]'),n=e.target.closest?.('[data-dymno]');if(!y&&!n)return;const t=y?y.dataset.dym:n.dataset.dymno;$('#chkTicker').value=t;if(y)$('#chkMkt').value=mktOf(t);
+  runCheck({ticker:t,market:$('#chkMkt').value,goal:$('#chkGoal').value,amount:$('#chkAmt').value,who:$('#chkWho').value,sure:true})});
 let sugT=null,sugSeq=0;
 const SUGIN={chkTicker:['chkSug','chkMkt'],hfTicker:['hfSug','hfMkt']};
 function showTickerSug(list,inId='chkTicker'){const [bid]=SUGIN[inId];let box=$('#'+bid);if(!box){box=document.createElement('div');box.id=bid;box.className='sugbox';box.dataset.for=inId;$('#'+inId).closest('label').appendChild(box)}
@@ -2871,7 +2928,7 @@ function showTickerSug(list,inId='chkTicker'){const [bid]=SUGIN[inId];let box=$(
   const code=sym=>/^0P[0-9A-Z]+/.test(sym)?'Fund code '+sym.replace(/\.[A-Z]+$/,''):sym;
   box.innerHTML=list.slice(0,8).map(q=>`<button type="button" data-pick="${esc(q.symbol)}" data-pmk="${/\.(TO|V|NE|CN)$/.test(q.symbol)?'TSX':'US'}" data-pty="${esc(q.type||'')}" data-pnm="${esc(q.name||'')}"><span class="sg-n">${esc(q.name||q.symbol)}</span><span class="sg-m"><b>${esc(code(q.symbol))}</b>${[q.exchange,q.type].filter(Boolean).map(x=>' · '+esc(x)).join('')}</span></button>`).join('')}
 document.addEventListener('input',e=>{const id=e.target.id;if(!SUGIN[id]||(id==='chkTicker'&&($('#chkType')?.value||'listed')!=='listed'))return;const q=e.target.value.trim();clearTimeout(sugT);if(q.length<2||!window.OMP?.search){showTickerSug([],id);return}
-  const my=++sugSeq;sugT=setTimeout(async()=>{try{const r=await OMP.search(q);if(my===sugSeq)showTickerSug(r?.quotes||[],id)}catch(err){if(my===sugSeq)showTickerSug([],id)}},300)});
+  const my=++sugSeq;sugT=setTimeout(async()=>{try{const r=await OMP.search(q);if(my===sugSeq)showTickerSug(rankQuotes(q,r?.quotes),id)}catch(err){if(my===sugSeq)showTickerSug(rankQuotes(q,[]),id)}},300)});
 document.addEventListener('click',e=>{const p=e.target.closest('[data-pick]');if(p){e.preventDefault();const inId=p.closest('.sugbox')?.dataset.for||'chkTicker',[,mk]=SUGIN[inId];
     if(inId==='hfTicker'){$('#hfTicker').value=p.dataset.pick.replace(/\.(TO|V|NE|CN)$/,'');$('#hfMkt').value=p.dataset.pmk;HEDIT.name=p.dataset.pnm||'';const g=guessCls(p.dataset.pick,p.dataset.pnm,p.dataset.pty,p.dataset.pmk);if(g&&g!==$('#hfCls').value){$('#hfCls').value=g;HEDIT.typeNote=`Type set to ${g} from the fund's name. Change it if that's wrong.`}else HEDIT.typeNote='';holdNote()}else{$('#'+inId).value=p.dataset.pick;$('#'+mk).value=p.dataset.pmk}showTickerSug([],inId);return}
   for(const [inId,[bid]] of Object.entries(SUGIN))if(!e.target.closest('#'+bid)&&e.target.id!==inId){const b=$('#'+bid);if(b)b.hidden=true}});
@@ -2883,7 +2940,9 @@ async function runCheck(opts){
   if(ptype!=='listed'){chkBusy=true;$('#chkGo').disabled=true;try{await runOtherCheck(ptype,opts)}catch(e){msg.textContent=e?.message||'Could not check that'}finally{chkBusy=false;$('#chkGo').disabled=false}return}
   const raw=String(opts.ticker||'').trim();let ticker=raw.toUpperCase().replace(/\s+/g,'');if(!ticker){msg.textContent='Type a company name or ticker first.';return}
   /* a company name (has spaces or lowercase, or isn't ticker-like): look it up and use the best match */
-  if((/\s/.test(raw)||/[a-z]/.test(raw)&&raw.length>5||ticker.length>7)&&window.OMP?.search){try{const r=await OMP.search(raw),q=(r?.quotes||[])[0];if(q){ticker=q.symbol.toUpperCase();opts.market=/\.(TO|V|NE|CN)$/.test(ticker)?'TSX':'US';$('#chkTicker').value=ticker;msg.textContent='Checking '+ticker+' ('+(q.name||'')+')…'}}catch(e){}}
+  /* a short name like CIBC or RBC that isn't that company's ticker: ask first (RBC is a different company in New York) */
+  if(!opts.sure&&!/\s/.test(raw)&&opts.market!=='US'){const al=stockAlias(raw);if(al&&tickBase(al.symbol)!==tickBase(raw)){showTickerSug([],'chkTicker');didYouMean([al],ticker);return}}
+  if(!opts.sure&&(/\s/.test(raw)||/[a-z]/.test(raw)&&raw.length>5||ticker.length>7)&&window.OMP?.search){try{const r=await OMP.search(raw),q=rankQuotes(raw,r?.quotes)[0];if(q){ticker=q.symbol.toUpperCase();opts.market=/\.(TO|V|NE|CN)$/.test(ticker)?'TSX':'US';$('#chkTicker').value=ticker;msg.textContent='Checking '+ticker+' ('+(q.name||'')+')…'}}catch(e){}}
   if(!window.OMP?.history){msg.textContent='Checking needs the online version of the app.';return}
   chkBusy=true;$('#chkGo').disabled=true;const st=Date.now(),tick=setInterval(()=>{msg.textContent=msg.dataset.step+' '+Math.round((Date.now()-st)/1000)+'s'},1000);const step=t=>{msg.dataset.step=t;msg.textContent=t};
   try{
@@ -2894,12 +2953,13 @@ async function runCheck(opts){
     let fin=null,web=null,sources=[{title:'Yahoo Finance price history',url:`https://finance.yahoo.com/quote/${encodeURIComponent(h.symbol)}`}];
     if(kind==='stock'){
       step('Reading company filings…');try{fin=await OMP.fundamentals(ticker);if(fin?.url)sources.push({title:fin.source,url:fin.url})}catch(e){fin=null}
-      const needYears=!(fin?.years?.length>=3);
-      if(sample){step(needYears?'Researching annual reports (no SEC filings)…':'Checking news and insider activity…');
-        try{const r=await sample(`For the stock ${ticker} (${h.name}, ${h.exchange}), research ${needYears?'its last 5 fiscal years of annual results from its annual reports/SEDAR+ or reliable financial data sites, and ':''}any going-concern doubts, restatements, regulatory actions or late filings in the last 3 years, and whether insiders were net buying or selling in the last 6 months. Return ONLY JSON:
-{"isBank":false,"sector":""${needYears?',"currency":"CAD","years":[{"end":"YYYY-MM-DD","revenue":0,"netIncome":0,"opIncome":0,"ocf":0,"capex":0,"equity":0,"debt":0,"interest":0,"eps":0,"shares":0,"dividends":0}]':''},"goingConcern":false,"redFlags":[{"level":"fail|caution","text":"","date":"YYYY-MM-DD"}],"insiderNet6mo":"buying|selling|mixed|unknown"}
-${needYears?'Amounts in full currency units (not millions); capex and dividends as positive numbers; null when unknown. ':''}Only list real, sourced red flags; an empty list is fine.`,{web:true,maxSearches:4,maxTokens:1800,system:'You are a careful financial data researcher. Report only facts you found; use null when unsure.'});
-          web=parseAIJSON(r.text);(r.sources||[]).slice(0,6).forEach(s=>sources.push(s))}catch(e){web=null}}
+      const needYears=!(fin?.years?.length>=3),lastFY=fin?.years?.length?fin.years[fin.years.length-1].end:'';
+      if(sample){step(needYears?'Researching annual reports (no SEC filings)…':'Checking recent results and news…');
+        try{const r=await sample(`For the stock ${ticker} (${h.name}, ${h.exchange}), research ${needYears?'its last 5 fiscal years of annual results from its annual reports/SEDAR+ or reliable financial data sites, and ':''}any going-concern doubts, restatements, regulatory actions or late filings in the last 3 years, and whether insiders were net buying or selling in the last 6 months. Also find ${fin?.recent?'':`its latest quarterly (interim) results published since the annual report${lastFY?' for the year ended '+lastFY:''}, compared with the same months a year earlier, and `}major announcements since ${lastFY||'its last annual report'}: dividend cuts or increases, lowered or raised forecasts, takeovers, major lawsuits, a new CEO. Return ONLY JSON:
+{"isBank":false,"sector":""${needYears?',"currency":"CAD","years":[{"end":"YYYY-MM-DD","revenue":0,"netIncome":0,"opIncome":0,"ocf":0,"capex":0,"equity":0,"debt":0,"interest":0,"eps":0,"shares":0,"dividends":0}]':''},"goingConcern":false,"redFlags":[{"level":"fail|caution","text":"","date":"YYYY-MM-DD"}],"insiderNet6mo":"buying|selling|mixed|unknown"${fin?.recent?'':`,"recent":{"periodEnd":"YYYY-MM-DD","months":9,"currency":"${fin?.currency||'CAD'}","revenue":0,"revenuePrior":0,"netIncome":0,"netIncomePrior":0,"debt":0,"debtPrior":0,"epsLast12Months":0}`},"announcements":[{"date":"YYYY-MM-DD","text":"","impact":"negative|neutral|positive","url":""}]}
+${fin?.recent?'':'recent = year-to-date results for the latest quarter published; the Prior fields are the same months one year earlier; recent is null if you found no quarterly results. '}announcements: at most 5, newest first, only real ones you found, each with the page it came from.
+${needYears?'Amounts in full currency units (not millions); capex and dividends as positive numbers; null when unknown. ':'Amounts in full currency units (not millions). '}Only list real, sourced red flags; an empty list is fine.`,{web:true,maxSearches:6,maxTokens:2600,system:'You are a careful financial data researcher. Report only facts you found; use null when unsure.'});
+          web=parseAIJSON(r.text);if(web)web._urls=(r.sources||[]).map(x=>x.url);(r.sources||[]).slice(0,6).forEach(s=>sources.push(s))}catch(e){web=null}}
     }else if((kind==='etf'||kind==='fund')&&sample){
       step('Looking up the fund\'s fees, size and holdings…');
       try{const r=await sample(`Look up the ${kind==='etf'?'ETF':'mutual fund'} ${ticker} (${h.name}, ${h.exchange}) on the issuer's website or a reliable fund data site. Return ONLY JSON:
@@ -2923,11 +2983,13 @@ mer is the management expense ratio in % (0.20 means 0.20%). index5yAnnualizedPc
       rules,...g,sources:sources.filter(s=>/^https:\/\//.test(s.url||'')).slice(0,10),at:Date.now(),by:who(),rulesVersion:RULES_VERSION,warrenNote:''};
     drawCheck(CHK);msg.textContent='';
     saveCheck()
-  }catch(e){msg.textContent=(e?.message||'Could not check that ticker')+(/No price history/.test(e?.message||'')?'':'. Try again, or pick the market (TSX or US).')}
+  }catch(e){
+    if(/No price history|No daily|not found/i.test(e?.message||'')&&window.OMP?.search){try{const r=await OMP.search(raw),L=rankQuotes(raw,r?.quotes).filter(q=>tickBase(q.symbol)!==tickBase(ticker));if(didYouMean(L,'',`No stock or fund trades as ${ticker}.`))return}catch(err){}}
+    msg.textContent=(e?.message||'Could not check that ticker')+(/No price history/.test(e?.message||'')?'':'. Try again, or pick the market (TSX or US).')}
   finally{clearInterval(tick);chkBusy=false;$('#chkGo').disabled=false}}
 
 /* --- drawing --- */
-const VCOL={'Fits':'p-g','Fits with caution':'p-y','Doesn\'t fit now':'p-r'},SICON={pass:'✅',caution:'⚠️',fail:'❌'};
+const VCOL={'Fits':'p-g','Fits with caution':'p-y','Doesn\'t fit now':'p-r'},SICON={pass:'✅',caution:'⚠️',fail:'❌',info:'➖'};
 function sparkSVG(a,b){if(!a?.length)return'';const W=300,H=70,n=a.length,norm=s=>s.map(v=>v/s[0]*10000),A=norm(a),B=b?.length?norm(b):[],all=[...A,...B],mx=Math.max(...all),mn=Math.min(...all);
   const path=s=>s.map((v,i)=>`${i?'L':'M'}${(i/(s.length-1)*W).toFixed(1)},${(H-4-(v-mn)/(mx-mn||1)*(H-8)).toFixed(1)}`).join('');
   return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="width:100%;height:70px">${B.length?`<path d="${path(B)}" fill="none" stroke="currentColor" opacity=".35" stroke-width="1.5"/>`:''}<path d="${path(A)}" fill="none" stroke="#3157ff" stroke-width="2.5"/></svg>`}
@@ -2936,15 +2998,18 @@ function whyVerdict(c){const prod=c.rules.filter(r=>r.group==='product'),fit=c.r
   const hard=prod.filter(r=>r.status==='fail'&&/Leveraged|Penny|Red flags|Crypto/.test(r.name));
   if(c.product==='Weak'&&hard.length)L.push(`Product is <b>Weak</b> even though it scored ${c.score}/100, because <b>${hard.map(r=>esc(r.name)).join(', ')}</b> failed. That one is a deal-breaker, so it overrides the score.`);
   else if(c.product==='Weak')L.push(`Product is <b>Weak</b>: it scored ${c.score}/100 (Strong is 75+, Mixed is 55–74).`);
-  else if(c.product==='Mixed')L.push(`Product is <b>Mixed</b>: ${c.score}/100 (Strong needs 75+). Weak spots: ${prod.filter(r=>r.status!=='pass').map(r=>esc(r.name)).join(', ')||'none'}.`);
+  else if(c.product==='Mixed')L.push(`Product is <b>Mixed</b>: ${c.score}/100 (Strong needs 75+). Weak spots: ${prod.filter(r=>r.status!=='pass'&&r.status!=='info').map(r=>esc(r.name)).join(', ')||'none'}.`);
   else L.push(`Product is <b>Strong</b>: ${c.score}/100.`);
   const ff=fit.filter(r=>r.status==='fail'),fc=fit.filter(r=>r.status==='caution');
   if(ff.length)L.push(`<b>Doesn't fit now</b> because of: ${ff.map(r=>esc(r.name)).join(', ')}. These are about your situation, not the product, and can change.`);
   else if(fc.length)L.push(`Watch-outs for you: ${fc.map(r=>esc(r.name)).join(', ')}.`);
   return `<div class="fhelp small" style="margin-top:10px"><b>Why this result</b>${L.map(x=>`<div style="margin-top:4px">${x}</div>`).join('')}</div>`}
+const monDay=d=>new Date(d+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric',...(d.slice(0,4)===todayStr().slice(0,4)?{}:{year:'numeric'})});
 function drawCheck(c){const el=$('#chkOut');if(!c){el.innerHTML='';return}
   const fit=c.rules.filter(r=>r.group==='fit'),prod=c.rules.filter(r=>r.group==='product'),hiDebt=fit.find(r=>r.name==='High-interest debt first'&&r.status==='fail');
-  const rows=L=>L.map(r=>`<details class="rrow"><summary><span>${SICON[r.status]} <b>${esc(r.name)}</b>${factorHelp(r.name)?' <span class="muted" aria-hidden="true">ⓘ</span>':''}</span><span class="small muted" style="text-align:right">${esc(r.detail)}</span></summary><p class="small" style="margin:6px 0 4px">${esc(r.why)}</p>${helpBox(r.name)}</details>`).join('');
+  const extra=r=>(r.table?.rows?.length?`<table class="chg rtab"><thead><tr>${r.table.head.map((x,i)=>`<th${i?' class="n"':''}>${esc(x)}</th>`).join('')}</tr></thead><tbody>${r.table.rows.map(x=>`<tr><td>${esc(x[0])}</td><td class="n">${esc(x[1])}</td><td class="n">${esc(x[2])}</td><td class="n ${x[4]>0?'pos':x[4]<0?'neg':''}">${esc(x[3])}</td></tr>`).join('')}</tbody></table>`:'')
+    +(r.events?.length?r.events.map(e=>`<div class="small rev"><span class="muted">${esc(monDay(e.date))}</span><span>${e.neg?'⚠️ ':''}${esc(e.text)}${/^https:\/\//.test(e.url||'')?` <a href="${esc(e.url)}" target="_blank" rel="noopener">Source</a>`:''}</span></div>`).join(''):'');
+  const rows=L=>L.map(r=>`<details class="rrow"${r.table||r.events?.length?' open':''}><summary><span>${SICON[r.status]} <b>${esc(r.name)}</b>${factorHelp(r.name)?' <span class="muted" aria-hidden="true">ⓘ</span>':''}</span><span class="small muted" style="text-align:right">${esc(r.detail)}</span></summary>${extra(r)}<p class="small" style="margin:6px 0 4px">${esc(r.why)}</p>${helpBox(r.name)}</details>`).join('');
   const yrs=Object.keys(c.yearly||{}).sort().slice(-5);
   el.innerHTML=`<div class="card" style="margin-top:12px">
    <div class="sc-head"><div style="min-width:0"><h3 style="margin:0">${esc(c.ticker)} <span class="muted small">${esc(c.name||'')}</span></h3><div class="small muted">${esc({stock:'Stock',etf:'ETF',fund:'Mutual fund',crypto:'Crypto',gic:'GIC / savings',bond:'Bond',other:'Other'}[c.kind]||c.kind)}${c.exchange?' · '+esc(c.exchange):''}${c.price!=null?' · '+esc((c.currency==='USD'?'US':'')+$c(c.price))+(c.asOf?' on '+esc(c.asOf):''):''}</div></div>
@@ -4469,7 +4534,7 @@ const pl=(n,w,ws)=>`${n} ${n===1?w:(ws||w+'s')}`;
 function dataCounts(){const D=myDocs(),pre=dataPrefix(),n=re=>Object.keys(D).filter(k=>re.test(k.slice(pre.length))).length;
   const tx=Object.entries(D).filter(([k])=>/^txns\//.test(k.slice(pre.length))).reduce((a,[,v])=>a+((v?.items)||[]).length,0);
   return {docs:Object.keys(D).length,tx,months:n(/^txns\//),debts:n(/^debts\//),accounts:n(/^accounts\//),files:n(/^files\//),holdings:n(/^holdings\//)}}
-function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-18c',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
+function downloadJSON(){const D=myDocs(),out={app:'CTRL + Fin',version:'2026-12-21b',exportedAt:new Date().toISOString(),household:dataName(),profile:CORP?PROFILE:'all',note:'Your full data. Keep it private. You can load it back when you set up a household.',docs:D};
   saveBlob(`ctrlfin-${CORP?PROFILE:'household'}-${dataStamp()}.json`,JSON.stringify(out,null,1),'application/json');toast('Downloaded your data')}
 /* Minimal .xlsx writer (no library): stored zip + SpreadsheetML. Numbers stay numbers; amounts get a money format. */
 const CRCT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
