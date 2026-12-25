@@ -493,7 +493,7 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 .vstack{display:flex;flex-direction:column;margin-top:14px;position:relative}
 .vstack>details{margin:0!important}
 .vstack.vs-list>details+details,.vstack.vs-off>details+details{margin-top:14px!important}
-.vstack.vs-live{touch-action:none;user-select:none;-webkit-user-select:none}
+.vstack:not(.vs-list):not(.vs-off)>details:is(.vs-front,.vs-edge){touch-action:pan-y pinch-zoom}.vstack.vs-live{user-select:none;-webkit-user-select:none}
 .vstack:not(.vs-list):not(.vs-off)>details{width:100%;max-width:440px;align-self:center;transition:transform .28s cubic-bezier(.2,.8,.2,1),opacity .28s}
 .vstack:not(.vs-list):not(.vs-off)>details[open]{max-width:none}
 .vstack:not(.vs-list):not(.vs-off)>details.vs-hid:not([open]){display:none!important}
@@ -792,7 +792,7 @@ input[type=range],input[type=checkbox],input[type=radio] {accent-color:light-dar
 body.hidemoney header .bar #hideBtn{background:var(--ctrl-accent)!important;color:#141614!important;box-shadow:0 0 14px rgba(197,250,84,.35)}
 .tile:is(.t1,.t2,.t3,.t4){border-inline-start-color:var(--ctrl-tile-tone)!important}
 /* theme button stays in the header on phones (round icon) */
-@media(max-width:480px){#themeBtn{display:flex!important}}
+@media(max-width:760px){#themeBtn{display:none!important}}
 /* checklist rows (box sits in a 44px tap label): 44px tap area, normal-size box, edit buttons on the same line */
 @media(max-width:760px){
  .task:has(>.ttext),.dc-col .task:has(>.ttext){grid-template-columns:44px minmax(0,1fr) auto auto;padding:2px 0;align-items:center}
@@ -917,7 +917,34 @@ dialog.sheet .dlg{display:block}dialog.sheet h2{font-size:20px;margin:0}dialog.s
 .ret-h{font-size:16px;margin:18px 0 0}#v-retirement details.acc{border-radius:0}.ret-flags{margin:10px 0}
 body.corp :is(#corpToday,#corpPassive,#corpPL,#corpTax,#corpSHL){margin-bottom:14px}body.corp #v-taxes>.row{margin-bottom:12px}:is(#corpPL,#corpPL2,#corpTax,#corpPassive,.esop-top) .kv{display:flex!important;flex-direction:row!important;justify-content:space-between;gap:12px;align-items:baseline;padding:4px 0}:is(#corpPL,#corpTax) .kv b{white-space:nowrap}
 .esop-plans{margin-top:12px}#wMore{display:block;margin:8px auto 0;min-height:44px;font-weight:700}
-body.nowarren :is(#v-taxes>h3,#v-taxes>h3~*,#taxBtns,#invWarren,#insWarren,#stratAsk,#retWarren,#pvAI,[data-askabout],[data-sgask],[data-nwarren],#morePanel a[data-v=coach],#sugGo){display:none!important}
+body.nowarren :is(#taxBtns,#invWarren,#wReports,#askBtn,#insWarren,#pvAI,[data-askabout],[data-sgask],[data-nwarren],#morePanel a[data-v=coach],#sugGo){display:none!important}
+/* ---------- 2026-12-25d: Ask button, Today on one screen, dates on To do, sideways cards ---------- */
+#heroMonth{grid-column:1/-1}#heroMonth[hidden],#hero.stale #heroMonth{display:none}#hero{grid-template-columns:minmax(0,1fr)!important;gap:12px}.hm-bar{height:8px;border-radius:9px;background:light-dark(#e4e8dd,#3a4036);overflow:hidden}.hm-bar i{display:block;height:100%;border-radius:9px;background:light-dark(#5f8f0a,#c5fa54)}#hero.over .hm-bar i{background:#c9344a}.hm-row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:15px}
+#heroGap.two{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-flow:row!important;justify-content:stretch!important}#heroGap.two>.linkbtn,#heroGap.two>p{grid-column:1/-1}#hero.stale #heroGap.two>:is(button,.btn):not(.linkbtn){width:100%!important;padding-inline:8px}
+.today-grid>.linkrow{margin:0!important}.linkrow b{font-size:17px;line-height:1.3}.engline{border-left:6px solid #ffb000!important}.go-c{flex:none;font-size:24px;font-weight:700;color:light-dark(#426300,#c5fa54)}
+@media(min-width:900px){#watchLine{display:none!important}.today-grid>#hero{order:1;align-content:start}.today-grid>#todoCard{order:2}.today-grid>#engLine{order:3}.today-grid>#watchCard{order:4}.today-grid>#todayMtn{order:5}.today-grid>#todayMore{order:6}#watchCard[hidden]~#todayMtn{grid-column:1/-1!important;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 24px;align-content:start}#watchCard[hidden]~#todayMtn>.row:first-child{grid-column:1/-1}#watchCard[hidden]~#todayMtn>svg{grid-row:2/4}#watchCard[hidden]~#todayMtn>:nth-child(n+3){grid-column:2}}@media(max-width:899px){#watchCard{display:none!important}}
+.tdi{display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:8px;align-items:center;padding:6px 0;border-top:1px solid var(--line);min-height:56px}#todoAuto .card>.tdi:first-child{border-top:0}#todoAuto .card{padding:6px 14px}
+.tdi .tchk{width:32px;height:44px;display:grid;place-items:center;cursor:pointer}.tdi .tchk input{width:22px!important;height:22px!important;min-width:22px!important;min-height:22px!important;margin:0}.tda{display:grid;place-items:center;color:var(--mut)}
+.tdt{min-width:0;overflow-wrap:anywhere;font-size:15.5px;line-height:1.35}.tdi .ttext{cursor:pointer;display:block}.tdi .tt,.tdl{font-weight:600}.tdl{display:block;background:none!important;border:0!important;box-shadow:none!important;padding:6px 0!important;min-height:0!important;color:inherit!important;text-align:left;text-decoration:none;font:inherit;font-weight:600;white-space:normal}.tdt .muted{font-size:13.5px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.tdi:not(.full) .tdl{padding:0!important}.tdi:not(.full) :is(.tt,.tdl){display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.tdc{display:inline-flex;align-items:center;justify-content:center;position:relative;font:700 13px/1.2 Inter,sans-serif;border-radius:99px;padding:6px 10px!important;min-height:32px!important;background:var(--soft)!important;color:var(--ink)!important;border:1px solid transparent!important;box-shadow:none!important;white-space:nowrap}button.tdc::after{content:"";position:absolute;inset:-7px -4px}.tdc.red{background:#ffe1e3!important;color:#8f1226!important}.tdc.soon{background:#fff0c2!important;color:#5c3f00!important}.tdc.aim{background:none!important;border:1px dashed var(--mut)!important;font-weight:600}
+.td-g{font-size:14px;font-weight:700;color:var(--mut);margin:18px 4px 6px}#todoAuto>.td-g:first-child{margin-top:0}.td-all{text-decoration:none;font-weight:700;color:light-dark(#426300,#c5fa54);min-height:44px;display:inline-flex;align-items:center}#todoCard{padding-block:10px 6px}#v-todo>#addTask{margin-top:14px}
+.dd-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.dd-g button,.dd-r{background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:12px;min-height:50px!important;box-shadow:none!important;font:600 15px Inter,sans-serif;justify-content:center}.dd-g button[aria-pressed=true]{background:#c5fa54!important;color:#141614!important;border-color:#7fae14!important}
+.dd-r{display:flex!important;align-items:center;justify-content:space-between!important;gap:12px;width:100%;margin-top:8px;padding:4px 12px!important;text-align:left}.dd-r :is(input,select){width:auto!important;max-width:60%;min-height:40px!important}.dd-f{margin-top:12px;gap:8px}.dd-f .linkbtn,.ask-l .linkbtn,[data-askx]{font-weight:700;min-height:44px;display:inline-flex;align-items:center;text-decoration:none;color:light-dark(#426300,#c5fa54)!important;padding:0 2px}.dd-f .dd-rm{color:light-dark(#a3162e,#ff9aa8)!important}
+#askBtn{gap:6px;width:auto!important;padding:0 13px!important}#askBtn b{font-size:14px}
+#askDlg .dlg{max-height:88dvh;overflow:auto;overscroll-behavior:contain}#askDlg h2{outline:0}.ask-qs{display:grid;gap:8px}.ask-qs:not(:empty){margin-top:10px}.ask-q{display:flex!important;justify-content:space-between!important;align-items:center;gap:12px;width:100%;text-align:left;background:var(--card)!important;color:var(--ink)!important;border:1px solid var(--line)!important;border-radius:12px;min-height:48px!important;padding:8px 14px!important;font:600 15px Inter,sans-serif;box-shadow:none!important;white-space:normal}.ask-q span:last-child{font-size:20px;color:light-dark(#426300,#c5fa54)}
+#askDlg form.ask-f{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin-top:12px}.ask-l{margin-top:4px}#askDlg .wc-msgs{max-height:none;margin-top:8px}#askDlg .msg{scroll-margin-top:8px}#askDlg .msg:not(.me){background:none;padding:4px 2px}#askDlg .msg.me{background:light-dark(#e9f2d6,#2a3812)!important;color:var(--ink)!important}
+#themeCard .seg{display:flex}#themeCard .seg button{flex:1;border:0;box-shadow:none;background:none;color:var(--ink);border-radius:99px;font-size:14px;min-height:44px}#themeCard .seg button[aria-pressed=true]{background:#c5fa54!important;color:#141614!important}#themeCard{margin-top:14px}
+.vs-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border-top:1px solid var(--line);padding:6px 12px;font-size:14px;color:var(--mut)}.vs-foot button{background:none!important;border:0!important;box-shadow:none!important;min-height:44px!important;padding:0 4px!important;font-weight:700;color:light-dark(#426300,#c5fa54)!important;min-width:0}.vs-foot button i{font-style:normal;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:44vw}.vs-foot span{white-space:nowrap}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-front[open]>.acc-b{border-radius:0}
+#gGoogle{width:100%;display:flex;align-items:center;justify-content:center;gap:12px;min-height:48px;background:#fff!important;color:#1f1f1f!important;border:1px solid #747775!important;border-radius:12px;font:500 16px Roboto,Inter,sans-serif;box-shadow:none;margin-top:12px}.g-or{display:flex;align-items:center;gap:10px;margin:12px 0}.g-or::before,.g-or::after{content:"";flex:1;height:1px;background:var(--line)}
+#newsTopics{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:4px -12px 12px;padding:4px 12px}#newsTopics::-webkit-scrollbar{display:none}#newsTopics[hidden]{display:none}#newsTopics button{flex:none;border-radius:99px;min-height:44px;padding:0 16px;background:var(--card);color:var(--ink);border:1px solid var(--line);font:600 15px Inter,sans-serif;box-shadow:none}#newsTopics button[aria-pressed=true]{background:#c5fa54!important;color:#141614!important;border-color:#7fae14}#newsMsg:empty{display:none}
+.nlead{display:grid!important;gap:8px;width:100%;text-align:left;background:#141614!important;color:#fff!important;border:1px solid light-dark(#141614,#3a4036)!important;border-radius:22px;padding:18px!important;box-shadow:none!important;font:500 15.5px/1.4 Inter,sans-serif;white-space:normal;justify-content:stretch!important}.nlead b{font-size:21px;line-height:1.25}.nlead .nk{color:#c5fa54;font-weight:700;font-size:14px}.nlead .nm{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:#d5dad0}.nlead i{font-style:normal;font-weight:700;color:#c5fa54;white-space:nowrap}
+.nlist{padding:2px 14px!important;margin-top:12px}.nrow{display:grid!important;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;text-align:left;background:none!important;color:var(--ink)!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;padding:12px 0!important;font:500 14.5px/1.4 Inter,sans-serif;white-space:normal}.nrow:first-child{border-top:0!important}.nrow>span:first-child{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}.nrow b{font-size:16px;line-height:1.3}.nrow small{font-size:13px;color:var(--mut)}
+.nfoot{margin-top:8px}.nfoot .linkbtn{font-weight:700;min-height:44px;color:light-dark(#426300,#c5fa54)!important;padding:0 4px;display:inline-flex;align-items:center}.nmean{background:light-dark(#edf5dc,#1f2a0c);border-radius:14px;padding:12px 14px;margin:12px 0}.nmean p{margin:4px 0 0}#newsDlg .dlg{max-height:88dvh;overflow:auto}#newsDlg .nread{width:100%;justify-content:center;margin-top:14px;text-decoration:none}
+@media(max-width:380px){.tdi.full{grid-template-columns:32px minmax(0,1fr)}.tdi.full .tdc{grid-column:2;justify-self:start;margin-bottom:6px}}
+@media(max-width:340px){header.top h1{display:none}}
+@media(max-width:370px){#askBtn b{display:none}#askBtn{padding:0!important;width:44px!important;justify-content:center}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -931,6 +958,7 @@ body.nowarren :is(#v-taxes>h3,#v-taxes>h3~*,#taxBtns,#invWarren,#insWarren,#stra
     <div class="lvl"><div class="t"><span id="lvlName">Level 1</span><b id="lvlXp">0 XP</b></div><div class="xp"><i id="xpBar" style="width:0"></i></div></div>
     <span class="today" id="todayDate"></span>
     <button type="button" class="themeBtn" id="hideBtn" aria-label="Hide amounts" aria-pressed="false" title="Hide amounts"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path class="eye-open" d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle class="eye-open" cx="12" cy="12" r="3"/><path class="eye-shut" d="M3 3l18 18M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6C3.9 8.4 2 12 2 12s3.6 7 10 7a10 10 0 0 0 5.4-1.6"/></svg></button>
+    <button type="button" class="themeBtn" id="askBtn" aria-haspopup="dialog" aria-label="Ask Warren about this page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><b>Ask</b></button>
     <button type="button" class="themeBtn" id="themeBtn" aria-label="Theme"></button>
     <button type="button" class="themeBtn bell" id="inboxBtn" aria-label="Inbox: what changed"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10 20a2 2 0 0 0 4 0"/></svg><span>Inbox</span><b id="inboxCount" hidden>0</b></button>
     <div class="who" role="group" aria-label="Who is using the app" data-people-chips="who"></div>
@@ -964,7 +992,9 @@ const btns=[...document.querySelectorAll('#themeBtn,#themeBtn2')];
 let mode='auto';try{mode=localStorage.getItem('omp-theme')||'auto'}catch(e){}
 function apply(m){mode=m;const r=document.documentElement;if(m==='auto')delete r.dataset.theme;else r.dataset.theme=m;
   btns.forEach(btn=>{btn.innerHTML=ICON[m]+'<span>'+NAME[m]+'</span>';btn.setAttribute('aria-label','Theme: '+NAME[m]+'. Tap to switch to '+NAME[NEXT[m]]);btn.title='Theme: '+NAME[m]+' (tap to change)'});
+  document.querySelectorAll('[data-th]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.th===m)));
   try{localStorage.setItem('omp-theme',m)}catch(e){}}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-th]');if(b)apply(b.dataset.th)});document.addEventListener('DOMContentLoaded',()=>apply(mode));
 apply(mode);
 btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 }
@@ -985,14 +1015,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
           <div class="hero-n"><div class="big" id="todayLeft">$0</div><span id="heroTag" hidden>Probably too high</span></div>
           <div class="sub" id="todaySub">Loading your numbers…</div>
         </div>
-        <svg class="ring" viewBox="0 0 200 200" id="ring" aria-label="Month spending used"></svg>
+        <div id="heroMonth" hidden></div>
         <div id="heroGap" hidden></div>
       </div>
-    <div class="card hh" id="monthCard"><h3 style="margin:0 0 10px">This month</h3>
-      <div class="grid g4 hh" id="tiles"></div>
-      </div>
-    <div class="card hh" id="missedCard" hidden></div>
-    <div class="card hh" id="setupHint" hidden></div>
     <details class="card acc"><summary><span id="qaTitle">Log a spend</span><span class="acc-s" id="sumQuick">add a purchase as it happens</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
         
         <form class="form" id="quickAdd">
@@ -1005,6 +1030,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
         </form>
         <p class="small muted" style="margin:8px 0 0">Pick the card or account it came from and its balance updates right away, as an estimate until the next statement. Statements you add later replace matching entries.</p>
       </div></details>
+    <a class="card linkrow hh" id="watchLine" href="#spending" hidden></a>
+    <a class="card linkrow engline" id="engLine" href="#best" hidden></a>
     <div class="card hh" id="watchCard" hidden><div class="row" style="align-items:baseline"><h3 style="margin:0">Category limits</h3><span class="small muted" id="sumWatch"></span></div><div class="list" id="watch" style="margin-top:10px"></div><div style="text-align:center;margin-top:8px"><a href="#spending" class="small" id="watchAll" style="color:var(--blue);font-weight:700">See all categories</a></div></div>
     
     <div class="card hh" id="todayMtn">
@@ -1013,7 +1040,6 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
         <div class="row"><div><div class="num" style="font-size:28px" id="debtNow">$0</div><div class="muted small" id="debtSub"></div></div><span class="pill p-v" id="phasePill"></span></div>
         <p class="small" style="margin:10px 0 0" id="phaseTxt"></p>
       </div>
-    <div class="card" id="engCard" hidden></div>
     <div class="card hh" id="todoCard"></div>
     <div class="card co" id="corpBooks"></div>
     <div class="card co" id="corpMiles"></div>
@@ -1039,12 +1065,21 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   </div>
 </section>
 
+<!-- BEST NEXT DOLLAR -->
+<section class="view" id="v-best">
+  <a class="backlink" href="#today">‹ Today</a>
+    <div class="card" id="engCard" hidden></div>
+</section>
+
+<!-- WINS -->
+<section class="view" id="v-wins"><h2 style="margin:0 0 12px">Wins and badges</h2><div id="winsHost"></div></section>
+
 <!-- TO DO -->
 <section class="view" id="v-todo">
   <a class="backlink" href="#today">‹ Today</a>
   <h2 style="margin:0 0 12px">To do</h2>
-  <div class="card"><h3 style="margin:0 0 4px">Next</h3><div id="todoAuto"></div></div>
-      <div class="card hh" id="checkinCard" style="margin-top:14px">
+  <div id="todoAuto"></div>
+      <div class="card hh" id="checkinCard" hidden>
         <div class="row"><h3 style="margin:0">Weekly check-in</h3><span class="pill p-y" id="streak"></span></div>
         <p class="muted small" id="lastCheck" style="margin:6px 0 12px"></p>
         <button class="go" id="openCheckin" style="width:100%">Start check-in</button>
@@ -1059,6 +1094,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <!-- SETTINGS -->
 <section class="view" id="v-settings"><h2 style="margin:0 0 12px">Settings</h2>
   <a class="card linkrow" href="#budget"><span><b>Budget setup</b><span class="small muted">Your pay, bills, goal transfers and category limits</span></span><span aria-hidden="true">›</span></a>
+  <div class="card" id="themeCard"><b style="display:block">Colours</b><div class="seg" role="group" aria-label="Colours" style="margin:8px 0 0"><button type="button" data-th="auto">Match my device</button><button type="button" data-th="light">Light</button><button type="button" data-th="dark">Dark</button></div></div>
   <div id="setHost" class="pagelist"></div>
   <p class="small muted" id="legalLinks" hidden></p></section>
 
@@ -1095,7 +1131,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
       <h3 style="margin:18px 0 6px">Total debt over the next 3 years</h3>
       <div class="fig" style="min-height:220px"><svg id="stratChart" aria-label="Total debt forecast for each plan"></svg></div>
       <div class="chips small" id="stratLegend" style="margin-top:6px"></div>
-      <div class="row" style="margin-top:14px"><span class="small muted">Forecasts assume ~21% on cards and ~9% on CRA balances until you add real rates, and that money freed up after a debt is gone goes to the home fund.</span><button type="button" class="ghost" id="stratAsk">Ask Warren which plan fits</button></div>
+      <div class="row" style="margin-top:14px"><span class="small muted">Forecasts assume ~21% on cards and ~9% on CRA balances until you add real rates, and that money freed up after a debt is gone goes to the home fund.</span></div>
       <details class="grp" style="margin-top:14px"><summary><span class="gdot" style="background:#868e96"></span><span><b>Fine-tune with sliders</b></span><span></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="grp-b"><div class="grid g2">
     <div class="wi">
       <h3 style="margin-bottom:4px"><span data-ccr="Extra toward {}">Extra toward cards &amp; CRA</span></h3>
@@ -1122,7 +1158,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc"><summary><span>Checklist</span><span class="acc-s" id="taskCount"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b"><div class="row" style="justify-content:flex-end;margin-top:-6px"><button type="button" class="editBtn" data-edit="tasks" aria-pressed="false">Edit</button></div>
     <div id="tasks"></div>
-    <form class="form" id="addTask" style="margin-top:10px;grid-template-columns:minmax(0,1fr) auto"><input id="newTask" placeholder="Add a to-do"><button type="submit">Add</button></form></div></details>
+    <form class="form" id="addTask" style="margin-top:10px;grid-template-columns:minmax(0,1fr) auto"><input id="newTask" placeholder="Add a to-do"><button type="submit" class="pri">Add</button></form></div></details>
   <details class="card acc litekeep" id="roadCard"><summary><span id="roadTitle">Roadmap</span><span class="acc-s" id="roadSum"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b"><div class="steps" id="roadmap"></div></div></details>
   <details class="card acc litekeep" id="rulesCard" data-acck="rules"><summary><span>📜 Tax &amp; rule changes</span><span class="acc-s" id="sumRules"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b" id="rulesBody"></div></details>
@@ -1366,14 +1402,14 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 </section>
 
 <section class="view" id="v-news">
-  <div class="row"><h2>News for your money</h2><button type="button" id="newsGo" class="ghost">↻ Refresh</button></div>
-  <p class="muted" style="margin-top:0">Stories that touch your money, explained simply.</p>
-  <div class="chips" id="newsTopics" style="margin:8px 0"></div>
-  <p class="small muted" id="newsMsg"></p>
+  <div class="row"><h2 style="margin:0">News</h2><button type="button" class="linkbtn td-all" id="newsSavedBtn" data-ntopic="saved">Saved</button></div>
+  <div id="newsTopics" role="group" aria-label="Topics"></div>
+  <p class="small muted" id="newsMsg" role="status"></p>
   <div id="newsList"></div>
-  <details class="card acc" style="margin-top:14px"><summary><span>⭐ My interests</span><span class="acc-s" id="sumNewsInt">extra stocks and topics to follow</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+  <div class="row nfoot"><span class="small muted"><span id="newsAt"></span> <button type="button" class="linkbtn" id="newsGo">Refresh</button></span><button type="button" class="linkbtn" id="newsFollowBtn">What I follow</button></div>
+  <details class="card acc" id="newsInt" style="margin-top:14px"><summary><span>What I follow</span><span class="acc-s" id="sumNewsInt">extra stocks and topics to follow</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <p class="small muted" style="margin:0 0 8px">Your holdings, your ESOP and anything you've checked in the scorecard are followed automatically. Add more here.</p>
-    <form id="newsIntForm" class="form" style="grid-template-columns:minmax(0,1fr)"><label>Stocks or ETFs to follow (comma-separated)<input id="newsTick" placeholder="e.g. RY, SHOP, VFV, AAPL"></label><label>Topics to follow (comma-separated)<input id="newsWords" placeholder="e.g. Ontario real estate investing, dividend stocks"></label><button type="submit">Save interests</button></form>
+    <form id="newsIntForm" class="form" style="grid-template-columns:minmax(0,1fr)"><label>Stocks or ETFs to follow (comma-separated)<input id="newsTick" placeholder="e.g. RY, SHOP, VFV, AAPL"></label><label>Topics to follow (comma-separated)<input id="newsWords" placeholder="e.g. Ontario real estate investing, dividend stocks"></label><button type="submit" class="pri">Save</button></form>
   </div></details>
 <details style="margin-top:14px"><summary class="small"><b>Where these stories come from</b></summary><p class="small muted">Bank of Canada, CRA, Finance Canada, Global News, MoneySense, Canadian Mortgage Trends, Better Dwelling, STOREYS, Advisor.ca, Motley Fool Canada and Yahoo Finance. Each story is checked first, so you only see ones you can read in full for free. Education, not financial or tax advice.</p></details>
 </section>
@@ -1407,6 +1443,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <p class="small muted" style="margin:6px 0 0">Tell Warren about a payment, a new balance or a goal change and he can suggest updating the tracker for you. Nothing changes until you approve it.</p>
     <details style="margin-top:8px"><summary class="small"><b>What Warren may update</b></summary><div id="wAreas" style="margin-top:6px"></div><p class="small muted" style="margin:4px 0 0">Untick anything you'd rather keep doing yourself. Suggestions to remove things always start unticked.</p></details>
   </div>
+  <div id="wReports" class="pagelist"></div>
 </section>
 
 <!-- BUDGET -->
@@ -1450,7 +1487,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each person signs in with their own login and sees the same household numbers. Every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-25c</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-25d</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b> <span class="muted" id="hhCodeNote"></span> <button type="button" class="lbtn" id="hhNewCode">New code</button></p>
     <div id="hhMembers" style="margin:0 0 12px"></div>
@@ -1596,9 +1633,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-25c"></script>
-<script src="shim.js?v=2026-12-25c"></script>
-<script src="app.js?v=2026-12-25c"></script>
+<script src="config.js?v=2026-12-25d"></script>
+<script src="shim.js?v=2026-12-25d"></script>
+<script src="app.js?v=2026-12-25d"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>
