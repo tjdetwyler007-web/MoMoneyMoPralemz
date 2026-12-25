@@ -31,6 +31,15 @@ if (!C.SUPABASE_URL || /YOUR-PROJECT/.test(C.SUPABASE_URL) || !C.SUPABASE_ANON_K
   gBody.innerHTML = `<h2>Almost there</h2><p>Open <b>config.js</b> and paste your Supabase project URL and anon (publishable) key. See README step 4.</p>`;
 } else boot();
 
+/* a server error in plain words: known cases get a real explanation, the rest never show raw text */
+function plain(er) { const m = String(er?.message || ''); console.warn(er);
+  if (/network|fetch|timeout|offline/i.test(m)) return 'We couldn\'t connect. Check your internet and try again.';
+  if (/different from the old|same.*password/i.test(m)) return 'Choose a password you haven\'t used here before.';
+  if (/weak|at least|characters/i.test(m)) return 'Choose a longer password, at least 8 characters.';
+  if (/invalid.*email|email.*invalid|validate email/i.test(m)) return 'That email address doesn\'t look right. Check it and try again.';
+  if (/rate|too many|429/i.test(m)) return 'Too many tries. Wait a few minutes and try again.';
+  if (/session|expired|jwt/i.test(m)) return 'Your sign-in has expired. Sign in again.';
+  return 'That didn\'t work. Try again in a minute.'; }
 function askNewPassword(sb) {
   return new Promise(done => {
     gate.hidden = false;
@@ -42,7 +51,7 @@ function askNewPassword(sb) {
       if (pw.length < 8) { m.textContent = 'Use at least 8 characters.'; return; }
       m.textContent = 'Saving…';
       const { error } = await sb.auth.updateUser({ password: pw });
-      if (error) { m.textContent = error.message; return; }
+      if (error) { m.textContent = plain(error); return; }
       try { history.replaceState(null, '', location.pathname); } catch {}
       done();
     });
@@ -84,7 +93,7 @@ async function boot() {
   // Original documents, kept in a private Supabase Storage bucket under the household's folder.
   // Only signed-in members of this household can read them (see supabase/schema.sql).
   const BUCKET = 'documents';
-  const storageErr = (e) => { const m = String(e?.message || e || ''); return new Error(/bucket not found|not found/i.test(m) ? 'Document storage is not set up yet: run the new part of schema.sql in Supabase.' : /row-level|policy|unauthor/i.test(m) ? 'Document storage permissions are missing: run the new part of schema.sql in Supabase.' : m || 'Upload failed'); };
+  const storageErr = (e) => { const m = String(e?.message || e || ''); return new Error(/bucket not found|not found/i.test(m) ? 'We couldn\'t save the document. Try again later.' : /row-level|policy|unauthor/i.test(m) ? 'You don\'t have access to save documents here.' : 'The upload didn\'t work. Check your connection and try again.'); };
   window.OMP.files = {
     upload: async (file) => {
       const safe = String(file.name || 'document').replace(/[^\w.\-]+/g, '_').slice(-80);
@@ -154,12 +163,12 @@ async function boot() {
   showMembers();
   document.addEventListener('click', async e => {
     const nb = e.target.closest?.('#hhNewCode');
-    if (nb) { nb.disabled = true; const { data, error } = await sb.rpc('new_join_code'); nb.disabled = false; if (!error && data) { Object.assign(hh, data); showCode(data); } else { const n = document.getElementById('hhCodeNote'); if (n) n.textContent = 'Could not make a new code' + (error ? ': ' + error.message : ''); } return; }
+    if (nb) { nb.disabled = true; const { data, error } = await sb.rpc('new_join_code'); nb.disabled = false; if (!error && data) { Object.assign(hh, data); showCode(data); } else { const n = document.getElementById('hhCodeNote'); if (n) n.textContent = 'Could not make a new code' + '. Try again in a minute.'; } return; }
     const rb = e.target.closest?.('[data-rmmember]');
     if (rb) {
       if (!confirm(`Remove ${rb.dataset.rmname || 'this person'} from the household? They lose access right away, and the invite code changes.`)) return;
       rb.disabled = true; const { error } = await sb.rpc('remove_member', { p_user: rb.dataset.rmmember });
-      if (error) { rb.disabled = false; alert(error.message); return; }
+      if (error) { rb.disabled = false; alert(plain(error)); return; }
       const { data: h2 } = await sb.from('households').select('*').eq('id', hid).single(); if (h2) { Object.assign(hh, h2); showCode(h2); }
       showMembers();
     }
@@ -172,7 +181,7 @@ async function boot() {
     e.preventDefault(); const pw = document.getElementById('pwNew').value, out = document.getElementById('pwMsg');
     if (pw.length < 8) { out.textContent = 'Use at least 8 characters.'; return; }
     const { error } = await sb.auth.updateUser({ password: pw });
-    out.textContent = error ? error.message : 'Password saved. Use it to sign in on the home-screen app.';
+    out.textContent = error ? plain(error) : 'Password saved. Use it to sign in on the home-screen app.';
     if (!error) document.getElementById('pwNew').value = '';
   });
   document.getElementById('signOut')?.addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
@@ -190,12 +199,12 @@ function showWelcome(sb) {
     <ul class="wl-list">
       <li><span>💵</span><div><b>See what you can spend today</b><div class="small muted">Your pay, bills and goals turned into one daily number.</div></div></li>
       <li><span>🗺️</span><div><b>A plan for debts, savings and retirement</b><div class="small muted">What to pay first, when you'll be debt-free, what to save where.</div></div></li>
-      <li><span>🤖</span><div><b>Warren, your money coach</b><div class="small muted">Ask anything in plain words. Education, not financial advice.</div></div></li>
+      <li><span>🤖</span><div><b>Warren, your AI money coach</b><div class="small muted">Ask anything in plain words. Education, not financial advice.</div></div></li>
     </ul>
-    <p class="small wl-promise">🔒 No bank passwords. No SIN or account numbers. Your data stays in your household.</p>
+    <p class="small wl-promise">🔒 No bank passwords. Ever. The app never asks for your SIN or account numbers. Warren uses Claude AI to answer questions and read statements. Your data never trains AI.</p>
     <button type="button" class="pri" id="wlStart" style="width:100%">Get started</button>
     <button type="button" class="ghost" id="wlIn" style="width:100%;margin-top:8px">I already have an account</button>
-    <p class="small muted" style="text-align:center;margin:10px 0 0">Ontario only for now.</p></div>`;
+    <p class="small muted" style="text-align:center;margin:10px 0 0">Made for Ontario households. Tax and benefit figures use Ontario rules.</p></div>`;
   document.getElementById('wlStart').addEventListener('click', () => showSignIn(sb, 'up'));
   document.getElementById('wlIn').addEventListener('click', () => showSignIn(sb, 'in'));
 }
@@ -208,7 +217,7 @@ function showSignIn(sb, startMode) {
     <label>Email<input id="gEmail" type="email" required autocomplete="username" inputmode="email"></label>
     <label>Password<input id="gPw" type="password" autocomplete="current-password"></label>
     <label id="gPw2Row" hidden>Type the password again<input id="gPw2" type="password" autocomplete="new-password"></label>
-    <p id="gUpNote" class="small muted" style="margin:0" hidden>At least 8 characters. You'll use this email and password to sign in on any device, including the home-screen app. Warren, the app's coach, gives education, not financial advice.</p>
+    <p id="gUpNote" class="small muted" style="margin:0" hidden>At least 8 characters. You'll use this email and password to sign in on any device, including the home-screen app. Education, not financial or tax advice.</p>
     <button class="pri" type="submit" id="gSubmit">Sign in</button>
   </form>
   <p id="gMsg" class="small muted" role="status"></p>
@@ -238,7 +247,7 @@ function showSignIn(sb, startMode) {
       if (pw !== document.getElementById('gPw2').value) return msg('The two passwords don\'t match.');
       msg('Creating your account…');
       const { data, error } = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin + location.pathname } });
-      if (error) return msg(mailBusy(error) ? BUSY : /already|registered|exists/i.test(error.message) ? 'That email already has an account. Sign in instead.' : error.message);
+      if (error) return msg(mailBusy(error) ? BUSY : /already|registered|exists/i.test(error.message) ? 'That email already has an account. Sign in instead.' : plain(error));
       if (data?.user && Array.isArray(data.user.identities) && !data.user.identities.length) { setMode('in'); return msg('That email already has an account. Sign in with your password.'); }
       if (!data?.session) { setMode('in'); return msg(`Account created. Confirm it from the email sent to ${email}, then sign in here with your password.`); }
       return; // signed in straight away: the app opens
@@ -246,19 +255,19 @@ function showSignIn(sb, startMode) {
     if (!pw) return msg('Type your password. New here? Tap Create account.');
     msg('Signing in…');
     const { error } = await sb.auth.signInWithPassword({ email: emailVal(), password: pw });
-    if (error) msg(/invalid/i.test(error.message) ? 'Email or password is wrong. New here? Tap Create account.' : /confirm/i.test(error.message) ? 'Confirm your email first: tap the link in the email we sent, then sign in here.' : error.message);
+    if (error) msg(/invalid/i.test(error.message) ? 'Email or password is wrong. New here? Tap Create account.' : /confirm/i.test(error.message) ? 'Confirm your email first: tap the link in the email we sent, then sign in here.' : plain(error));
   });
   document.getElementById('gSendLink').addEventListener('click', async () => {
     const email = emailVal(); if (!email) return msg('Type your email first.');
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: false } });
-    if (error) return msg(mailBusy(error) ? BUSY : /signup|not allowed|not found|no user/i.test(error.message) ? 'There\'s no account for that email yet. Tap Create account.' : error.message);
+    if (error) return msg(mailBusy(error) ? BUSY : /signup|not allowed|not found|no user/i.test(error.message) ? 'There\'s no account for that email yet. Tap Create account.' : plain(error));
     document.getElementById('gCodeForm').hidden = false;
     msg(`Sent to ${email}. Tap the link in the email${standalone ? ' (it opens in Safari)' : ' on this device'}, or type the code if the email shows one.`);
   });
   document.getElementById('gForgot').addEventListener('click', async () => {
     const email = emailVal(); if (!email) return msg('Type your email first.');
     const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname + '?reset=1' });
-    msg(error ? (mailBusy(error) ? BUSY : error.message) : 'Check your email and tap the link. It will ask you for a new password.');
+    msg(error ? (mailBusy(error) ? BUSY : plain(error)) : 'Check your email and tap the link. It will ask you for a new password.');
   });
   const otp = document.getElementById('gOtp');
   const tidy = () => { const d = (otp.value.match(/\d{6,10}/) || [otp.value.replace(/\D/g, '')])[0].slice(0, 10); if (otp.value !== d) otp.value = d; if (d.length >= 6 && !otp.dataset.sent) { otp.dataset.sent = '1'; document.getElementById('gCodeForm').requestSubmit(); } };
@@ -273,7 +282,7 @@ function showSignIn(sb, startMode) {
     if (token.length < 6) return msg('Type the code from the email (at least 6 digits).');
     msg('Checking…');
     const { error } = await sb.auth.verifyOtp({ email: emailVal(), token, type: 'email' });
-    if (error) { delete otp.dataset.sent; msg(/expired|invalid/i.test(error.message) ? 'That code is wrong or expired. Ask for a new one.' : error.message); }
+    if (error) { delete otp.dataset.sent; msg(/expired|invalid/i.test(error.message) ? 'That code is wrong or expired. Ask for a new one.' : plain(error)); }
   });
 }
 
@@ -281,7 +290,7 @@ function showSignIn(sb, startMode) {
 function chooseHousehold(sb, user, existing) {
   return new Promise(resolve => {
     let madeId = existing || null;
-    const A = { share: false, corp: false, home: false, loans: false }; let track = 'log', n1 = '', n2 = '';
+    const A = { v: 2, debts: false, home: false, invest: false, taxes: false, corp: false }; let track = 'log', n1 = '', n2 = '';
     const bar = k => `<div class="su-bar">${[1, 2, 3].map(i => `<i class="${i <= k ? 'on' : ''}"></i>`).join('')}</div><div class="small muted">Step ${k} of 3</div>`;
     const msg = t => { const m = document.getElementById('gMsg'); if (m) m.textContent = t; };
     const step1 = () => {
@@ -294,26 +303,28 @@ function chooseHousehold(sb, user, existing) {
       <p id="gMsg" class="small muted" role="status"></p>`;
       document.getElementById('gNext1').addEventListener('click', () => {
         n1 = document.getElementById('gName1').value.trim().slice(0, 24); n2 = document.getElementById('gName2').value.trim().slice(0, 24);
-        if (!n1) { document.getElementById('gName1').focus(); return msg('Type your first name so the app can show whose money is whose.'); }
+        if (!n1) { document.getElementById('gName1').focus(); return msg('Enter your first name.'); }
         if (n2 && n2.toLowerCase() === n1.toLowerCase()) return msg('Use two different names.');
         step2();
       });
       if (!existing) wireJoin();
     };
     const step2 = () => {
-      const opts = [['share', '🏢', 'A share plan or pension at work', 'Your employer adds money when you do'], ['corp', '💼', 'A corporation', 'You own one, or plan to'], ['home', '🏠', 'Saving for a first home', 'FHSA and a home fund'], ['loans', '🎓', 'Student loans', 'Government or bank']];
-      gBody.innerHTML = `${bar(2)}<h2 style="margin:4px 0 6px">What applies to ${n2 ? 'you two' : 'you'}?</h2><p class="small muted" style="margin:0 0 10px">Pick any. The app only shows what fits; you can add the rest later.</p>
+      const opts = [['debts', '💳', 'Debts to pay off', 'Cards, loans, a line of credit or student loans'], ['home', '🏠', 'Saving for a first home', 'FHSA and a home fund'], ['invest', '📈', 'Investments, a share plan or a pension', 'Track what you own and what work adds'], ['taxes', '🧾', 'Tax returns to catch up on', 'Any year you still have to file'], ['corp', '💼', 'A corporation', 'You own one, or plan to']];
+      gBody.innerHTML = `${bar(2)}<h2 style="margin:4px 0 6px">What applies to ${n2 ? 'you two' : 'you'}?</h2><p class="small muted" style="margin:0 0 10px">Pick any. We hide the rest, and you can change it any time.</p>
       <div class="su-opts">${opts.map(([k, ic, t, d]) => `<button type="button" class="su-opt${A[k] ? ' on' : ''}" data-ap="${k}" aria-pressed="${A[k]}"><span class="su-ic">${ic}</span><span><b>${t}</b><span class="small muted">${d}</span></span><span class="su-tick">✓</span></button>`).join('')}</div>
+      <p class="small" style="margin:12px 0 0" aria-live="polite"><span class="muted">You'll see:</span> <b id="gSee"></b></p>
       <div class="row" style="gap:8px;margin-top:12px"><button type="button" class="ghost" id="gBack2">Back</button><button class="pri" id="gNext2" style="flex:1">Next</button></div>`;
-      gBody.querySelectorAll('[data-ap]').forEach(b => b.addEventListener('click', () => { A[b.dataset.ap] = !A[b.dataset.ap]; b.classList.toggle('on', A[b.dataset.ap]); b.setAttribute('aria-pressed', A[b.dataset.ap]); }));
+      gBody.querySelectorAll('[data-ap]').forEach(b => b.addEventListener('click', () => { A[b.dataset.ap] = !A[b.dataset.ap]; b.classList.toggle('on', A[b.dataset.ap]); b.setAttribute('aria-pressed', A[b.dataset.ap]); see(); }));
+      const see = () => { document.getElementById('gSee').textContent = ['Today', 'Plan', 'Spending', 'Accounts', ...(A.invest ? ['Invest'] : []), ...(A.taxes || new Date().getMonth() < 4 ? ['Taxes'] : [])].join(', '); }; see();
       document.getElementById('gBack2').addEventListener('click', step1); document.getElementById('gNext2').addEventListener('click', step3);
     };
     const step3 = () => {
-      const T = [['log', '✍️', 'Log as I go', 'Tap + when you buy something. Takes 5 seconds.'], ['statements', '📄', 'Upload statements', 'Once a month, Warren reads your bank PDF and sorts it for you.'], ['budget', '🎯', 'Just a budget', 'No tracking. The app spreads your budget over the month.']];
+      const T = [['log', '✍️', 'Log as I go', 'Tap + when you buy something.'], ['statements', '📄', 'Upload statements', 'Once a month, Warren reads your bank PDF and sorts it for you.'], ['budget', '🎯', 'Just a budget', 'No tracking. The app spreads your budget over the month.']];
       gBody.innerHTML = `${bar(3)}<h2 style="margin:4px 0 6px">How do you want to track spending?</h2><p class="small muted" style="margin:0 0 10px">Pick what feels easiest. You can switch any time, or mix them.</p>
       <div class="su-opts" role="radiogroup">${T.map(([k, ic, t, d]) => `<button type="button" role="radio" class="su-opt${track === k ? ' on' : ''}" data-tr="${k}" aria-checked="${track === k}"><span class="su-ic">${ic}</span><span><b>${t}</b><span class="small muted">${d}</span></span><span class="su-tick">✓</span></button>`).join('')}</div>
       <p class="small su-note">🔒 Statements are always optional. Everything works without them; they just save typing.</p>
-      <div class="row" style="gap:8px;margin-top:12px"><button type="button" class="ghost" id="gBack3">Back</button><button class="pri" id="gCreate" style="flex:1">Create our household</button></div><p id="gMsg" class="small muted" role="status"></p>`;
+      <div class="row" style="gap:8px;margin-top:12px"><button type="button" class="ghost" id="gBack3">Back</button><button class="pri" id="gCreate" style="flex:1">${n2 ? 'Create our plan' : 'Create my plan'}</button></div><p id="gMsg" class="small muted" role="status"></p>`;
       gBody.querySelectorAll('[data-tr]').forEach(b => b.addEventListener('click', () => { track = b.dataset.tr; gBody.querySelectorAll('[data-tr]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }); }));
       document.getElementById('gBack3').addEventListener('click', step2);
       document.getElementById('gCreate').addEventListener('click', create);
@@ -322,27 +333,27 @@ function chooseHousehold(sb, user, existing) {
       const btn = document.getElementById('gCreate'); if (btn) btn.disabled = true; msg('Setting things up…');
       if (!madeId) {
         const { data, error } = await sb.rpc('create_household', { p_name: 'Our household' });
-        if (error) { if (btn) btn.disabled = false; return msg(error.message); }
+        if (error) { if (btn) btn.disabled = false; return msg(plain(error)); }
         madeId = (Array.isArray(data) ? data[0] : data).id;
       }
       const h = { id: madeId };
       const ppl = [{ key: 'p1', name: n1 }, ...(n2 ? [{ key: 'p2', name: n2 }] : [])];
       const docs = { 'app/people': { list: ppl }, 'app/members': { [user.id]: { name: 'p1', email: String(user.email || '').slice(0, 80), since: new Date().toISOString().slice(0, 10) } },
         'app/settings': { income: Object.fromEntries(ppl.map(p => [p.key, 0])), incomeEstimated: true, fixed: [], plan: [{ id: 'attack', name: 'Extra to debt', amount: 0 }, { id: 'emergency', name: 'Emergency fund top-up', amount: 0 }, ...(A.home ? [{ id: 'house', name: 'Home fund / FHSA', amount: 0 }] : []), { id: 'invest', name: 'Investing (TFSA / RRSP / FHSA)', amount: 0 }], rules: {}, startDebt: 0,
-          setup: { v: 1, track, applies: A, created: new Date().toISOString().slice(0, 10) } },
+          setup: { v: 1, track, applies: { ...A, loans: A.debts, share: A.invest }, created: new Date().toISOString().slice(0, 10) } },
         'goals/emergency': { name: 'Emergency fund', target: 0, current: 0, kind: 'emergency' } };
       if (A.home) { docs['goals/house'] = { name: 'Home fund', target: 0, current: 0 }; for (const p of ppl) docs['goals/fhsa-' + p.key] = { name: `${p.name} FHSA`, target: 8000, current: 0 }; }
-      if (!A.share) docs['app/esopwho'] = Object.fromEntries(ppl.map(p => [p.key, 'no']));
+      if (!A.invest) docs['app/esopwho'] = Object.fromEntries(ppl.map(p => [p.key, 'no']));
       const rows = Object.entries(docs).map(([path, d]) => ({ household_id: h.id, path, data: d }));
       let e2 = null;
       for (let i = 0; i < 3; i++) { ({ error: e2 } = await sb.from('docs').upsert(rows)); if (!e2) break; await new Promise(r => setTimeout(r, 800 * (i + 1))); }
-      if (e2) { if (btn) { btn.disabled = false; btn.textContent = 'Try again'; } return msg('Almost done, but saving your setup didn\'t go through (' + e2.message + '). Check your connection and tap Try again. Your answers are kept.'); }
+      if (e2) { if (btn) { btn.disabled = false; btn.textContent = 'Try again'; } return msg('Almost done, but saving your setup didn\'t go through. Check your connection and tap Try again. Your answers are kept.'); }
       resolve(h.id);
     };
     const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const wireJoin = () => document.getElementById('gJoin').addEventListener('submit', async e => {
       e.preventDefault(); const { data, error } = await sb.rpc('join_household', { p_code: document.getElementById('gCode').value });
-      if (error) return msg(error.message);
+      if (error) return msg(plain(error));
       if (!data) return msg('That invite code wasn\'t found or has expired. Codes work for 7 days. Ask for a new one in Budget setup → Household.');
       resolve(data);
     });
@@ -507,7 +518,7 @@ function makeSample(sb) {
     if (r.error) throw await fnErr(r.error);
     setUsage(r.data?.usage);
     const text = r.data?.text || '';
-    if (!text.trim()) throw { code: 'unavailable', message: 'The AI returned an empty answer. Please try again' };
+    if (!text.trim()) throw { code: 'unavailable', message: 'Warren returned an empty answer. Please try again' };
     if (opts.onText) opts.onText({ text, delta: text });
     return { text, truncated: false, sources: r.data?.sources || [] };
   };

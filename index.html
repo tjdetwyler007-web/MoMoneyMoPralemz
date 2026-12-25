@@ -190,7 +190,7 @@ header.top{position:sticky}
 @media (max-width:760px){
  .dsk{display:none}
  header .lvl,header .today{display:none!important}
- #nav{position:fixed;left:0;right:0;bottom:0;z-index:45;display:grid;grid-template-columns:repeat(7,1fr);gap:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 20px -12px rgba(0,0,0,.25);-webkit-mask-image:none;mask-image:none;max-width:none;overflow:visible}
+ #nav{position:fixed;left:0;right:0;bottom:0;z-index:45;display:grid;grid-template-columns:repeat(var(--tabs,7),1fr);gap:0;padding:6px 4px calc(6px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 20px -12px rgba(0,0,0,.25);-webkit-mask-image:none;mask-image:none;max-width:none;overflow:visible}
  #nav a,#nav button#moreBtn{flex-direction:column;gap:3px;justify-content:center;background:transparent!important;color:var(--mut);font:600 11px Inter;padding:6px 2px;border-radius:12px;min-height:52px}
  #nav a.on,#nav button#moreBtn.on{color:var(--blue)}
  #nav svg{width:22px!important;height:22px!important}
@@ -502,6 +502,13 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 .vstack:not(.vs-list):not(.vs-off)>details.vs-edge:not([open]){--i:1;position:relative;z-index:calc(10 - var(--i));width:calc(100% - var(--i) * 5%);max-width:calc(440px - var(--i) * 22px);height:30px;overflow:hidden;margin-bottom:-19px!important;border:0!important;border-radius:12px 12px 0 0;background:linear-gradient(135deg,var(--c1),var(--c2))!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.25)!important;color:#fff;cursor:pointer}
 .vstack:not(.vs-list):not(.vs-off)>details.vs-edge:not([open])>summary{min-height:30px!important;height:30px;padding:2px 12px 0!important;align-items:flex-start;font-size:10.5px!important;font-weight:700;color:rgba(255,255,255,.95)}
 .vstack:not(.vs-list):not(.vs-off)>details.vs-edge:not([open])>summary>*:not(:first-child),.vstack details.vs-edge summary .pill{display:none!important}
+/* the next card's name reads in full; cards further back are thin coloured edges */
+.vstack:not(.vs-list):not(.vs-off)>details.vs-edge:not([open]){height:24px;margin-bottom:-16px!important;border-radius:14px 14px 0 0}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-edge:not(.vs-near):not([open])>summary{color:transparent!important}.vstack details.vs-edge:not(.vs-near) summary>span *{color:transparent!important}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-edge.vs-near:not([open]){height:48px}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-edge.vs-near:not([open])>summary{height:48px;min-height:48px!important;padding:6px 14px 0!important;font-size:14px!important;line-height:20px}
+.vstack:not(.vs-list):not(.vs-off)>details.vs-edge.vs-near>summary>span:first-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .lvl,.xpTag{display:none!important}
 /* front card */
 .vstack:not(.vs-list):not(.vs-off)>details.vs-front{position:relative;z-index:12;border:0!important;background:linear-gradient(135deg,var(--c1),var(--c2))!important;color:#fff;box-shadow:0 12px 28px rgba(0,0,0,.3),inset 0 1px 0 rgba(255,255,255,.3)!important;overflow:hidden}
 .vstack:not(.vs-list):not(.vs-off)>details.vs-front::before{content:"";position:absolute;inset:0;background:linear-gradient(140deg,rgba(255,255,255,.2),rgba(255,255,255,0) 40%);pointer-events:none;border-radius:inherit}
@@ -516,7 +523,7 @@ body.hidemoney input.money:not(:focus){color:transparent!important;-webkit-text-
 .vs-kv>span{display:block;min-width:0}
 .vs-kv b{display:block;font-size:23px;line-height:1.2;color:#fff;overflow-wrap:anywhere;font-family:'Space Grotesk',Inter,system-ui,sans-serif}
 .vs-kv b.vs-long{font-size:16px}
-@media(min-width:900px){.vstack:not(.vs-list):not(.vs-off)>details{max-width:760px}.vstack:not(.vs-list):not(.vs-off)>details.vs-edge:not([open]){max-width:calc(760px - var(--i) * 34px);height:34px}.vstack:not(.vs-list):not(.vs-off)>details.vs-edge:not([open])>summary{font-size:11.5px!important;padding:3px 16px 0!important}
+@media(min-width:900px){.vstack:not(.vs-list):not(.vs-off)>details{max-width:760px}.vstack:not(.vs-list):not(.vs-off)>details.vs-edge:not([open]){max-width:calc(760px - var(--i) * 34px)}.vstack:not(.vs-list):not(.vs-off)>details.vs-edge.vs-near:not([open])>summary{font-size:14px!important;padding:6px 18px 0!important}
  .vstack:not(.vs-list):not(.vs-off)>details.vs-front:not([open])>summary{min-height:250px!important;padding:20px 22px!important}
  .vstack:not(.vs-list):not(.vs-off)>details.vs-front:not([open])>summary>span:first-child{font-size:24px}
  .vstack:not(.vs-list):not(.vs-off)>details.vs-front .vs-kv b{font-size:28px}
@@ -848,11 +855,30 @@ label:has(>input[type=checkbox]),label:has(>input[type=radio]){display:flex;alig
 
 .hsum{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px;margin:0 0 10px;color:var(--mut)}.hsum b{font-size:15px;margin-right:4px}.hsum .pos{color:#2f9a4c}.hsum .neg{color:#e5484d}
 .hr-gain small{display:block;font-size:11.5px;font-weight:600;margin-top:2px}.hr-gain small.pos{color:#2f9a4c}.hr-gain small.neg{color:#e5484d}.fxleave{grid-column:1/-1;display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:-2px 0 4px}#acBody{padding:0 18px 14px}.rtab{width:100%;margin-top:6px}.rtab .pos{color:#30a46c}.rtab .neg{color:#e5484d}.rev{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;padding:4px 0}#acBody .acrow{padding:10px 0}#acBody .acrow:first-child{padding-top:2px}.hr-gain small.muted{color:var(--muted,#8a8f98);font-weight:500}
+
+@media(min-width:900px){.today-grid{grid-auto-flow:row dense}.today-grid>#todoCard{grid-column:auto;align-self:stretch}}
+/* the big Log a spend button opens the form, so the closed row isn't shown twice */
+#logBig:not([hidden]) ~ details:has(#quickAdd):not([open]){display:none}
+/* pages that hold sections moved out of Plan, Invest and Today */
+.backlink{display:inline-flex;align-items:center;min-height:44px;font-weight:700;font-size:14px;color:light-dark(#527900,#c5fa54);text-decoration:none}
+.pagelist{display:grid;gap:14px;margin-top:14px}.pagelist>*{margin:0!important}.pagelist.bare>details{background:none;border:0;box-shadow:none;padding:0}
+.pagelist>.pg-open>summary{pointer-events:none;padding-bottom:0!important}.pagelist>.pg-open>summary :is(.chev,.acc-s){display:none}.pagelist.bare>.pg-open>summary{display:none}.pagelist.bare>.pg-open>.acc-b{padding:0}
+.eng-more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:14px;margin-top:8px}.eng-more>summary::-webkit-details-marker{display:none}
+.pgt{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.linkrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:14px 16px;color:inherit;text-decoration:none;min-height:56px}.linkrow>span{display:grid;gap:2px;min-width:0}.linkrow .go-r{flex:none;opacity:.6}
+.td{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:10px;align-items:start;padding:11px 0;border-top:1px solid var(--line)}.td:first-child{border-top:0}
+.td-dot{width:10px;height:10px;border-radius:50%;margin-top:6px;background:#00a896}.td-dot.high{background:#e5484d}.td-dot.med{background:#f0a400}
+.td.full .td-act{grid-column:2/-1;justify-content:flex-start;margin-left:-8px}.td b{font-size:15px}.td-act{display:flex;gap:4px;align-items:center;flex-wrap:wrap;justify-content:flex-end}.td-act a,.td-act button{min-height:36px}
+.phead{margin:6px 0 4px}.phead .k{font-size:13px;color:var(--mut)}.phead .v{font-size:34px;font-weight:800;line-height:1.15}.phead .s{font-size:14px;color:var(--mut);margin-top:2px}
+.eng-note{font-size:13.5px;margin:10px 0 0;padding:10px 12px;border-radius:12px;background:var(--soft)}.eng-note b{font-weight:700}.eng-src{margin-top:10px}.eng-src summary{cursor:pointer;font-weight:700;font-size:14px;min-height:44px;display:flex;align-items:center;justify-content:space-between}.eng-src summary::-webkit-details-marker{display:none}.eng-src[open]>summary .chev,.eng-more[open]>summary .chev{transform:rotate(180deg)}
+.eng-srcr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:8px 0;border-top:1px solid var(--line);font-size:14px}
+:root:not([data-theme=dark]) :is(.td-act .linkbtn,.vs-ctl .vs-listbtn,.eng-foot .linkbtn,.eng-note .linkbtn):not([style*='--mut']){color:light-dark(#426300,#c5fa54)!important}
+body:not(.corp) #invJump,body:not(.corp) .vs-pair>.vs-col:empty{display:none!important}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
 <body>
-<div id="gate" class="gate loading"><div class="gate-wrap"><div class="gate-brand"><span class="gate-mark"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#C8F52A"/><path d="M68 25H35A13 13 0 0 0 22 38V61A13 13 0 0 0 35 74H53M62 33V67M43 50.5H81" fill="none" stroke="#0B0B0B" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="gate-wm">CTRL<b>+</b>Fin</div><div class="gate-tag">Master your money</div></div><div class="gatecard" id="gateBody"><div class="boot" role="status" aria-label="Loading"><span class="boot-mark"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#C8F52A"/><path d="M68 25H35A13 13 0 0 0 22 38V61A13 13 0 0 0 35 74H53M62 33V67M43 50.5H81" fill="none" stroke="#0B0B0B" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="boot-dots"><i></i><i></i><i></i></span></div></div></div></div>
+<div id="gate" class="gate loading"><div class="gate-wrap"><div class="gate-brand"><span class="gate-mark"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#C8F52A"/><path d="M68 25H35A13 13 0 0 0 22 38V61A13 13 0 0 0 35 74H53M62 33V67M43 50.5H81" fill="none" stroke="#0B0B0B" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><div class="gate-wm">CTRL<b>+</b>Fin</div></div><div class="gatecard" id="gateBody"><div class="boot" role="status" aria-label="Loading"><span class="boot-mark"><svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#C8F52A"/><path d="M68 25H35A13 13 0 0 0 22 38V61A13 13 0 0 0 35 74H53M62 33V67M43 50.5H81" fill="none" stroke="#0B0B0B" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="boot-dots"><i></i><i></i><i></i></span></div></div></div></div>
 <script>(()=>{const g=document.getElementById("gate"),b=document.getElementById("gateBody");new MutationObserver(()=>{if(!b.querySelector(".boot"))g.classList.remove("loading")}).observe(b,{childList:true})})()</script>
 <header class="top">
   <div class="bar" style="position:relative">
@@ -878,7 +904,9 @@ label:has(>input[type=checkbox]),label:has(>input[type=radio]){display:flex;alig
     <a href="#coach" data-v="coach" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.2 5.6L20 9l-4.5 3.8L17 19l-5-3.2L7 19l1.5-6.2L4 9l5.8-.4z"/></svg>Warren</a>
     <a href="#news" data-v="news" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h13v14H6a2 2 0 0 1-2-2zM17 9h3v8a2 2 0 0 1-2 2M8 9h5M8 13h5M8 17h3"/></svg>News</a>
     <a href="#import" data-v="import" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M4 20h16"/></svg>Add statements</a>
+    <a href="#taxes" data-v="taxes" role="menuitem" style="display:none"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h8l4 4v14H7z"/><path d="M10 12h6M10 16h6M10 8h3"/></svg>Taxes</a>
     <a href="#insurance" data-v="insurance" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></svg>Insurance</a>
+    <a href="#budget" data-pages class="hh" role="menuitem"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Choose pages</a>
     <button type="button" class="themeBtn" id="themeBtn2" aria-label="Theme"></button>
   </div>
 </header>
@@ -931,40 +959,29 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
           <label>Paid with<select id="qaPay"><option value="other">Other (e-Transfer, cheque…)</option><option value="cash">Cash</option></select></label>
           <button class="pri" type="submit">Add spend</button>
         </form>
-        <p class="small muted" style="margin:8px 0 0">Watch today's number drop as you log. Pick the card or account it came from and its balance updates right away (as an estimate until the next statement). Imported statements replace matching quick entries.</p>
+        <p class="small muted" style="margin:8px 0 0">Pick the card or account it came from and its balance updates right away, as an estimate until the next statement. Statements you add later replace matching entries.</p>
       </div></details>
     <div class="card hh" id="watchCard" hidden><div class="row" style="align-items:baseline"><h3 style="margin:0">Category limits</h3><span class="small muted" id="sumWatch"></span></div><div class="list" id="watch" style="margin-top:10px"></div><div style="text-align:center;margin-top:8px"><a href="#spending" class="small" id="watchAll" style="color:var(--blue);font-weight:700">See all categories</a></div></div>
     
     <div class="card hh" id="todayMtn">
-        <div class="row"><h3 style="margin:0">Climb the debt mountain</h3><span class="pill p-g" id="paidPill"></span></div>
+        <div class="row"><h3 style="margin:0">Debt progress</h3><span class="pill p-g" id="paidPill"></span></div>
         <svg class="mtn" id="mtn" viewBox="0 0 400 210" aria-label="Debt paid off progress"></svg>
         <div class="row"><div><div class="num" style="font-size:28px" id="debtNow">$0</div><div class="muted small" id="debtSub"></div></div><span class="pill p-v" id="phasePill"></span></div>
         <p class="small" style="margin:10px 0 0" id="phaseTxt"></p>
       </div>
     <div class="card" id="engCard" hidden></div>
+    <div class="card hh" id="todoCard"></div>
     <div class="card hh" id="corpAlert" hidden></div>
     <div class="card co" id="corpBooks"></div>
     <div class="card co" id="corpMiles"></div>
-    <details class="card acc" id="todayMore"><summary><span>More of Today</span><span class="acc-s" id="sumMore">suggestions, net worth, corporations, check-in, next up, wins</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b today-more">
+    <details class="card acc" id="todayMore"><summary><span>More</span><span class="acc-s" id="sumMore">corporations, wins, badges</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b today-more">
       <div class="card" id="corpsHome"></div>
-      <div class="card" id="smartCard">
-        <div class="row"><h3 style="margin:0">Smart suggestions</h3><span class="pill p-v" id="smartCount"></span></div>
-        <p class="small muted" style="margin:4px 0 12px">Spotted from your statements, debts, goals and share plan. Biggest wins first.</p>
-        <div id="smart"></div>
+      <div class="card co" id="smartCard">
+        <div class="row"><h3 style="margin:0">To do</h3><span class="pill p-v" id="smartCount"></span></div>
+        <div id="smart" style="margin-top:10px"></div>
         <button type="button" class="ghost" id="smartMore" hidden style="width:100%">Show all</button>
       </div>
-      <a class="card nwcard hh" href="#accounts" style="text-decoration:none;color:inherit;display:block">
-        <div class="row"><h3 style="margin:0">Net worth</h3><span class="small" style="color:var(--blue);font-weight:700">Accounts</span></div>
-        <div class="num" style="font-size:28px" id="nwToday">$0</div><div class="small muted" id="nwTodaySub"></div>
-        <svg id="nwSpark" style="width:100%;height:70px;display:block;margin-top:6px" aria-label="Net worth trend"></svg>
-      </a>
-      <div class="card hh">
-        <div class="row"><h3 style="margin:0">Weekly check-in</h3><span class="pill p-y" id="streak"></span></div>
-        <p class="muted small" id="lastCheck" style="margin:6px 0 12px"></p>
-        <button class="go" id="openCheckin" style="width:100%">Start our check-in · +100 XP</button>
-      </div>
-      
-      <details class="card acc"><summary><span>Next up</span><span class="acc-s" id="sumNext"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+      <details class="card acc co"><summary><span>Next up</span><span class="acc-s" id="sumNext"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
         <div class="row"><span class="chips" style="align-items:center"><a href="#plan" class="small" style="color:var(--blue);font-weight:700">See all</a><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button></span></div>
         <div id="nextTasks"></div>
       </div></details>
@@ -980,11 +997,40 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   </div>
 </section>
 
+<!-- TO DO -->
+<section class="view" id="v-todo">
+  <a class="backlink" href="#today">‹ Today</a>
+  <h2 style="margin:0 0 12px">To do</h2>
+  <div class="card"><h3 style="margin:0 0 4px">Next</h3><div id="todoAuto"></div></div>
+      <div class="card hh" id="checkinCard" style="margin-top:14px">
+        <div class="row"><h3 style="margin:0">Weekly check-in</h3><span class="pill p-y" id="streak"></span></div>
+        <p class="muted small" id="lastCheck" style="margin:6px 0 12px"></p>
+        <button class="go" id="openCheckin" style="width:100%">Start check-in</button>
+      </div>
+      
+  <div id="todoHost" class="pagelist"></div>
+</section>
+
+<!-- RETIREMENT -->
+<section class="view" id="v-retirement">
+  <a class="backlink" href="#plan">‹ Plan</a>
+  <h2 style="margin:0 0 12px">Retirement</h2>
+  <div id="retHost" class="pagelist bare"></div>
+</section>
+
+<!-- RESEARCH -->
+<section class="view" id="v-research">
+  <a class="backlink" href="#invest">‹ Invest</a>
+  <h2 style="margin:0 0 12px">Research</h2>
+  <div id="resHost" class="pagelist"></div>
+</section>
+
 <!-- PLAN -->
 <section class="view" id="v-plan">
-  <div class="row"><h2 style="margin:0">Debts &amp; goals</h2><button class="pri" type="button" id="debtAddBtn">Add a debt</button></div>
-  <p class="muted" style="margin:4px 0 14px">Grouped by type. Tap a group to open it, type a new balance any time, or tap Details to change rates and payments.</p>
-  <div class="grid g4" id="planTiles"></div>
+  <div class="row"><h2 style="margin:0" id="planTitle">Plan</h2><button class="pri" type="button" id="debtAddBtn">Add a debt</button></div>
+  <p class="muted co" style="margin:4px 0 14px"></p>
+  <div class="hh" id="planHead"></div>
+  <div class="grid g4 co" id="planTiles"></div>
   <div class="vstack" data-vs="plan" role="region" aria-label="Debts and goals">
   <details class="card acc litekeep" id="oppCard" hidden data-acck="opps"><summary><span>🚀 Business opportunities</span><span class="acc-s" id="sumOpp">ranked by capital, effort and timing</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="oppBody"></div></div></details>
   <details class="card acc"><summary><span>Debts</span><span class="acc-s" id="debtSum"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
@@ -999,25 +1045,25 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
       <h3 style="margin:18px 0 6px">Total debt over the next 3 years</h3>
       <div class="fig" style="min-height:220px"><svg id="stratChart" aria-label="Total debt forecast for each plan"></svg></div>
       <div class="chips small" id="stratLegend" style="margin-top:6px"></div>
-      <div class="row" style="margin-top:14px"><span class="small muted">Forecasts assume ~21% on cards and ~9% on CRA balances until you add real rates, and that money freed up after a debt is gone goes to the home fund.</span><button type="button" class="ghost" id="stratAsk">Ask Warren which plan fits us</button></div>
+      <div class="row" style="margin-top:14px"><span class="small muted">Forecasts assume ~21% on cards and ~9% on CRA balances until you add real rates, and that money freed up after a debt is gone goes to the home fund.</span><button type="button" class="ghost" id="stratAsk">Ask Warren which plan fits</button></div>
       <details class="grp" style="margin-top:14px"><summary><span class="gdot" style="background:#868e96"></span><span><b>Fine-tune with sliders</b></span><span></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="grp-b"><div class="grid g2">
     <div class="wi">
-      <h3 style="margin-bottom:4px">Extra toward cards &amp; CRA</h3>
+      <h3 style="margin-bottom:4px"><span data-ccr="Extra toward {}">Extra toward cards &amp; CRA</span></h3>
       <p class="small muted" style="margin:0 0 10px">On top of the minimum payments.</p>
       <div class="row"><b class="num" id="wiAmt" style="font-size:22px">$0/mo</b><span class="small muted" id="wiNote"></span></div>
       <input type="range" id="wiExtra" min="0" max="10000" step="10" aria-label="Extra monthly payment"><div class="wimarks" id="wiMarks" hidden></div>
       <div class="res" id="wiRes">—</div>
       <div class="small muted" id="wiSub"></div><span class="wimatch" id="wiMatch" hidden></span>
-      <button class="pri" id="wiSave" style="margin-top:12px">Make this our plan</button>
+      <button class="pri" id="wiSave" style="margin-top:12px">Use this plan</button>
     </div>
     <div class="wi" style="background:linear-gradient(135deg,rgba(255,183,3,.14),rgba(255,93,115,.1))">
-      <h3 style="margin-bottom:4px">When can we buy the house?</h3>
-      <p class="small muted" style="margin:0 0 10px">Starts at your plan's home fund amount. Saving keeps going while the cards and CRA are paid down.</p>
+      <h3 style="margin-bottom:4px">When could you buy a home?</h3>
+      <p class="small muted" style="margin:0 0 10px">Starts at your plan's home fund amount. Saving keeps going while your debts are paid down.</p>
       <div class="row"><b class="num" id="hsAmt" style="font-size:22px">$0/mo</b><span class="small muted" id="hsNote"></span></div>
       <input type="range" id="hsSave" min="0" max="10000" step="50" value="0" aria-label="Monthly home savings">
       <div class="res" id="hsRes">—</div>
       <div class="small muted" id="hsSub"></div><span class="wimatch" id="hsMatch" hidden></span>
-      <button class="pri" id="hsUse" style="margin-top:12px">Make this our plan</button>
+      <button class="pri" id="hsUse" style="margin-top:12px">Use this plan</button>
     </div></div></div></details>
     </div></details>
   <details class="card acc" id="retCard"><summary><span>🏖️ Retirement</span><span class="acc-s" id="sumRet">plan for 55</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="retBody"></div></div></details>
@@ -1027,16 +1073,17 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <div class="acc-b"><div class="row" style="justify-content:flex-end;margin-top:-6px"><button type="button" class="editBtn" data-edit="tasks" aria-pressed="false">Edit</button></div>
     <div id="tasks"></div>
     <form class="form" id="addTask" style="margin-top:10px;grid-template-columns:minmax(0,1fr) auto"><input id="newTask" placeholder="Add a to-do"><button type="submit">Add</button></form></div></details>
-  <details class="card acc litekeep" id="roadCard"><summary><span id="roadTitle">Roadmap to freedom</span><span class="acc-s" id="roadSum"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
+  <details class="card acc litekeep" id="roadCard"><summary><span id="roadTitle">Roadmap</span><span class="acc-s" id="roadSum"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b"><div class="steps" id="roadmap"></div></div></details>
   <details class="card acc litekeep" id="rulesCard" data-acck="rules"><summary><span>📜 Tax &amp; rule changes</span><span class="acc-s" id="sumRules"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b" id="rulesBody"></div></details>
   </div>
+  <a class="card linkrow hh" href="#retirement" id="retLink"><span><b>Retirement</b><span class="small muted" id="retLine"></span></span><svg class="go-r" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
 </section>
 
 <!-- ACCOUNTS -->
 <section class="view" id="v-accounts">
   <div class="row"><h2 style="margin:0">Accounts &amp; net worth</h2><span class="chips"><button class="ghost" type="button" id="acctAddDebt">Add a debt</button><button class="pri" type="button" id="acctAdd">Add an account</button></span></div>
-  <p class="muted" style="margin:4px 0 14px">Your chequing and savings accounts. Net worth is everything you own (cash and investments) minus everything you owe. Watch it climb.</p>
+  <p class="muted" style="margin:4px 0 14px">Net worth is everything you own minus everything you owe.</p>
   <div class="grid g4" id="acTiles"></div>
   <div class="banner" id="idleBox" style="margin-top:14px"></div>
   <div class="card co" id="corpSHL"></div>
@@ -1059,6 +1106,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <div class="card" id="xferCard" hidden style="border:2px solid var(--sun)"></div>
   <details class="card acc" id="autoCard" hidden><summary><span>Auto-charges</span><span class="acc-s" id="acSum"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div id="acBody"></div></details>
   <div class="card" id="dupCard" hidden style="border:2px solid var(--sun)"></div>
+  <div class="card hh" id="spendTips" hidden></div>
   <div class="grid g3" id="spStats" style="margin:8px 0 16px"></div>
   <div class="card co" id="corpPL"></div>
   <div class="card"><h3>Where it went</h3><div class="donutWrap"><svg class="donut" viewBox="0 0 200 200" id="donut"></svg><div class="leg" id="cats"></div></div></div>
@@ -1076,19 +1124,19 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <!-- TAXES -->
 <section class="view" id="v-taxes">
   <div class="row"><h2 style="margin:0">Taxes</h2><div class="chips" id="taxWho" data-people-chips="tw" data-extra="Corporation"></div></div>
-  <p class="muted" style="margin:4px 0 14px">Track every return, upload your slips, and let the AI estimate, find savings and prepare a package for your CPA. It's not a CPA: confirm before filing.</p>
+  <p class="muted" style="margin:4px 0 14px">Track each return and upload your slips. Warren can estimate, find savings and prepare a package for your accountant. Education, not financial or tax advice.</p>
   <div class="card" id="corpTax" hidden></div>
   <div class="vstack" data-vs="taxes" role="region" aria-label="Tax sections">
   <details class="card acc"><summary><span>Filing status</span><span class="acc-s">set each year as you go</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="scroll" id="taxMatrix"></div></div></details>
   <details class="card acc" id="slipsCard"><summary><span>Slips &amp; receipts</span><span class="acc-s">T4, T2202, RRSP, FHSA and more</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <div class="row" style="margin-bottom:10px"><label style="max-width:160px">Tax year<select id="taxYear"></select></label><button type="button" class="editBtn" data-edit="slipList" aria-pressed="false">Edit</button></div>
     <div class="grid g2">
-      <div><div class="drop" id="slipDrop"><b>Drop slips here</b><br><span class="small muted">PDF or a clear photo. The AI reads the box amounts. The original file is kept privately in Your documents; your SIN and account numbers are never copied into the app's data.</span><input type="file" id="slipIn" multiple accept=".pdf,image/*" style="max-width:300px;margin:10px auto 0"></div><p class="small muted" id="slipMsg"></p></div>
+      <div><div class="drop" id="slipDrop"><b>Drop slips here</b><br><span class="small muted">PDF or a clear photo. Warren reads the box amounts. The original file is kept privately in Your documents; your SIN and account numbers are never copied into the app's data.</span><input type="file" id="slipIn" multiple accept=".pdf,image/*" style="max-width:300px;margin:10px auto 0"></div><p class="small muted" id="slipMsg"></p></div>
       <div><h3 style="font-size:16px">Slips you should have</h3><div id="slipExpected"></div></div>
     </div>
     <div class="grid g3" id="slipTotals" style="margin:12px 0"></div>
     <div class="grp-b" id="slipList" style="padding:0"></div></div></details>
-  <details class="card acc" id="taxStepsCard"><summary><span>How to get filed: step by step</span><span class="acc-s">8 steps</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><ol class="guide" id="taxSteps"><li><b>Get your slips from CRA</b><div class="small muted">Sign in to CRA My Account (each of you, and My Business Account for the corporation). Under Tax information slips, download every T4, T5, T2202, RRSP and FHSA slip for each missing year. Upload them here so the app can check them.</div></li><li><b>Book one CPA for all three</b><div class="small muted">One accountant for <span data-both="you">both of you</span> and the corporation keeps everything consistent. Send them the CPA package (button above) before the first meeting.</div></li><li><b>Decide on the Voluntary Disclosures Program</b><div class="small muted">Ask the CPA whether to file normally or through the VDP (Form RC199). Applying before CRA contacts you can reduce penalties and some interest.</div></li><li><b>File the oldest year first</b><div class="small muted">Each person: the oldest overdue year first, claiming any tuition credits and student loan interest. The corporation: every overdue T2, its Ontario annual return, and any HST returns.</div></li><li><b>Record the corporation's tax as a shareholder loan</b><div class="small muted">If an owner pays the corporation's tax personally, the CPA should record it as a loan to the corporation so it can be repaid to them tax-free later.</div></li><li><b>Pay or set up a payment arrangement</b><div class="small muted">Pay what you can as each assessment arrives. For the rest, set up a CRA payment arrangement in My Account so collections stay calm.</div></li><li><b>Update the app from each Notice of Assessment</b><div class="small muted">Mark each year Assessed above, update the CRA balances under Debts & goals, and note your RRSP, TFSA and FHSA room for next year's plan.</div></li><li><b>Stay current from now on</b><div class="small muted">Deadlines: April 30 for <span data-both="you">both of you</span> (June 15 to file if self-employed, but any balance is still due April 30); the corporation's T2 is due 6 months after its year-end. Upload slips here each February to March as they arrive.</div></li></ol></div></details>
+  <details class="card acc" id="taxStepsCard"><summary><span>How to get filed: step by step</span><span class="acc-s">8 steps</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><ol class="guide" id="taxSteps"><li><b>Get your slips from CRA</b><div class="small muted">Sign in to CRA My Account (each of you, and My Business Account for the corporation). Under Tax information slips, download every T4, T5, T2202, RRSP and FHSA slip for each missing year. Upload them here so the app can check them.</div></li><li><b>Book an accountant</b><div class="small muted">One accountant for <span data-both="you">both of you</span> and the corporation keeps everything consistent. Send them the package (button above) before the first meeting.</div></li><li><b>Decide on the Voluntary Disclosures Program</b><div class="small muted">Ask the CPA whether to file normally or through the VDP (Form RC199). Applying before CRA contacts you can reduce penalties and some interest.</div></li><li><b>File the oldest year first</b><div class="small muted">Each person: the oldest overdue year first, claiming any tuition credits and student loan interest. The corporation: every overdue T2, its Ontario annual return, and any HST returns.</div></li><li><b>Record the corporation's tax as a shareholder loan</b><div class="small muted">If an owner pays the corporation's tax personally, the CPA should record it as a loan to the corporation so it can be repaid to them tax-free later.</div></li><li><b>Pay or set up a payment arrangement</b><div class="small muted">Pay what you can as each assessment arrives. For the rest, set up a CRA payment arrangement in My Account so collections stay calm.</div></li><li><b>Update the app from each Notice of Assessment</b><div class="small muted">Mark each year Assessed above, update the CRA balances under Debts & goals, and note your RRSP, TFSA and FHSA room for next year's plan.</div></li><li><b>Stay current from now on</b><div class="small muted">Deadlines: April 30 for <span data-both="you">both of you</span> (June 15 to file if self-employed, but any balance is still due April 30); the corporation's T2 is due 6 months after its year-end. Upload slips here each February to March as they arrive.</div></li></ol></div></details>
   <details class="card acc" data-acck="taxdocs"><summary><span>📁 Tax documents</span><span class="acc-s" id="sumTaxDocs">slips and CRA papers by year</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <p class="small muted" style="margin:0 0 10px">Your slips (added above) and CRA papers: notices of assessment, statements of account, letters and the corporation's T2. Same files as <a href="#import">Your documents</a>, so deleting here deletes there too.</p>
     <div class="form">
@@ -1102,10 +1150,10 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   
   <h3 style="margin:22px 0 12px">Ask Warren about taxes <span class="pill p-t">live web research</span></h3>
   <div class="coachBtns" id="taxBtns">
-    <button data-tx2="review" style="background:linear-gradient(135deg,#3157ff,#00b8a9)">Review our slips<span>Totals, rough refund or owing, gaps</span></button>
-    <button data-tx2="strategies" style="background:linear-gradient(135deg,#00b8a9,#3fbf5f)">Ways to cut our taxes<span>Ranked by dollars saved</span></button>
-    <button data-tx2="steps" style="background:linear-gradient(135deg,#ffb703,#ff8a3d)">Our filing plan<span>Step by step, in order</span></button>
-    <button data-tx2="cpa" style="background:linear-gradient(135deg,#8b5cf6,#c84bd6)">Package for our CPA<span>Ready to email</span></button>
+    <button data-tx2="review" style="background:linear-gradient(135deg,#3157ff,#00b8a9)">Review slips<span>Totals, rough refund or owing, gaps</span></button>
+    <button data-tx2="strategies" style="background:linear-gradient(135deg,#00b8a9,#3fbf5f)">Ways to cut taxes<span>Ranked by dollars saved</span></button>
+    <button data-tx2="steps" style="background:linear-gradient(135deg,#ffb703,#ff8a3d)">Filing plan<span>Step by step, in order</span></button>
+    <button data-tx2="cpa" style="background:linear-gradient(135deg,#8b5cf6,#c84bd6)">Package for your accountant<span>Ready to email</span></button>
   </div>
   <div class="card" style="margin-top:16px">
     <div class="row"><h3 style="margin:0" id="taxTitle">Latest tax note</h3><span class="chips" style="align-items:center"><span class="muted small" id="taxMeta"></span><button type="button" class="ghost" id="taxCopy" style="min-height:34px;padding:4px 12px;font-size:13px">Copy</button></span></div>
@@ -1117,7 +1165,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <section class="view" id="v-import">
   <h2>Add statements</h2>
   <div class="card" id="newDebtOffer" hidden style="border:2px solid var(--blue)"></div>
-  <p class="muted" style="margin-top:0">CSV exports work best. PDF statements and screenshots work too: the AI reads them. +30 XP per statement.</p>
+  <p class="muted" style="margin-top:0">CSV exports work best. PDF statements and screenshots work too: Warren reads them.</p>
   <div class="card">
       <div class="form">
         <label>Account or card<select id="impLink"></select></label>
@@ -1148,7 +1196,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     </div></details>
   <details class="card acc" id="docChkCard"><summary><span>✅ Documents checklist</span><span class="acc-s" id="sumDocChk">what's uploaded, what's missing</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="docChk"></div></div></details>
   <details class="card acc" id="docsCard"><summary><span>📁 Your documents</span><span class="acc-s" id="sumDocs">Every file you upload</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="m6 9 6 6 6-6"/></svg></summary><div class="acc-b">
-    <p class="small muted" style="margin:0 0 8px">Every statement, tax slip and investment statement you upload is kept here, privately. Only you two can open them. Links expire after 5 minutes.</p>
+    <p class="small muted" style="margin:0 0 8px">Every statement, tax slip and investment statement you upload is kept here, privately. Private to your household in the app. Links expire after 5 minutes.</p>
     <div id="docClean"></div>
     <div class="chips" id="docFilter" style="margin-bottom:8px"></div>
     <input id="docSearch" placeholder="Search by file name, account or year" aria-label="Search documents" style="margin-bottom:8px">
@@ -1157,7 +1205,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   </div>
   <div class="card" id="preview" style="margin-top:16px" hidden>
     <div class="row"><h3 style="margin:0" id="pvTitle">Preview</h3>
-      <div class="chips"><button id="pvFlip" class="ghost">Flip +/−</button><button id="pvAI">AI categorize</button><button class="go" id="pvSave">Save</button></div></div>
+      <div class="chips"><button id="pvFlip" class="ghost">Flip +/−</button><button id="pvAI">Sort with Warren</button><button class="go" id="pvSave">Save</button></div></div>
     <p class="small muted" id="pvNote"></p>
     <div class="scroll"><table class="stack" id="pvTable"></table></div>
   </div>
@@ -1165,13 +1213,14 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 
 <!-- INVEST -->
 <section class="view" id="v-invest">
-  <h2>Invest &amp; grow</h2>
+  <h2>Invest</h2>
   <div class="jumpbar" id="invJump" role="navigation" aria-label="Jump to a section"></div>
   <div class="card" id="corpPassive" hidden></div>
-  <p class="muted" style="margin-top:0">See what your investments are worth, how much they've grown, and what to do next. Warren can look up today's markets for you. He explains things clearly, but he isn't a licensed advisor, so check big decisions with one.</p>
+  <div class="card hh" id="investTips" hidden></div>
+  <p class="muted" style="margin-top:0">What your investments are worth and how much they've grown.</p>
   <div class="card" id="invOverview" data-jump="Overview">
     <div class="row"><h3 style="margin:0">How your investments are growing</h3><button class="pri" id="hPrices" type="button" title="Gets today's price for every fund or stock in your holdings (like XEQT or VFV) and the US-dollar rate">Get today's prices</button></div>
-    <p class="small muted" style="margin:4px 0 12px">We check prices once a day when you open this page (they're about 15 minutes delayed). "Get today's prices" refreshes every fund or stock you own right now. No need to log in to your bank or broker.</p>
+    <p class="small muted" style="margin:4px 0 12px">Prices update once a day and are about 15 minutes delayed.</p>
     <div class="grid g4" id="gTiles"></div>
     <div class="fig" style="min-height:240px;margin-top:14px"><svg id="gChart" aria-label="Investment value versus money put in"></svg></div>
     <div class="glegend small" id="gLegend"></div><p class="small muted" id="gNote" style="margin:4px 0 0"></p>
@@ -1184,7 +1233,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <p class="small muted" style="margin:4px 0 12px">Shares you get through work. Add every plan you have: matching, discount purchase (ESPP), RSUs or stock options.</p>
     <div id="esopBody"></div>
   </div></details>
-  <details class="card acc" id="holdCard" data-jump="Holdings"><summary><span>Our holdings</span><span class="acc-s" id="sumHold"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+  <details class="card acc" id="holdCard" data-jump="Holdings"><summary><span>Holdings</span><span class="acc-s" id="sumHold"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     <div class="row"><div class="chips"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button><button id="hAdd" type="button">Add holding</button><select id="hImpWho" class="hh" aria-label="Whose statement" style="width:auto;min-height:44px" data-people=""></select><label class="btn pri" style="cursor:pointer">Import from statement<input type="file" id="hImpIn" accept=".pdf,.csv,.txt,image/*" multiple hidden></label></div></div>
     <p class="small muted" style="margin:4px 0 0">Each row is one thing you own. The ticker is its short name (like XEQT). Units are how many you have, and book cost is what you paid in total. Easiest: tap Import from statement and we fill it in for you. For GICs or savings, pick "Cash / GIC / HISA" and type the balance as units.</p>
     <div class="grid g2" style="margin-top:12px;align-items:center"><div class="donutWrap"><svg class="donut" id="hDonut" viewBox="0 0 200 200"></svg><div class="leg" id="hLeg"></div></div><div id="hStats"></div></div>
@@ -1201,18 +1250,18 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
       <label>Note<input id="cNote" placeholder="optional"></label>
       <button class="go" type="submit">Log it</button>
     </form>
-    <p class="small muted" style="margin:8px 0 0">Write down each time you add money to (or take money out of) an investment account. That's how we tell real growth apart from your own deposits. After you buy something with a deposit, add or update it in Our holdings.</p>
+    <p class="small muted" style="margin:8px 0 0">Write down each time you add money to (or take money out of) an investment account. That's how we tell real growth apart from your own deposits. After you buy something with a deposit, add or update it in Holdings.</p>
     <div class="scroll" id="cList" style="margin-top:12px"></div>
   </div></details>
   <details class="card acc" id="ladderCard" data-jump="Next steps"><summary><span>Where our money goes next</span><span class="acc-s" id="sumLadder"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><p id="ladderIntro" class="small muted" style="margin-top:0">The order most families follow: protect yourselves first, then clear expensive debt, then save and invest. It moves forward as your numbers change.</p><div class="steps" id="ladder"></div></div></details>
   <details class="card acc" id="profCard" data-jump="Profile"><summary><span>Investor profile &amp; goal strategies</span><span class="acc-s" id="sumProfile"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="grid g2">
-    <details class="subfold" data-sf="inv-profile"><summary>Our investor profile</summary><div id="riskQuiz"></div><div id="riskOut"></div></details>
+    <details class="subfold" data-sf="inv-profile"><summary>Investor profile</summary><div id="riskQuiz"></div><div id="riskOut"></div></details>
     <details class="subfold" data-sf="inv-buckets"><summary>Each goal gets its own strategy</summary><div class="list" id="buckets"></div></details>
   </div></div></details>
   </div></div>
   <div class="vs-col"><h3 class="vs-h">Research &amp; advice</h3><div class="vstack" data-vs="invresearch" role="region" aria-label="Research and advice">
   <details class="card acc" id="chkCard" data-jump="Check"><summary><span>🔎 Check an investment</span><span class="acc-s" id="sumChk">Scorecard for any stock, ETF or fund</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
-    <p class="small muted" style="margin:0 0 10px">Type a company name or ticker, or pick another kind of investment. The app checks it against fixed rules, then whether it fits your plan. Every check explains what it means and why it matters. Education, not advice.</p>
+    <p class="small muted" style="margin:0 0 10px">Type a company name or ticker, or pick another kind of investment. The app checks it against fixed rules, then whether it fits your plan. Every check explains what it means and why it matters. Education, not financial or tax advice.</p>
     <div class="form chkform">
       <label>What is it<select id="chkType"><option value="listed">Stock, ETF or listed fund</option><option value="code">Mutual fund code (e.g. TDB902)</option><option value="gic">GIC or high-interest savings</option><option value="bond">Bond</option></select></label>
       <label class="chk-t" style="position:relative">Name or ticker<input id="chkTicker" placeholder="Company name or ticker, e.g. Enbridge, XEQT" autocomplete="off" spellcheck="false"></label>
@@ -1226,7 +1275,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <p class="small muted" id="chkMsg"></p>
     <div id="chkOut"></div>
     <details style="margin-top:12px"><summary class="small"><b>How the scorecard works</b></summary><div class="small" style="margin-top:6px">
-      <p><b>1. Does it fit us?</b> High-interest debt first · emergency fund · timeline (no stocks for house money) · best account · your risk quiz · one stock ≤ 5% of investments · all single stocks ≤ 10% · your employer's shares (incl. share plans) ≤ 10% · extra bank exposure.</p>
+      <p><b>1. Does it fit your plan?</b> High-interest debt first · emergency fund · timeline (no stocks for house money) · best account · your risk quiz · one stock ≤ 5% of investments · all single stocks ≤ 10% · your employer's shares (incl. share plans) ≤ 10% · extra bank exposure.</p>
       <p><b>2. ETFs and funds:</b> fee ≤ 0.25% ✅, 0.25–0.75% ⚠️, over 0.75% ❌ · size over $500M · tracks its index within 0.5%/yr · 100+ holdings, not a sector bet · overlap with what you own · leveraged/inverse always ❌.</p>
       <p><b>3. Stocks (5 years):</b> revenue and earnings growth · return on equity over 10% · free cash flow positive and backing up profits · debt and interest cover · P/E vs its own 5-yr average · dividend payout under 70% · share count not ballooning · red flags in filings (late filings, restatements, auditor changes, going-concern doubts).</p>
       <p><b>4. Price history</b> is only a reality check: it can flag extreme drops but never adds points.</p>
@@ -1234,18 +1283,18 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     </div></details>
     <h4 style="margin:14px 0 6px">Saved checks</h4><div id="chkList"></div><div id="chkClearRow" class="row" style="margin-top:8px" hidden><span class="small muted">Checking the same investment again replaces its old check.</span><button type="button" class="ghost" id="chkClear" style="color:#e23c55;min-height:32px">Clear all</button></div>
   </div></details>
-  <details class="card acc" id="invWarren" data-jump="Warren"><summary><span>Ask Warren about investing <span class="pill p-t">live web research</span></span><span class="acc-s" id="sumInvWarren">Market review, top investors, our plan</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
+  <details class="card acc" id="invWarren" data-jump="Warren"><summary><span>Ask Warren about investing <span class="pill p-t">live web research</span></span><span class="acc-s" id="sumInvWarren">Market review, funds, fees</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
   <div class="coachBtns" id="invBtns">
     <button data-i="market" style="background:linear-gradient(135deg,#3157ff,#00b8a9)">Market review<span>What the markets did, in plain words</span></button>
     <button data-i="whales" style="background:linear-gradient(135deg,#8b5cf6,#c84bd6)">What top investors bought<span>Buffett, Ackman, Burry and more (13F)</span></button>
-    <button data-i="plan" style="background:linear-gradient(135deg,#00b8a9,#3fbf5f)">Build our portfolio plan<span>Which accounts and funds, and what it costs</span></button>
-    <button data-i="next" style="background:linear-gradient(135deg,#ffb703,#ff8a3d)">Best use of next $1,000<span>Pay debt, or save, or invest?</span></button>
+    <button data-i="plan" style="background:linear-gradient(135deg,#00b8a9,#3fbf5f)">Build a portfolio plan<span>Which accounts and funds, and what it costs</span></button>
+    <button data-i="next" style="background:linear-gradient(135deg,#ffb703,#ff8a3d)">Where should $1,000 go?<span>Pay debt, or save, or invest?</span></button>
     <button data-i="opps" style="background:linear-gradient(135deg,#ff5d73,#ff8a5c)">Opportunities now<span>Good deals and deadlines right now</span></button>
-    <button data-i="review" style="background:linear-gradient(135deg,#3157ff,#8b5cf6)">Review our holdings<span>Are we paying too much? Too much of one thing?</span></button>
+    <button data-i="review" style="background:linear-gradient(135deg,#3157ff,#8b5cf6)">Review holdings<span>Fees too high? Too much in one thing?</span></button>
   </div>
   <div class="sub" style="margin-top:14px">
     <div class="row"><h3 style="margin:0" id="invTitle">Latest investment note</h3><span class="muted small" id="invMeta"></span></div>
-    <div class="ai" id="invOut" data-wkey="inv"><span class="muted">Tap a button above. Notes are saved so you both see them.</span></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost" data-askabout="inv">💬 Ask about this</button><button type="button" class="ghost" data-wfold="inv">▲ Hide</button><button type="button" class="ghost delnote" data-notedel="app/invcoach"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete note</button></div><div id="invChat" class="wchatwrap" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"></div>
+    <div class="ai" id="invOut" data-wkey="inv"><span class="muted">Tap a button above. Notes are saved here.</span></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost" data-askabout="inv">💬 Ask about this</button><button type="button" class="ghost" data-wfold="inv">▲ Hide</button><button type="button" class="ghost delnote" data-notedel="app/invcoach"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete note</button></div><div id="invChat" class="wchatwrap" style="margin-top:14px;border-top:1px solid var(--line);padding-top:12px"></div>
     <div id="invSrc" style="margin-top:10px"></div>
   </div>
   </div></details>
@@ -1257,6 +1306,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc" id="reviewCard" data-jump="Review"><summary><span>What to review, and when</span><span class="acc-s" id="sumReview"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="reviewList"></div></div></details>
   </div></div>
   </div>
+  <a class="card linkrow hh" href="#research" id="resLink"><span><b>Research</b><span class="small muted">Check a stock or fund, your investor profile, top investors</span></span><svg class="go-r" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></a>
 </section>
 
 <!-- COACH -->
@@ -1279,11 +1329,11 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 </section>
 
 <section class="view" id="v-coach">
-  <h2>Warren, your AI money coach</h2>
-  <p class="muted" style="margin-top:0">It reads your live numbers and answers with specifics. It isn't a licensed advisor, so confirm tax moves with your CPA.</p>
+  <h2>Ask Warren</h2>
+  <p class="muted" style="margin-top:0">Warren is an AI. He reads your numbers and answers with specifics. Education, not financial or tax advice.</p>
   <div class="coachBtns" id="coachBtns">
-    <button data-p="review" style="background:linear-gradient(135deg,#3157ff,#8b5cf6)">Weekly review<span>Wins, leaks and 3 actions</span></button>
-    <button data-p="leaks" style="background:linear-gradient(135deg,#ff5d73,#ff8a5c)">Find money leaks<span>Subscriptions, fees, delivery</span></button>
+    <button data-p="review" style="background:linear-gradient(135deg,#3157ff,#8b5cf6)">Weekly review<span>Wins, savings and 3 actions</span></button>
+    <button data-p="leaks" style="background:linear-gradient(135deg,#ff5d73,#ff8a5c)">Find ways to save<span>Subscriptions, fees, delivery</span></button>
     <button data-p="opps" style="background:linear-gradient(135deg,#00b8a9,#3fbf5f)">Opportunity scan<span>Tax and benefit moves</span></button>
     <button data-p="debt" style="background:linear-gradient(135deg,#ffb703,#ff8a3d)">Fastest debt plan<span>Month-by-month payoff</span></button>
     <button data-p="strategy" style="background:linear-gradient(135deg,#ff5d73,#8b5cf6)">Which debt plan?<span>Compare plans and see the future</span></button>
@@ -1291,7 +1341,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   </div>
   <div class="card" style="margin-top:16px">
     <div class="row"><h3 style="margin:0" id="coachTitle">Warren's latest note</h3><span class="muted small" id="coachMeta"></span></div>
-    <div class="ai" id="coachOut" data-wkey="coach"><span class="muted">Tap a button above. The latest note is saved here so you both see it.</span></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost" data-more="coach">🔍 Tell me more</button><button type="button" class="ghost" data-wfold="coach">▲ Hide</button><button type="button" class="ghost delnote" data-notedel="app/coach"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete note</button></div>
+    <div class="ai" id="coachOut" data-wkey="coach"><span class="muted">Tap a button above. The latest note is saved here.</span></div><div style="display:flex;justify-content:space-between;gap:8px;margin-top:8px;flex-wrap:wrap"><button type="button" class="ghost" data-more="coach">🔍 Tell me more</button><button type="button" class="ghost" data-wfold="coach">▲ Hide</button><button type="button" class="ghost delnote" data-notedel="app/coach"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg> Delete note</button></div>
   </div>
   <div class="card" style="margin-top:16px">
     <h3>Ask anything</h3>
@@ -1317,7 +1367,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <div class="card" id="pendingCard" hidden style="border:2px dashed var(--blue)"></div>
   <div class="card co" id="corpPL2"></div>
   <div class="card hh" id="sugCard" style="background:linear-gradient(135deg,rgba(49,87,255,.10),rgba(0,184,169,.12))">
-    <div class="row"><div style="flex:1;min-width:220px"><h3 style="margin:0">Suggest our budget</h3><p class="small muted" style="margin:4px 0 0" id="sugInfo">Reads your statements, debts and goals, then proposes bills, goal transfers and spending limits.</p></div><button class="pri" id="sugGo" type="button">Suggest our budget</button></div>
+    <div class="row"><div style="flex:1;min-width:220px"><h3 style="margin:0">Suggest a budget</h3><p class="small muted" style="margin:4px 0 0" id="sugInfo">Reads your statements, debts and goals, then proposes bills, goal transfers and spending limits.</p></div><button class="pri" id="sugGo" type="button">Suggest a budget</button></div>
     <div id="sugOut" hidden style="margin-top:14px"></div>
   </div>
   <details class="card acc"><summary><span>Monthly take-home pay</span><span class="acc-s" id="sumIncome"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
@@ -1348,8 +1398,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="pplCard" data-jump="People"><summary><span>People and corporations</span><span class="acc-s" id="sumPpl"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b" id="pplBody"></div></details>
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
-    <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each of you signs in with your own login. You both see the same household numbers, and every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-21b</b></p>
+    <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each person signs in with their own login and sees the same household numbers. Every change shows who made it.</p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-25a</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:20px;color:var(--blue)"></b> <span class="muted" id="hhCodeNote"></span> <button type="button" class="lbtn" id="hhNewCode">New code</button></p>
     <div id="hhMembers" style="margin:0 0 12px"></div>
@@ -1361,12 +1411,13 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     </form>
     <button id="signOut" class="ghost">Sign out</button>
   </div></details>
+  <details class="card acc hh" id="pagesCard"><summary><span>Pages</span><span class="acc-s" id="sumPages"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b" id="pagesBody"></div></details>
   <details class="card acc" id="dataCard" data-jump="Your data"><summary><span>Your data</span><span class="acc-s" id="sumData">download a copy or delete it</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b" id="dataBody"></div></details>
 </section>
 </main>
 
 <dialog id="wipeDlg"><div class="dlg">
-  <h2 style="font-size:24px;margin:0 0 6px" id="wpTitle">Delete all our data?</h2>
+  <h2 style="font-size:24px;margin:0 0 6px" id="wpTitle">Delete all data?</h2>
   <div class="small" id="wpWhat"></div>
   <button type="button" class="ghost" id="wpDl" style="width:100%;margin:12px 0">⬇ Download a copy first</button>
   <label class="small hh" id="wpLoginRow" style="display:flex;gap:10px;align-items:flex-start;margin:0 0 12px"><input type="checkbox" id="wpLogin" style="width:20px;min-height:0;margin-top:2px"> <span>Also delete my login (<b id="wpEmail"></b>). Your partner's login stays until they delete it.</span></label>
@@ -1385,7 +1436,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <label>Payment type<select name="dfType" id="dfType"><option value="minimum">Minimum payment (card)</option><option value="amortizing">Required payment (pays down balance)</option><option value="interest-only">Interest only</option><option value="none">No set payment</option></select></label>
     <label>Your monthly payment $<input name="dfPay" type="number" step="any" inputmode="decimal"></label>
     <label>Someone else pays $/mo<input name="dfCoPay" type="number" step="any" inputmode="decimal" placeholder="0"></label>
-    <label>Who pays it<input name="dfCoPayer" placeholder="e.g. Ade"></label>
+    <label>Who pays it<input name="dfCoPayer" placeholder="e.g. a parent"></label>
     <label>Credit limit $<input name="dfLimit" type="number" step="any" inputmode="decimal" placeholder="optional"></label>
     <label>Interest-only ends<input name="dfConv" type="month"></label>
     <label style="display:flex;gap:8px;align-items:center;margin-top:22px"><input type="checkbox" name="dfVar" id="dfVar" style="width:20px;min-height:0"> Variable rate</label>
@@ -1395,7 +1446,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 </form></dialog>
 <dialog id="inboxDlg"><div class="dlg">
   <div class="row"><h2 style="font-size:26px;margin:0">Inbox</h2><span class="chips"><button type="button" class="editBtn" data-edit="inboxList" aria-pressed="false">Edit</button><button type="button" class="ghost" id="inboxRead">Mark all read</button><button type="button" class="ghost" id="inboxClose">Close</button></span></div>
-  <p class="small muted" style="margin:0">Every time a plan, budget, statement or price update changes your numbers, you both get a note here showing exactly what changed.</p>
+  <p class="small muted" style="margin:0">Every time a plan, budget, statement or price update changes your numbers, you get a note here showing exactly what changed.</p>
   <div id="inboxList" class="list"></div></div></dialog>
 <dialog id="chgDlg"><div class="dlg">
   <h2 style="font-size:24px" id="chgTitle">Review changes</h2><p class="small" id="chgBody" style="margin:0"></p>
@@ -1406,7 +1457,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <div class="form"><label>Amount paid $<input type="number" step="any" inputmode="decimal" min="0" id="payAmt" required></label><label>Date<input type="date" id="payDate"></label><label>Note<input id="payNote" placeholder="optional"></label><label>Paid from<select id="payFrom"><option value="">Not tracked here</option></select></label></div>
   <label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="payReduce" style="width:20px;min-height:0"> Lower the balance by this amount</label>
   <p class="small muted" id="payHint" style="margin:0"></p>
-  <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;color:var(--ink)"><input type="checkbox" id="payFromSpend" style="width:20px;min-height:0;margin-top:2px"> <span>This came out of our spending money<br><span class="small muted">Tick this for payments above your plan, paid from everyday money. It lowers this month's spending budget and today's amount. Leave it unticked for minimum payments and your plan's extra, which are already set aside.</span></span></label>
+  <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;color:var(--ink)"><input type="checkbox" id="payFromSpend" style="width:20px;min-height:0;margin-top:2px"> <span>This came out of everyday spending money<br><span class="small muted">Tick this for payments above your plan, paid from everyday money. It lowers this month's spending budget and today's amount. Leave it unticked for minimum payments and your plan's extra, which are already set aside.</span></span></label>
   <div class="row"><button type="button" class="ghost" id="payCancel">Cancel</button><button class="go" type="submit">Save payment</button></div></form></dialog>
 <dialog id="acctDlg"><form class="dlg" id="acctForm">
   <h2 style="font-size:26px" id="afTitle">Add an account</h2>
@@ -1429,7 +1480,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <h3>Debt balances</h3><div id="ckDebts" class="list"></div>
   <h3>Savings &amp; goals</h3><div id="ckGoals" class="list"></div>
   <label>Note for each other (optional)<textarea id="ckNote" placeholder="What went well, what to watch this week"></textarea></label>
-  <div class="row"><button type="button" class="ghost" id="ckCancel">Cancel</button><button class="go" type="submit">Save check-in · +100 XP</button></div>
+  <div class="row"><button type="button" class="ghost" id="ckCancel">Cancel</button><button class="go" type="submit">Save check-in</button></div>
 </form></dialog>
 <div class="undo" id="undo" role="status"><span id="undoTxt"></span><button id="undoBtn" type="button">Undo</button></div>
 <dialog id="renDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:22px">Rename document</h2><label>Title<input id="renIn" maxlength="120"></label><p class="small muted" id="renOrig" style="word-break:break-all"></p><p class="small muted">The new title shows everywhere: Your documents, Tax documents, the checklist, transactions and the accountant list. Clear it to go back to the file name.</p>
@@ -1469,7 +1520,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <label>Who is insured<select id="pfInsured" data-people=""></select></label><label>Insurance company<input id="pfProvider" placeholder="e.g. Sun Life"></label>
 <label>Coverage $ (disability: per month)<input id="pfCov" type="number" step="any" inputmode="decimal" min="0"></label><label>Premium per month $<input id="pfPrem" type="number" step="any" inputmode="decimal" min="0"></label>
 <label>Paid by<select id="pfPaid"><option>Employer</option><option>Personal</option><option>Corporation</option></select></label><label>Owner<select id="pfOwner"></select></label>
-<label>Cash value $ (permanent only)<input id="pfCash" type="number" step="any" inputmode="decimal" min="0"></label><label>Ends (date or note)<input id="pfEnds" placeholder="e.g. 2046-06 or when leaving BMO"></label>
+<label>Cash value $ (permanent only)<input id="pfCash" type="number" step="any" inputmode="decimal" min="0"></label><label>Ends (date or note)<input id="pfEnds" placeholder="e.g. 2046-06 or when I leave this job"></label>
 <label style="grid-column:1/-1">Beneficiary<input id="pfBen"></label><label style="grid-column:1/-1">Notes<input id="pfNote"></label></div>
 <div class="row" style="margin-top:12px"><span style="flex:1"></span><button type="button" class="ghost" id="pfCancel">Cancel</button><button type="button" class="go" id="pfSave">Save</button></div></form></dialog>
 <dialog id="txDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:24px">Edit transaction</h2>
@@ -1494,9 +1545,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-21b"></script>
-<script src="shim.js?v=2026-12-21b"></script>
-<script src="app.js?v=2026-12-21b"></script>
+<script src="config.js?v=2026-12-25a"></script>
+<script src="shim.js?v=2026-12-25a"></script>
+<script src="app.js?v=2026-12-25a"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>
