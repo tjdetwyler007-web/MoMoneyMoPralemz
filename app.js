@@ -115,6 +115,31 @@ const namesIn=t=>{const x=String(t||'');return PPL().filter(p=>new RegExp(`(^|[^
 const ownerOr=(o,j='Joint')=>isPerson(o)?o:j;
 const acctOwner=a=>{const w=String(a||'').split(/\s/)[0],k=PK().find(k=>k.toLowerCase()===w.toLowerCase());return k||namesIn(w)[0]||(SOLO()?A1:'Joint')};
 const fhsaId=k=>'fhsa-'+pslug(k),fhsaGoals=()=>PK().map(k=>S.goals.find(g=>g.id===fhsaId(k))).filter(Boolean),fhsaSum=f=>fhsaGoals().reduce((a,g)=>a+(+g[f]||0),0);
+/* An FHSA answers two questions. Room = what was put in this year against the CRA limit (the fhsa-… goals).
+   Progress to a home = what the FHSAs are worth today (holdings). They are never mixed. */
+const fhsaHeld=k=>S.holdings.filter(h=>/FHSA/i.test(h.account||'')&&acctOwner(h.account)===k);
+function homeParts(){const g=S.goals.find(x=>x.id==='house'),other=+g?.current||0;if(CORP)return {fh:[],fhsa:0,other,total:other};
+  const fh=PK().map(k=>{const L=fhsaHeld(k),q=S.goals.find(x=>x.id===fhsaId(k)),put=(+q?.current||0)+Object.values(q?.past||{}).reduce((a,x)=>a+(+x?.in||0),0),held=L.length>0;return {k,held,value:held?L.reduce((a,h)=>a+hVal(h),0):put,show:held||!!q}}).filter(x=>x.show);
+  const lost=S.holdings.filter(h=>/FHSA/i.test(h.account||'')&&!isPerson(acctOwner(h.account)));if(lost.length)fh.push({k:null,held:true,value:lost.reduce((a,h)=>a+hVal(h),0)});
+  const fhsa=fh.reduce((a,x)=>a+x.value,0);return {fh,fhsa,other,total:other+fhsa}}
+const goalNow=g=>g.id==='house'&&!CORP?homeParts().total:+g.current||0;
+const isFhsaGoal=g=>!CORP&&/^fhsa-/.test(g.id);
+/* what Warren is told, so he never adds an FHSA twice */
+const goalData=(g,id)=>({...(id?{id:g.id}:{}),name:g.name,current:g.current,target:g.target,due:g.due,...(g.id==='house'&&!CORP&&homeParts().fhsa?{note:`"current" is only the savings outside FHSAs. The app adds the FHSAs by itself (${Math.round(homeParts().fhsa)}), so the home fund stands at ${Math.round(homeParts().total)}. Never put FHSA money in "current".`}:{}),...(isFhsaGoal(g)?{note:'This is contribution room for the year: "current" is what was put in this year, not what the account is worth.'}:{})});
+const fhsaYear=g=>+g.year||+((String(g.name||'')+' '+String(g.due||'')).match(/20\d\d/)||[])[0]||null;
+/* January 1: last year is filed under "past" and the new year opens with its own room plus up to one year of what was left */
+function fhsaNext(g,Y,open){let y=fhsaYear(g);if(!y)return {year:Y};if(y>=Y)return g.year?null:{year:y};
+  let target=+g.target||0,cur=+g.current||0,past={...(g.past||{})};const ann=()=>+rv('fhsa.annual')||8000;
+  while(y<Y){past[y]={in:cur,room:target};const left=Math.max(0,target-cur),life=Object.values(past).reduce((a,x)=>a+(+x.in||0),0);target=Math.min(ann()+(open||life>0?Math.min(ann(),left):0),Math.max(0,40000-life));cur=0;y++}
+  return {year:Y,target,current:0,past,due:`Dec 31, ${Y}`}}
+let fhsaRollT=0;
+function rollFhsa(){if(CORP||!S.loaded||!S.canWrite||!db)return;clearTimeout(fhsaRollT);fhsaRollT=setTimeout(async()=>{const Y=+todayStr().slice(0,4);for(const k of PK()){const g=S.goals.find(x=>x.id===fhsaId(k)),n=g&&fhsaNext(g,Y,fhsaHeld(k).length>0);if(!n)continue;if(n.past)n.name=`${pname(k)} FHSA – ${Y} room`;try{await write('goals/'+g.id,n,true)}catch(e){}}},1800)}
+/* money sent to an FHSA this year, from statements. The same transfer seen on both accounts counts once. */
+function fhsaDeposits(k,Y){const seen=[],holders=PK().filter(p=>fhsaHeld(p).length||S.goals.some(g=>g.id===fhsaId(p)));let sum=0;
+  for(const [m,d] of Object.entries(S.months||{})){if(!m.startsWith(String(Y)))continue;for(const t of d.items||[]){const a=+t.amt||0;if(!(a>0)||!/\bfhsa\b/i.test(t.desc||''))continue;
+    const who=namesIn(t.desc)[0]||(isPerson(t.who)?t.who:null)||namesIn(t.acct)[0]||(holders.length===1?holders[0]:null);if(who!==k)continue;
+    const day=Date.parse(t.date);if(seen.some(s=>s.a===a&&s.acct!==t.acct&&Math.abs(s.day-day)<=4*864e5))continue;seen.push({a,day,acct:t.acct});sum+=a}}
+  return Math.round(sum*100)/100}
 const corpRevKey=()=>{const k=Object.keys(S.settings?.income||{});return k.includes('revenue')?'revenue':(k[0]||'revenue')};
 /* a plain description of the household for the coach, built only from what the household entered */
 function householdText(){let c={};try{c=retCfg()}catch(e){}const Y=new Date().getFullYear(),h=S.goals.find(g=>g.id==='house');
@@ -474,7 +499,7 @@ function render(){
   else if(v==='todo') {renderToday();renderPlan();renderInvest();if(CORP)try{renderCorpRoad();renderCorpBooks()}catch(e){console.warn(e)}}
   else if(v==='settings'&&CORP) renderCorpInfo();
   else if(v==='spending') {renderSpending();try{renderTips('spend','#spendTips')}catch(e){console.warn(e)}if(CORP)try{renderCorpPL()}catch(e){console.warn(e)}}
-  else if(v==='coach') {renderCoach();renderWarrenAreas();if(!CORP)renderInsurance()}
+  else if(v==='coach') {renderCoach();renderWarrenAreas();try{renderTaxCoach();renderInvCoach()}catch(e){console.warn(e)}/* their chats and latest notes live on this page */if(!CORP)renderInsurance()}
   else if(v==='news') renderNewsView();
   else if(v==='insurance') renderInsurance();
   else if(v==='invest'||(CORP&&v==='research')) {renderInvest();try{renderTips('invest','#investTips')}catch(e){console.warn(e)}try{renderCorpPassive();if(CORP){const g=$('#gProj');if(g)g.innerHTML=corpGrowthHTML()}}catch(e){console.warn(e)}}
@@ -807,7 +832,6 @@ document.addEventListener('click',e=>{const ed=e.target.closest('[data-tedit]');
   if(e.target.closest('#tfSave')){e.preventDefault();saveTask();return}});
 document.addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.classList?.contains('ttext')){e.preventDefault();e.target.click()}});
 const KCOL={card:'#ff5d73',tax:'#ffb703',loan:'#00b8a9',loc:'#8b5cf6'};
-function goalRing(p,c){const r=30,C=2*Math.PI*r;return `<svg viewBox="0 0 76 76" width="76" height="76"><circle cx="38" cy="38" r="${r}" fill="none" stroke="var(--soft)" stroke-width="9"/><circle cx="38" cy="38" r="${r}" fill="none" stroke="${c}" stroke-width="9" stroke-linecap="round" stroke-dasharray="${(Math.min(1,p)*C).toFixed(1)} ${C.toFixed(1)}" transform="rotate(-90 38 38)"/><text x="38" y="43" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="16" fill="currentColor">${Math.round(Math.min(1,p)*100)}%</text></svg>`}
 /* What-if sliders. Both use forecast(), the same math as the plan cards, starting from your current plan, so the
    same amount always gives the same dates everywhere. The debt slider has a mark for each plan; the home slider
    starts at your plan's home fund amount and counts saving during debt payoff and payments that free up. */
@@ -833,7 +857,7 @@ function renderWhatIf(){
   if(!HSTOUCH&&document.activeElement!==hsI)hsI.value=r50(cur.house);
   {const mx=Math.max(3000,Math.ceil(Math.max(cur.house,+hsI.value||0)*2/500)*500);if(+hsI.max!==mx)hsI.max=mx;hsI.min=0;hsI.step=50}
   const hs=+hsI.value;$('#hsAmt').textContent=$m(hs)+'/mo';$('#hsNote').textContent=Math.abs(hs-r50(cur.house))<1?'your plan':'';
-  const g=S.goals.find(x=>x.id==='house'),have=(+g?.current||0)+fhsaSum('current'),need=Math.max(0,(+g?.target||105000)-have);
+  const g=S.goals.find(x=>x.id==='house'),have=homeParts().total,need=Math.max(0,(+g?.target||105000)-have);
   const fh=forecast({...cur,attack:ex,house:hs},method).home;
   $('#hsRes').textContent=need<=0?'Home fund is full':fh==null?`At ${$m(hs)}/mo: not within 8 years`:`Home fund ready ${addMonths(fh)}`;
   $('#hsSub').textContent=`${$m(need)} to go · ${$m(hs)}/mo now, plus what frees up once the ${owesCRA()?'cards and CRA':'cards'} are paid off${(()=>{let c={};try{c=retCfg()}catch(e){}return fh>36&&+c.raiseExtra>0?`. The expected raise from ${c.raiseYear} would speed this up (not included)`:''})()}.`;
@@ -899,14 +923,8 @@ function renderPlan(){
   if(CORP||!S.debts.length)$('#debtCards').innerHTML=grpHTML(S.debts,'')||'<p class="muted">No debts. Add one with the button above.</p>';
   else{const own=d=>ownerOr(d.owner),col=p=>{const D=S.debts.filter(d=>own(d)===p),b=D.reduce((a,d)=>a+(+d.balance||0),0);return `<div class="dc-col"><div class="row" style="margin-bottom:4px"><h4 style="margin:0">${esc(pname(p))}</h4><span class="small muted">${esc($m(b))}</span></div>${grpHTML(D,p+'-')||'<p class="small muted">Nothing in your name.</p>'}</div>`},J=S.debts.filter(d=>own(d)==='Joint');
     $('#debtCards').innerHTML=`<div class="dc-cols${SOLO()?' one':''}">${PK().map(col).join('')}</div>${J.length?`<h4 style="margin:12px 0 6px">Shared</h4>${grpHTML(J,'J-')}`:''}`}}
-  const gc=['#3fbf5f','#3157ff','#8b5cf6','#ffb703','#00b8a9'];
-  const G=[...S.goals].sort((a,b)=>(a.order||0)-(b.order||0));
-  $('#goalSum').textContent=`${G.filter(g=>(+g.current||0)>=(+g.target||1)).length} of ${G.length} reached`;
-  const gOwn=g=>{if(isPerson(g.owner))return g.owner;const f=PK().find(k=>g.id===fhsaId(k));if(f)return f;const m=namesIn(g.name);if(m.length===1)return m[0];if(m.length>1)return 'Joint';const L=S.accounts.filter(a=>a.linkGoal===g.id).map(a=>a.owner);return L.length&&L.every(o=>o===L[0])&&isPerson(L[0])?L[0]:(SOLO()?A1:'Joint')};
-  const goalHTML=(L)=>L.map(g=>{const i=G.indexOf(g);const p=g.target?(+g.current||0)/g.target:0;return `<div class="goalc">${goalRing(p,gc[i%gc.length])}<div><div class="row" style="flex-wrap:nowrap"><b>${esc(g.name)}</b>${X('goals/'+g.id,'goal')}</div><div class="num">${esc($m(g.current))} <span class="muted" style="font-weight:500">of ${esc($m(g.target))}</span></div><div class="small muted">${p>=1?'Goal reached!':esc($m(Math.max(0,g.target-g.current)))+' to go'}${g.due?' · by '+esc(g.due):''}</div></div></div>`}).join('');
-  if(CORP||!G.length)$('#goals').innerHTML=goalHTML(G);
-  else{const col=p=>{const L=G.filter(g=>gOwn(g)===p);return `<div class="dc-col"><h4 style="margin:0 0 6px">${esc(pname(p))}</h4>${goalHTML(L)||'<p class="small muted">No goals in your name.</p>'}</div>`},J=G.filter(g=>gOwn(g)==='Joint');
-    $('#goals').innerHTML=`<div class="dc-cols${SOLO()?' one':''}">${PK().map(col).join('')}</div>${J.length?`<h4 style="margin:12px 0 6px">Shared</h4><div class="goals-shared">${goalHTML(J)}</div>`:''}`}
+  {const M=S.goals.filter(g=>!isFhsaGoal(g));$('#goalSum').textContent=`${M.filter(g=>goalNow(g)>=(+g.target||1)).length} of ${M.length} reached`}
+  $('#goals').innerHTML=goalsHTML();
   const PS=phShown(),pi=Math.max(0,PS.findIndex(p=>p.n>=phaseNow())),ph=PS[pi].n;$('#roadSum').textContent=`Step ${pi+1} of ${PS.length}: ${PS[pi].t}`;
   if(CORP)$('#roadmap').innerHTML=phases().map(p=>`<div class="step ${p.n<ph?'done':p.n===ph?'now':''}"><div class="yr">${esc(p.yr)}</div><div class="dot"></div><div><b>${esc(p.t)}</b><div class="small muted">${esc(p.d)}</div></div></div>`).join('');
   else{const part=(p,w)=>{const mine=S.debts.filter(d=>d.owner===w),cards=mine.filter(d=>dcat(d)==='card'&&(+d.balance||0)>0),cra=mine.filter(d=>d.kind==='tax'&&(+d.balance||0)>0),sum=L=>$m(L.reduce((a,d)=>a+(+d.balance||0),0));
@@ -1141,7 +1159,7 @@ document.addEventListener('click',e=>{if(e.target.closest('#dirtySave')){saveAll
 /* ---------- check-in ---------- */
 $('#openCheckin').addEventListener('click',()=>{
   $('#ckDebts').innerHTML=S.debts.filter(d=>(+d.balance||0)>0||d.group==='attack').sort((a,b)=>(a.order??99)-(b.order??99)).map(d=>`<label>${esc(d.name)}<input type="number" step="any" inputmode="decimal" data-ck-d="${esc(d.id)}" value="${esc(d.balance)}"></label>`).join('');
-  $('#ckGoals').innerHTML=S.goals.map(g=>`<label>${esc(g.name)}<input type="number" step="any" inputmode="decimal" data-ck-g="${esc(g.id)}" value="${esc(g.current)}"></label>`).join('');
+  $('#ckGoals').innerHTML=S.goals.filter(g=>g.id!=='retire').map(g=>`<label>${esc(isFhsaGoal(g)?`${goalTitle(g)}: put in so far`:g.id==='house'&&!CORP&&homeParts().fh.length?'Home fund: savings outside FHSAs':g.name)}<input type="number" step="any" inputmode="decimal" data-ck-g="${esc(g.id)}" value="${esc(g.current)}"></label>`).join('');
   $('#ckNote').value='';$('#checkDlg').showModal();
 });
 $('#ckCancel').addEventListener('click',()=>$('#checkDlg').close());
@@ -1320,7 +1338,7 @@ $('#pvAI').addEventListener('click',async()=>{
       const res=await sample.json(`Categorize these Canadian household transactions (Ontario). Positive a = money out. Categories: ${CATS.join(', ')}. Card payments and moves between own accounts = Transfers. Pay deposits = Income. Return ONLY a JSON array [{"i":number,"c":"category"}].\n${JSON.stringify(part)}`,{modelTier:'quick'});
       (Array.isArray(res)?res:[]).forEach(r=>{if(PV[r.i]&&CATS.includes(r.c))PV[r.i].cat=r.c})}
     drawPreview();toast('Categories updated. Review, then Save');
-  }catch(e){toast(e?.code==='rate_limited'?'Warren is busy. Try again in a minute':'Warren could not sort these')}
+  }catch(e){toast(['rate_limited','resting','limit','setup'].includes(e?.code)?warrenSays(e):'Warren could not sort these')}
   b.disabled=false;b.textContent='Sort with Warren';
 });
 $('#pvSave').addEventListener('click',async()=>{
@@ -1371,7 +1389,7 @@ function snapshot0(){
    subscriptions:(()=>{try{return subscriptionList().filter(x=>!x.ended).map(x=>({name:x.name,monthly:x.monthly,paidFrom:x.from||''}))}catch(e){return []}})(),
    dailyAllowance:{today:Math.round(b.todayLeft),monthBudget:Math.round(b.flexBudget),spentThisMonth:Math.round(b.spent),daysLeft:b.daysLeft,...(b.est?{estimatedSpendIncluded:Math.round(b.est)}:{}),...(b.g.open.length>=3?{warning:`nothing recorded for the last ${b.g.open.length} days, so today's amount is probably too high`}:{})},
    debts:S.debts.map(d=>({name:d.name,owner:d.owner,balance:d.balance,ratePct:d.rate,monthlyPayment:d.payment,note:d.note})),
-   goals:S.goals.map(g=>({name:g.name,current:g.current,target:g.target,due:g.due})),
+   goals:S.goals.map(g=>goalData(g)),
    openTasks:S.tasks.filter(t=>!t.done).map(t=>t.title),
    spendingLast3Months:spend,
    topMerchants:Object.entries(merch).sort((a,b)=>b[1]-a[1]).slice(0,15).map(([n,v])=>({merchant:n,amount:Math.round(v)})),
@@ -1408,7 +1426,7 @@ async function runCoach(key,detail){
   try{const r=await sample(SYS+styleFor(detail)+'\n\nTASK: '+ask+'\n\nDATA:\n'+JSON.stringify(snapshot()),{modelTier:'complex',cache:false,maxTokens:detail?3000:1000,onText:({text})=>{$('#coachOut').innerHTML=mdLite(text)}});
     const text=r.text||'';wShow('coach');$('#coachOut').innerHTML=mdLite(text);$('#coachMeta').textContent=pname(who())+' · just now';
     if(db&&S.canWrite)write('app/coach',{title,text,key,detail:!!detail,at:Date.now(),who:who()}).catch(()=>{});
-  }catch(e){$('#coachOut').textContent=e?.code==='not_granted'?'Warren was not allowed. Tap again to allow him.':e?.code==='rate_limited'?'The Warren is busy. Try again in a minute.':(e?.message&&/Warren|left this month|resting|money/i.test(e.message)?e.message:'Warren couldn\'t answer. Try again in a minute.');$('#coachMeta').textContent=''}
+  }catch(e){$('#coachOut').textContent=e?.code==='not_granted'?'Warren was not allowed. Tap again to allow him.':['rate_limited','resting','limit','setup'].includes(e?.code)?warrenSays(e):(e?.message&&/Warren|left this month|resting|money/i.test(e.message)?e.message:'Warren couldn\'t answer. Try again in a minute.');$('#coachMeta').textContent=''}
   clearInterval(_ti);coachBusy=false;$$('#coachBtns button').forEach(b=>b.disabled=false);
 }
 $('#coachBtns').addEventListener('click',e=>{const k=e.target.closest('[data-p]')?.dataset.p;if(k)runCoach(k)});
@@ -1422,7 +1440,7 @@ const wAreas=()=>({debts:true,goals:true,budget:true,investments:true,checklist:
 const areaOf=t=>/\.remove$/.test(t)?'removals':t.startsWith('debt.')?'debts':t.startsWith('goal.')||t==='retire.update'?'goals':t.startsWith('budget.')||t==='plan.choose'?'budget':/^(holding|contribution|esop)\./.test(t)?'investments':t.startsWith('task.')?'checklist':'';
 function warrenContext(){const st=S.settings||{};return {...catRenames(),today:todayStr(),
   debts:S.debts.map(d=>({id:d.id,name:d.name,kind:d.kind,owner:d.owner,balance:d.balance,ratePct:d.rate,monthlyPayment:d.payment})),
-  goals:S.goals.map(g=>({id:g.id,name:g.name,current:g.current,target:g.target,due:g.due})),
+  goals:S.goals.map(g=>goalData(g,1)),
   budget:{income:st.income,bills:(st.fixed||[]).map(f=>({name:f.name,amount:f.amount})),transfers:(st.plan||[]).map(p=>({id:p.id,name:p.name,amount:p.amount})),limits:st.catBudgets||{},plan:st.strategy?.key||null},
   holdings:S.holdings.map(h=>({id:h.id,account:h.account,ticker:h.ticker,units:h.units,price:h.price,bookCost:h.cost})),accounts:ACCTS(),
   esop:(S.esop||[]).map(e=>({person:e.person,sharesTotal:e.sharesTotal,sharesVested:e.sharesVested,contribEmp:e.contribEmp,contribMatch:e.contribMatch,pct:e.pct,bbr:e.bbr})),
@@ -1543,14 +1561,15 @@ document.addEventListener('click',e=>{const ap=e.target.closest('[data-wuapply]'
 document.addEventListener('change',async e=>{const c=e.target.closest?.('[data-warea]');if(!c)return;try{await write('app/settings',{warrenAreas:{...wAreas(),[c.dataset.warea]:c.checked}},true);toast('Saved')}catch(err){}});
 function renderWarrenAreas(){const el=$('#wAreas');if(!el)return;const A=wAreas();el.innerHTML=WAREAS.map(([k,l])=>`<label class="small" style="display:flex;gap:8px;align-items:center;margin:4px 0"><input type="checkbox" data-warea="${k}" ${A[k]?'checked':''} style="width:18px;min-height:0">${esc(l)}</label>`).join('')}
 
-function drawChat(){$('#chat').innerHTML=chatMsgs.map((m,i)=>`<div class="msg ${m.role==='user'?'me':''}">${m.role==='user'?esc(m.content):mdLite(parseUpdates(m.content).clean)}${m.role!=='user'?updCardHTML(i):''}</div>`).join('');const cb=$('#chatBar');if(cb)cb.innerHTML=chatMsgs.length?`<div class="wbar"><button type="button" class="ghost small delnote" data-mainchatclear>🗑 Clear chat</button></div>`:''}
+document.addEventListener('click',e=>{if(!e.target.closest?.('[data-mainretry]')||!chatMsgs[chatMsgs.length-1]?.err)return;const q=chatMsgs[chatMsgs.length-2].content;chatMsgs=chatMsgs.slice(0,-2);$('#chatIn').value=q;$('#chatForm').requestSubmit()});
+function drawChat(){$('#chat').innerHTML=chatMsgs.map((m,i)=>`<div class="msg ${m.role==='user'?'me':''}">${m.role==='user'?esc(m.content):mdLite(parseUpdates(m.content).clean)}${m.role!=='user'?updCardHTML(i):''}</div>${m.err&&m.retry&&i===chatMsgs.length-1?'<button type="button" class="ghost" data-mainretry style="margin:4px 0 10px">Try again</button>':''}`).join('');const cb=$('#chatBar');if(cb)cb.innerHTML=chatMsgs.length?`<div class="wbar"><button type="button" class="ghost small delnote" data-mainchatclear>🗑 Clear chat</button></div>`:''}
 $('#chatForm').addEventListener('submit',async e=>{e.preventDefault();const q=$('#chatIn').value.trim();if(!q||!sample)return;$('#chatIn').value='';
   chatMsgs.push({role:'user',content:q});chatMsgs.push({role:'assistant',content:'Thinking…'});drawChat();
-  const msgs=chatMsgs.slice(0,-1).map((m,i)=>({role:m.role,content:i===0?SYS+'\n\nDATA:\n'+JSON.stringify(snapshot())+'\n\nQUESTION: '+m.content:m.content}));
+  const msgs=chatMsgs.slice(0,-1).filter((m,i,x)=>!m.err&&!x[i+1]?.err).map((m,i)=>({role:m.role,content:i===0?SYS+'\n\nDATA:\n'+JSON.stringify(snapshot())+'\n\nQUESTION: '+m.content:m.content}));
   msgs[msgs.length-1]={role:'user',content:msgs[msgs.length-1].content+(msgs.length>1?'':'')+'\n\nTRACKER (ids and current values):\n'+JSON.stringify(warrenContext())};
   try{const r=await sample(msgs,{cache:false,modelTier:'default',system:SYS+KID_STYLE+' If they ask for more detail, give it (up to 400 words).'+warrenUpdateRules(),maxTokens:2000,onText:({text})=>{chatMsgs[chatMsgs.length-1].content=text;drawChat()}});
     const last=chatMsgs[chatMsgs.length-1];last.content=r.text||'';const P=parseUpdates(last.content);if(P.actions.length)last.rows=reviewUpdates(P.actions)}
-  catch(err){chatMsgs[chatMsgs.length-1].content=err?.code==='rate_limited'?'Busy, try again in a minute.':'Could not answer right now: '+(err?.message||'unknown error')}
+  catch(err){Object.assign(chatMsgs[chatMsgs.length-1],{content:warrenSays(err),err:true,retry:canRetry(err)})}
   drawChat()});
 /* ---------- one category: its name and monthly limit ---------- */
 let CATED=null;
@@ -1670,7 +1689,7 @@ function ladder(){if(CORP)return ladderCorp();
    ['Clear the CRA balances','CRA charges daily compound interest on what you owe.',!cra.length],
    [SOLO()?'Fill the FHSA':'Fill the FHSAs',`Tax-deductible going in and tax-free coming out for the house.${(()=>{try{const c=engCfg(),r=PK().map(k=>[k,engMarg(c,k)]).filter(x=>x[1]!=null).sort((a,b)=>b[1]-a[1])[0];return r?` ${pposs(r[0])} deduction is worth about ${Math.round(r[1]*100)}%.`:''}catch(e){return ''}})()}`,fht>0&&fh>=fht],
    ['Full emergency fund','3 months of essential costs.',(+em.current||0)>=(+em.target||0)],
-   ['Home fund in safe investments','Money needed in 2–3 years goes in HISA, GICs or money-market funds, not stocks.',(+g('house').current||0)>=(+g('house').target||1)],
+   ['Home fund in safe investments','Money needed in 2–3 years goes in HISA, GICs or money-market funds, not stocks.',homeParts().total>=(+g('house').target||1)],
    [(()=>{let c={};try{c=retCfg()}catch(e){}const Y=new Date().getFullYear(),ys=[...new Set(PK().map((k,i)=>Y+(+(i?c.ret2:c.ret1)-+(i?c.age2:c.age1))))].sort();return `Invest for ${ys.join(' and ')}`})(),'RRSP (for whoever has the higher tax rate) and TFSAs with low-cost, diversified index funds.',false],
    ['Line of credit vs investing','At '+(loc?.rate??4.45)+'%, paying the line of credit down is a guaranteed return. Compare it with expected after-tax returns before investing extra.',loc?(+loc.balance||0)<=0:true]
   ];
@@ -1693,7 +1712,7 @@ function renderInvest(){
    ['#3157ff','Long-term, for your retirement','10+ yrs','Corp investment account',eq?`About ${eq}% stocks for the corporation's ${p.name} profile, low-fee and diversified. Keep passive income under $50,000 a year to protect the small-business tax rate.`:'Mostly diversified stock index funds. Take the corporation\'s profile quiz to tune it. Keep passive income under $50,000 a year.']
   ]:[
    ['#3fbf5f','Emergency fund','Now',`${$m(g('emergency').current)} of ${$m(g('emergency').target)}`,'High-interest savings. 0% stocks: it must be there when you need it.'],
-   ['#ffb703','House',`~${homeYear()} · ${yrsUntil(homeYear())} yrs`,`${$m((+g('house').current||0)+fhsaSum('current'))} of ${$m(g('house').target)}`,`Short horizon, so keep it safe: HISA ETFs, GICs or money-market funds inside ${SOLO()?'your FHSA':'your FHSAs'}. A market drop just before you buy could delay the purchase.`],
+   ['#ffb703','House',`~${homeYear()} · ${yrsUntil(homeYear())} yrs`,`${$m(homeParts().total)} of ${$m(g('house').target)}`,`Short horizon, so keep it safe: HISA ETFs, GICs or money-market funds inside ${SOLO()?'your FHSA':'your FHSAs'}. A market drop just before you buy could delay the purchase.`],
    ...(()=>{let c={};try{c=retCfg()}catch(e){}const Y=new Date().getFullYear();return PK().map((k,i)=>{const ry=Y+(+(i?c.ret2:c.ret1)-+(i?c.age2:c.age1));
      return [PCOLORS[i]||'#3157ff',`${pposs(k)} retirement`,`${ry} · ${yrsUntil(ry)} yrs`,'RRSP + TFSA',eq?`Long horizon: about ${eq}% stocks for your ${p.name} profile, broadly diversified and low-fee.`:'Long horizon: mostly diversified stock index funds. Take the profile quiz to tune it.']})})()
   ];
@@ -1828,7 +1847,7 @@ function renderPortfolio(){
   const fhsa=S.holdings.filter(h=>/FHSA/i.test(h.account||'')).reduce((a,h)=>a+hVal(h),0),startV=P.value+P.unvested-fhsa;
   const planInv=+((S.settings?.plan||[]).find(x=>x.id==='invest')?.amount||0),clash=esopBudgetClash(),esopMo=esopTotalMonthly(),monthly=(clash?0:planInv)+esopMo,RY=(()=>{let c={};try{c=retCfg()}catch(e){}const Y=new Date().getFullYear();return [...new Set(PK().map((k,i)=>Y+(+(i?c.ret2:c.ret1)-+(i?c.age2:c.age1))))].sort((a,b)=>a-b)})(),yrs=yrsUntil(RY[0]),yrs2=yrsUntil(RY[RY.length-1]);
   $('#gProj').innerHTML=`<div class="small muted">Starting from ${esc($m(startV))}${fhsa?` (leaves out ${esc($m(fhsa))} in FHSAs, which is house money)`:''} and adding ${esc($m(monthly))} a month: ${esopMo?`${esc($m(esopMo))} through the share plan (you + match, every payday)`:''}${esopMo&&planInv&&!clash?' + ':''}${planInv&&!clash?`${esc($m(planInv))} from Budget setup → Investing`:''}${!monthly?'nothing yet (set it under Budget setup → Investing)':''}. Nobody knows the future, so we show three speeds of growth.</div>
-   <div class="grid g3" style="margin-top:8px">${[[.04,'Slow: 4%'],[.06,'Medium: 6%'],[.08,'Fast: 8%']].map(([r,l])=>`<div class="card" style="padding:12px;box-shadow:none"><div class="small muted">${l} a year</div><div class="num" style="font-size:20px">${esc($m(project(startV,monthly,r,yrs)))}</div><div class="small muted">by ${RY[0]}${RY.length>1?` · ${esc($m(project(startV,monthly,r,yrs2)))} by ${RY[RY.length-1]}`:''}</div></div>`).join('')}</div>
+   <div class="grid g3" style="margin-top:8px">${[[.04,'Slow: 4%'],[.06,'Medium: 6%'],[.08,'Fast: 8%']].map(([r,l])=>`<div class="card" style="padding:12px;box-shadow:none"><div class="small muted">${l} a year</div><div class="num" style="font-size:var(--fe,20px)">${esc($m(project(startV,monthly,r,yrs)))}</div><div class="small muted">by ${RY[0]}${RY.length>1?` · ${esc($m(project(startV,monthly,r,yrs2)))} by ${RY[RY.length-1]}`:''}</div></div>`).join('')}</div>
    <p class="small muted" style="margin:6px 0 0">A guess, not a promise: real growth goes up and down every year, and fees, taxes and rising prices aren't included.</p>`;
   // donut by asset type
   const H=S.holdings,tot=P.value+P.unvested,by={};H.forEach(h=>{by[h.cls||'Other']=(by[h.cls||'Other']||0)+hVal(h)});
@@ -2168,14 +2187,14 @@ function esopAskHTML(w){const st=(S.esopwho||{})[w],stub=ESOPSTUB[w];
     <label class="upbtn">📄 Upload a recent paystub<input type="file" id="esopStub" accept=".pdf,image/*"></label>
     <p class="small" id="esopStubMsg" style="margin:10px 0 0">${stub?.busy?'Reading the paystub…':stub?.err?esc(stub.err):stub?(stub.found?`✅ Found <b>${esc(stub.line||'a share plan deduction')}</b>${stub.amountPerPay?` (${esc($m(stub.amountPerPay))} a pay)`:''}. ${esc(stub.why||'')}`:`No share-plan deduction on this paystub. ${esc(stub.why||'')}`):''}</p>
     <div class="chips" style="margin-top:10px">${stub&&!stub.busy?(stub.found?`<button type="button" class="pri" data-estat="yes">Add this plan</button><button type="button" class="ghost" data-estat="no">That's not a share plan</button>`:`<button type="button" class="pri" data-estat="no">Mark as no plan</button><button type="button" class="ghost" data-estat="yes">I'm still in one</button>`):`<button type="button" class="ghost" data-estat="">Back</button>`}</div></div>`;
-  return `<div class="esop-ask"><p style="margin:0 0 4px;font-weight:700;font-size:17px">Is ${esc(pname(w))} in a share plan at work?</p><p class="small muted" style="margin:0 0 12px">Some employers let you buy company shares through payroll and add money on top, sell shares at a discount, or give you RSUs or stock options.</p>
+  return `<div class="esop-ask"><p style="margin:0 0 4px;font-weight:700;font-size:var(--fc,17px)">Is ${esc(pname(w))} in a share plan at work?</p><p class="small muted" style="margin:0 0 12px">Some employers let you buy company shares through payroll and add money on top, sell shares at a discount, or give you RSUs or stock options.</p>
    <div class="chips"><button type="button" class="pri" data-estat="yes">Yes</button><button type="button" class="ghost" data-estat="no">No</button><button type="button" class="ghost" data-estat="unsure">Not sure</button></div></div>`}
 function esopFieldHTML(def,val,attr){const [k,l,t,opts]=def,v=val??'';
   if(t==='sel')return `<label>${esc(l)}<select ${attr}="${k}">${opts.map(([o,ol])=>`<option value="${o}" ${String(v||opts[0][0])===o?'selected':''}>${esc(ol)}</option>`).join('')}</select></label>`;
   return `<label>${esc(l)}<input type="${t==='num'?'number':t}" ${t==='num'?'inputmode="decimal" step="any"':''} ${attr}="${k}" value="${esc(v)}" ${k==='ticker'?'style="text-transform:uppercase"':''}></label>`}
 const draftVal=(d,k)=>k.startsWith('r.')?(d.rules||{})[k.slice(2)]:d[k];
 function esopAddHTML(w,A){const back=`<button type="button" class="ghost" data-eaddcancel>Cancel</button>`,has=esopsOf(w).length;
-  if(A.step==='how')return `<div class="esop-add"><p style="margin:0 0 10px;font-weight:700;font-size:17px">Add ${has?'another':'a'} share plan for ${esc(pname(w))}</p>
+  if(A.step==='how')return `<div class="esop-add"><p style="margin:0 0 10px;font-weight:700;font-size:var(--fc,17px)">Add ${has?'another':'a'} share plan for ${esc(pname(w))}</p>
    <div class="esop-ways"><button type="button" data-eway="upload"><span class="ew-i">📄</span><b>Upload plan documents</b><span>Plan booklet, enrolment confirmation, statement, grant letter or paystub. Warren reads them.</span></button>
    <button type="button" data-eway="chat"><span class="ew-i">💬</span><b>Chat with Warren</b><span>He asks a few simple questions about how the plan works.</span></button>
    <button type="button" data-eway="manual"><span class="ew-i">⌨️</span><b>Fill it in myself</b><span>Pick the plan type and type in the details.</span></button></div><div class="row" style="margin-top:10px">${back}</div></div>`;
@@ -2185,7 +2204,7 @@ function esopAddHTML(w,A){const back=`<button type="button" class="ghost" data-e
    return `<div class="esop-add"><div id="esopChatHost"></div>${ready?`<div class="banner" style="margin:10px 0 0;border-left-color:#3fbf5f">Warren has enough to set up the plan. <button type="button" class="go" data-ereviewchat style="margin-left:6px">Review this plan</button></div>`:''}<div class="row" style="margin-top:10px"><button type="button" class="ghost" data-eway="back">Back</button>${back}</div></div>`}
   if(A.step==='type')return `<div class="esop-add"><p style="margin:0 0 10px;font-weight:700">What kind of plan is it?</p><div class="esop-ways">${Object.entries(ESOP_TYPES).map(([k,t])=>`<button type="button" data-etype="${k}"><b>${esc(t[0])}</b><span>${esc(t[2])}</span></button>`).join('')}</div><div class="row" style="margin-top:10px"><button type="button" class="ghost" data-eway="back">Back</button>${back}</div></div>`;
   const d=A.draft||{type:'match'};
-  return `<div class="esop-add"><p style="margin:0 0 4px;font-weight:700;font-size:17px">Check ${esc(pname(w))}'s plan before saving</p>
+  return `<div class="esop-add"><p style="margin:0 0 4px;font-weight:700;font-size:var(--fc,17px)">Check ${esc(pname(w))}'s plan before saving</p>
    <p class="small muted" style="margin:0 0 10px">${d.src==='document'?'Warren read this from your documents.':d.src==='warren'?'From your chat with Warren.':'Fill in what you know; you can change it any time.'} Fix anything that's wrong. Blank is fine if you don't know.</p>
    ${d.summary?`<div class="banner" style="margin:0 0 10px">${esc(d.summary)}</div>`:''}${(d.missing||[]).length?`<p class="small" style="margin:0 0 10px"><b>Still unknown:</b> ${esc(d.missing.join('; '))}</p>`:''}
    <div class="form esop-form"><label>Plan type<select data-dk="type">${Object.entries(ESOP_TYPES).map(([k,t])=>`<option value="${k}" ${d.type===k?'selected':''}>${esc(t[0])}</option>`).join('')}</select></label>
@@ -2541,7 +2560,7 @@ function forecast(a,method){
   const att=attackDebts().map(d=>({b:+d.balance||0,r:estRate(d)/1200,m:+d.payment||0,d,done:null}));
   const others=S.debts.filter(d=>d.group!=='attack'&&(+d.balance||0)>0).map(d=>({b:+d.balance||0,r:estRate(d)/1200,m:(+d.payment||0)+dCoPay(d),io:dPtype(d)==='interest-only',d}));
   const em=S.goals.find(g=>g.id==='emergency')||{current:0,target:0},house=S.goals.find(g=>g.id==='house')||{target:105000};
-  let emBal=+em.current||0;const emT=+em.target||0;let hBal=(+S.goals.find(g=>g.id==='house')?.current||0)+fhsaSum('current');const hT=+house.target||105000;
+  let emBal=+em.current||0;const emT=+em.target||0;let hBal=homeParts().total;const hT=+house.target||105000;
   let inv=0,interest=0,emDone=emBal>=emT?0:null,hDone=hBal>=hT?0:null,attDone=att.length?null:0;const series=[];
   const mark=(x,m)=>{if(x.b<=0.5&&x.done==null)x.done=m};
   for(let m=1;m<=96;m++){
@@ -2575,7 +2594,7 @@ function renderStrategies(){
   $('#stratCards').innerHTML=rows.map(({sx,a,f})=>{const goals=[['Cards paid off',f.cards,S.debts.some(d=>d.kind==='card'&&(+d.balance||0)>0)],['CRA cleared',f.cra,S.debts.some(d=>d.kind==='tax'&&(+d.balance||0)>0)],['Emergency fund full',f.emergency,S.goals.some(g=>g.id==='emergency'&&+g.target>0)],['Home fund ready',f.home,S.goals.some(g=>g.id==='house'&&+g.target>0)]].filter(g=>CORP||g[2]);
     const by27=goals.filter(g=>g[1]!=null&&g[1]<=13+0).map(g=>g[0]);
     return `<div class="strat ${chosen===sx.key?'chosen':''}" style="--k:${sx.col}">
-    <div class="row"><div><b style="font-size:18px">${esc(sx.name)}</b> <span class="pill" style="color:${sx.col}">${esc(sx.tag)}</span></div>${chosen===sx.key?'<span class="pill p-g">Your plan</span>':''}</div>
+    <div class="row"><div><b style="font-size:var(--fc,18px)">${esc(sx.name)}</b> <span class="pill" style="color:${sx.col}">${esc(sx.tag)}</span></div>${chosen===sx.key?'<span class="pill p-g">Your plan</span>':''}</div>
     <p class="small muted" style="margin:6px 0 10px">${esc(sx.desc)}</p>
     <div class="alloc">${[['Everyday spending',a.spend,`≈ ${$m(a.spend/days)}/day`],['Extra to '+ccr(),a.attack,''],['Emergency fund',a.emergency,''],['Home fund',a.house,''],['Investing',a.invest,'']].map(r=>`<div class="row small"><span>${esc(r[0])}${r[2]?` <span class="muted">${esc(r[2])}</span>`:''}</span><b class="num">${esc($m(r[1]))}/mo</b></div>`).join('')}</div>
     ${a.capped?`<div class="small" style="margin:6px 0;color:var(--coral)">Needs everyday spending cut to <b>${esc($m(a.spend))}/mo</b> (about ${esc($m(a.base))} now).</div>`:''}
@@ -2778,7 +2797,7 @@ async function runInv(key,extra,detail){
     r.text=withTickerChips(r.text);
     wShow('inv');$('#invOut').innerHTML=r.text.trim()?mdLite(noTk(r.text))+tickerChips(r.text):'<span class="muted">No answer came back. Please try again.</span>';showSources(r.sources);$('#invMeta').textContent=pname(who())+' · just now';
     if(db&&S.canWrite)write('app/invcoach',{title,text:r.text,sources:r.sources||[],key:INV[key]?key:null,detail:!!detail,at:Date.now(),who:who()}).catch(()=>{});
-  }catch(e){$('#invOut').textContent=e?.code==='rate_limited'?'The Warren is busy. Try again in a minute.':(e?.message||'Something went wrong.');$('#invMeta').textContent=''}
+  }catch(e){$('#invOut').textContent=e?.code==='rate_limited'?warrenSays(e):(e?.message||'Something went wrong.');$('#invMeta').textContent=''}
   clearInterval(_ti);invBusy=false;$$('#invBtns button').forEach(b=>b.disabled=false);
 }
 $('#invBtns').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(!b)return;if(b.dataset.i==='whales')loadWhales(false,true);else runInv(b.dataset.i)});
@@ -2802,6 +2821,50 @@ function renderInvCoach(){try{if(!chatPend.inv)renderChat('inv')}catch(e){}const
 
 /* ---------- deleting entries ---------- */
 const TRASH='<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>';
+/* text size, kept on this device */
+const txtSize=()=>document.documentElement.dataset.txt||'compact';
+function setTxt(v){const h=document.documentElement;if(v==='standard'||v==='large')h.dataset.txt=v;else delete h.dataset.txt;try{localStorage.setItem('omp-text',v)}catch(e){}markTxt();try{vsAll();if(S.loaded)renderTodo()}catch(e){}}
+function markTxt(){$$('[data-tsz]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tsz===txtSize())))}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-tsz]');if(b)setTxt(b.dataset.tsz)});markTxt();
+/* ---------- Goals card ---------- */
+const goalTitle=g=>g.id==='retire'?'Retirement':isFhsaGoal(g)?`${pposs(PK().find(k=>g.id===fhsaId(k))||'')} FHSA room, ${fhsaYear(g)||todayStr().slice(0,4)}`:String(g.name||'').replace(/^Home fund: down payment \+ closing$/,'Home fund');
+const goalOrder=()=>{const r=g=>g.id==='house'?0:g.id==='emergency'?1:g.id==='retire'?3:isFhsaGoal(g)?9:2;return [...S.goals].sort((a,b)=>r(a)-r(b)||(a.order||0)-(b.order||0))};
+const goalBy=g=>{const d=String(g.due||'').trim(),m=d.match(/^(20\d\d)-(\d\d)-(\d\d)/);if(!d)return '';if(!m)return 'by '+d;return 'by '+(m[2]==='01'&&m[3]==='01'?m[1]:new Date(m[0]+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'}))};
+const GCOL={house:'#4db6ac',emergency:'#5b7bff',retire:'#3fbf5f'},FHC='#8b63e8';
+const goalBar=(L,t)=>`<span class="gl-bar" aria-hidden="true">${L.filter(x=>x[0]>0).map(([v,c])=>`<i style="width:${Math.max(.8,Math.min(100,t>0?v/t*100:0)).toFixed(1)}%;background:${c}"></i>`).join('')}</span>`;
+const goalPct=(v,t)=>{const p=t>0?v/t*100:0;return p>=100?'Reached':p>0&&p<1?'Under 1%':Math.floor(p)+'%'};
+function fhsaRow(k){const g=S.goals.find(x=>x.id===fhsaId(k)),Y=todayStr().slice(0,4);if(!g)return fhsaHeld(k).length?`<button type="button" class="gl-r" data-goal="fhsa:${esc(k)}"><span>${esc(pname(k))}</span><span class="small muted">Track this year's room</span><span class="go-c" aria-hidden="true">›</span></button>`:'';
+  const v=+g.current||0,t=+g.target||0,left=t-v,n=dDiff(Y+'-12-31'),c=left<0?['bad',`Over by ${$m(-left)}`]:left<.5?['ok','Full']:n<=61?[n<=31?'bad':'soon',n===0?'Last day':n===1?'1 day left':n+' days left']:['',`${$m(left)} left`];
+  return `<button type="button" class="gl-r" data-goal="fhsa:${esc(k)}"><span>${esc(pname(k))}</span><span><b>${esc($m(v))}</b> <span class="muted">of ${esc($m(t))}</span> <span class="gl-chip ${c[0]}">${esc(c[1])}</span></span><span class="go-c" aria-hidden="true">›</span></button>`}
+function goalsHTML(){const L=goalOrder().filter(g=>!isFhsaGoal(g)),rows=CORP?'':PK().map(fhsaRow).join(''),Y=todayStr().slice(0,4),room=rows?`<div class="gl-room"><b>FHSA room used in ${Y}</b>${rows}</div>`:'';
+  const one=g=>{const v=goalNow(g),t=+g.target||0,home=g.id==='house'&&!CORP,H=home?homeParts():null,by=goalBy(g),col=GCOL[g.id]||'#e08a00';
+    return `<div class="gl"><button type="button" class="gl-b" data-goal="${esc(g.id)}"><span class="gl-t"><b>${esc(goalTitle(g))}</b><span class="go-c" aria-hidden="true">›</span></span><span class="gl-t"><span><b class="num${home?' gl-n':''}">${esc($m(v))}</b> <span class="muted">of ${t>0?esc($m(t)):'no target yet'}</span></span><span class="small muted">${t>0?esc(goalPct(v,t)):''}${by?`${t>0?' · ':''}${esc(by)}`:''}</span></span>${goalBar(home?[[H.fhsa,FHC],[H.other,GCOL.house]]:[[v,col]],t)}
+     ${home&&H.fh.length?`<span class="small muted gl-k"><span><i style="background:${FHC}"></i>FHSAs ${esc($m(H.fhsa))}</span><span><i style="background:${GCOL.house}"></i>Other savings ${esc($m(H.other))}</span></span>`:''}</button>${home?room:''}</div>`};
+  const has=L.some(g=>g.id==='house');return (!has&&room?`<div class="gl">${room}</div>`:'')+L.map(one).join('')||'<p class="muted">No goals yet.</p>'}
+let GOALED=null;
+function openGoal(ref){const fk=ref.startsWith('fhsa:')?ref.slice(5):null,g=S.goals.find(x=>x.id===(fk?fhsaId(fk):ref));if(ref==='retire'&&!CORP){goTo('#retirement');return}if(!g&&!fk)return;GOALED={ref,fk,id:fk?fhsaId(fk):ref};
+  let d=$('#gsDlg');if(!d){d=document.createElement('dialog');d.id='gsDlg';d.className='sheet';d.setAttribute('aria-labelledby','gsT');document.body.append(d)}
+  const Y=todayStr().slice(0,4),inp=(id,l,v,h='')=>`<label>${l}<input id="${id}" class="money" type="number" step="any" min="0" inputmode="decimal" value="${v??''}">${h?`<span class="small muted">${h}</span>`:''}</label>`,ln=(t,s,v)=>`<div class="gs-l"><span><b>${t}</b><span class="small muted">${s}</span></span><b class="num">${v}</b></div>`;
+  let body='',title='',sub='';
+  if(fk){const v=+g?.current||0,t=g?+g.target||0:8000,dep=fhsaDeposits(fk,Y),off=dep>0&&Math.abs(dep-v)>=1;title=`${esc(pposs(fk))} FHSA room, ${Y}`;sub='What you put in, not what it is worth.';
+    body=`${ln('Deposits found',`In your statements since Jan 1`,dep>0?esc($m(dep)):'None')}${off?`<div class="gs-ask"><b>${v>0?`You entered ${esc($m(v))}.`:'Nothing entered yet.'}</b> We found ${esc($m(dep))}${v>0?'. Which is right?':'.'}<button type="button" class="ghost" data-gsuse="${dep}">Use ${esc($m(dep))}</button></div>`:''}
+    ${v>t&&t>0?`<div class="gs-ask"><b>Over the room by ${esc($m(v-t))}.</b> The CRA charges 1% a month on the extra until it comes out. Check the amounts first.</div>`:''}
+    ${inp('gsCur',`Put in during ${Y}`,g?v:'')}${inp('gsTgt','Room this year',t,'Check yours on CRA My Account. It has the final say.')}`;
+  }else{const home=g.id==='house'&&!CORP,H=home?homeParts():null,v=goalNow(g),t=+g.target||0,link=S.accounts.filter(a=>a.linkGoal===g.id);title=esc(goalTitle(g));sub=t>0?`${esc($m(v))} of ${esc($m(t))}${v<t?` · ${esc($m(t-v))} to go`:' · Reached'}`:`${esc($m(v))} saved`;const yr=(String(g.due||'').match(/20\d\d/)||[])[0]||'';
+    body=`${home?H.fh.map(x=>ln(x.k?`${esc(pposs(x.k))} FHSA`:'FHSA',x.held?'From your holdings, at today’s value':x.value>0?'What was put in. Add it to Holdings to see its value':'Nothing in holdings yet',esc($m(x.value)))).join(''):''}
+    ${link.length?ln(home?'Other savings':'Saved so far',`From ${link.map(a=>esc(a.name)).join(', ')}`,esc($m(+g.current||0))):inp('gsCur',home&&H.fh.length?'Other savings':'Saved so far',+g.current||0,home&&H.fh.length?'Money for the home that is not in an FHSA.':'')}
+    ${inp('gsTgt','Target',t||'')}<label>By (year)<input id="gsYr" type="number" inputmode="numeric" min="${Y}" max="2100" value="${esc(yr)}" placeholder="No date"></label>`}
+  d.innerHTML=`<div class="dlg"><div class="row" style="flex-wrap:nowrap"><h2 id="gsT" tabindex="-1">${title}</h2><button type="button" class="linkbtn" data-gsx>Close</button></div><p class="small muted" style="margin:2px 0 6px">${sub}</p><form id="gsForm">${body}<button type="submit" class="pri">Save</button></form>
+   ${fk?`<p class="small muted" style="margin:10px 0 0">On January 1 this starts again for ${+Y+1}. Up to $8,000 of unused room carries over.</p>`:''}
+   <div class="row dd-f">${!fk&&g.id==='house'&&!CORP&&homeParts().fh.some(x=>x.held)?'<a class="linkbtn" href="#invest" data-gsx>Open holdings</a>':'<span></span>'}${g?'<button type="button" class="linkbtn dd-rm" data-gsrm>Remove goal</button>':''}</div></div>`;
+  if(!d.open)d.showModal();$('#gsT').focus()}
+document.addEventListener('submit',async e=>{if(e.target.id!=='gsForm'||!GOALED)return;e.preventDefault();const {fk,id}=GOALED,g=S.goals.find(x=>x.id===id),n=q=>{const x=$(q);return x&&x.value!==''&&isFinite(+x.value)?Math.max(0,+x.value):null},f={},Y=+todayStr().slice(0,4);
+  const c=n('#gsCur'),t=n('#gsTgt');if($('#gsCur'))f.current=c??0;f.target=t??0;
+  if(fk){f.year=Y;if(!g)Object.assign(f,{name:`${pname(fk)} FHSA – ${Y} room`,due:`Dec 31, ${Y}`})}else{const y=String($('#gsYr').value||'').trim(),old=(String(g.due||'').match(/20\d\d/)||[])[0]||'';if(y!==old)f.due=y}
+  $('#gsDlg').close();try{await write('goals/'+id,f,!!g);toast('Saved');if((f.current??0)>(+g?.current||0))logEntry(`updated ${fk?`${pposs(fk)} FHSA`:goalTitle(g)}`).catch(()=>{})}catch(x){}});
+document.addEventListener('click',async e=>{const T=e.target,b=T.closest?.('[data-goal]');if(b){openGoal(b.dataset.goal);return}if(T.id==='gsDlg'||T.closest?.('[data-gsx]')){$('#gsDlg')?.close();return}
+  const u=T.closest?.('[data-gsuse]');if(u){$('#gsCur').value=u.dataset.gsuse;$('#gsCur').focus();return}
+  if(T.closest?.('[data-gsrm]')){const g=S.goals.find(x=>x.id===GOALED.id);$('#gsDlg').close();if(!g||!db||!S.canWrite)return;const {id,...rest}=g;try{await db.doc('goals/'+id).delete();offerUndo('Goal removed',()=>write('goals/'+id,rest))}catch(x){toast('Could not remove it')}}});
 const X=(path,label)=>`<button type="button" class="x" data-del="${esc(path)}" aria-label="Delete ${esc(label)}" title="Delete">${TRASH}</button>`;
 let undoFn=null,undoT=null;
 function offerUndo(text,fn){undoFn=fn;$('#undoTxt').textContent=text;$('#undo').classList.add('on');clearTimeout(undoT);undoT=setTimeout(()=>{$('#undo').classList.remove('on');undoFn=null},8000)}
@@ -3221,12 +3284,12 @@ function drawCheck(c){const el=$('#chkOut');if(!c){el.innerHTML='';return}
    <div class="sc-head"><div style="min-width:0"><h3 style="margin:0">${esc(c.ticker)} <span class="muted small">${esc(c.name||'')}</span></h3><div class="small muted">${esc({stock:'Stock',etf:'ETF',fund:'Mutual fund',crypto:'Crypto',gic:'GIC / savings',bond:'Bond',other:'Other'}[c.kind]||c.kind)}${c.exchange?' · '+esc(c.exchange):''}${c.price!=null?' · '+esc((c.currency==='USD'?'US':'')+$c(c.price))+(c.asOf?' on '+esc(c.asOf):''):''}</div></div>
    <button type="button" class="ghost sc-close" id="chkClose" aria-label="Close this scorecard" title="Close">✕</button></div>
    <div class="sc-verdict"><span class="pill ${VCOL[c.verdict]||''}">${esc(c.verdict)}</span><span class="small muted">Product: <b>${esc(c.product)}</b> (${c.score}/100)</span></div>
-   ${hiDebt?`<div class="banner" style="margin:10px 0;font-size:14.5px">⚠️ You still have ${esc(hiDebt.detail)}. This scorecard is for research: paying that debt first is a guaranteed return that beats any investment here.</div>`:''}
+   ${hiDebt?`<div class="banner" style="margin:10px 0;font-size:var(--fs,14.5px)">⚠️ You still have ${esc(hiDebt.detail)}. This scorecard is for research: paying that debt first is a guaranteed return that beats any investment here.</div>`:''}
    ${c.perf?`<div class="grid g2" style="margin-top:10px;align-items:center"><div>${sparkSVG(c.spark,c.benchSpark)}<div class="small muted">Growth of $10,000 since ${esc(c.perf.start)} <span style="color:#3157ff">●</span> ${esc(c.ticker)} <span style="opacity:.5">●</span> ${esc(c.bench?.name||'market')}</div></div>
      <div class="small sc-stats"><div class="kv"><span>5-yr return / yr</span><b>${esc(pctf(c.perf.cagr))}${c.bench?` <span class="muted">vs ${esc(pctf(c.bench.cagr))}</span>`:''}</b></div><div class="kv"><span>Last 12 months</span><b>${esc(pctf(c.perf.r1))}</b></div><div class="kv"><span>Worst drop</span><b>${esc(pctf(c.perf.maxDD,0))}</b></div><div class="kv"><span>Ups and downs (volatility)</span><b>${esc(pctf(c.perf.vol,0))}/yr</b></div>${c.perf.yieldPct?`<div class="kv"><span>Dividend / distribution yield</span><b>${esc(pctf(c.perf.yieldPct,2))}</b></div>`:''}</div></div>
      ${yrs.length?`<div class="scroll" style="margin-top:8px"><table class="chg"><thead><tr><th>Year</th>${yrs.map(y=>`<th class="n">${y}</th>`).join('')}</tr></thead><tbody><tr><td>${esc(c.ticker)}</td>${yrs.map(y=>`<td class="n">${esc(pctf(c.yearly[y],0))}</td>`).join('')}</tr>${Object.keys(c.benchYearly||{}).length?`<tr><td class="muted">${esc(c.bench?.name||'Market')}</td>${yrs.map(y=>`<td class="n muted">${esc(pctf(c.benchYearly[y],0))}</td>`).join('')}</tr>`:''}</tbody></table></div>`:''}`:''}
    ${whyVerdict(c)}
-   <div class="sc-help"><span class="small muted">Tap any line (ⓘ) to see what it is and why it matters.</span><button type="button" class="ghost" id="chkExpand" style="min-height:32px;padding:2px 12px;font-size:13px">Show all explanations</button></div>
+   <div class="sc-help"><span class="small muted">Tap any line (ⓘ) to see what it is and why it matters.</span><button type="button" class="ghost" id="chkExpand" style="min-height:32px;padding:2px 12px;font-size:var(--fm,13px)">Show all explanations</button></div>
    <h4 style="margin:10px 0 4px">Does it fit your plan?</h4>${rows(fit)}
    <h4 style="margin:14px 0 4px">Is it a good product?</h4>${rows(prod)}
    ${c.warrenNote?`<div class="ai" data-wkey="chk" style="margin-top:12px">${mdLite(c.warrenNote)}</div>${wbar('chk','data-chknotedel')}`:''}
@@ -4330,7 +4393,7 @@ async function suggestBudget(){SUGED=new Set();SUGORIG={};
   const s=txStats();
   const data={takeHomeMonthly:st.income,currentFixedBills:st.fixed,currentGoalTransfers:st.plan,currentCategoryLimits:st.catBudgets||{},
     debts:S.debts.filter(d=>(+d.balance||0)>0).map(d=>({name:d.name,kind:d.kind,balance:d.balance,ratePct:d.rate,minimumOrRequiredPayment:d.payment})),
-    debtPaymentsTotal:debtPayments(),goals:S.goals.map(g=>({id:g.id,name:g.name,current:g.current,target:g.target,due:g.due})),
+    debtPaymentsTotal:debtPayments(),goals:S.goals.map(g=>goalData(g,1)),
     employeeSharePlans:esopSummary(),
     investments:(()=>{const P=portfolio();return {totalValue:Math.round(P.value),contributedAllTime:Math.round(P.contributed),growth:Math.round(P.growth),byAccount:Object.fromEntries(Object.entries(P.acct).map(([k,v])=>[k,Math.round(v.value)])),depositsLast90Days:Math.round(S.contribs.filter(c=>c.kind==='deposit'&&Date.parse(c.date)>Date.now()-90*864e5).reduce((a,c)=>a+(+c.amount||0),0)),riskProfile:riskProfile()?.name||'not set'}})(),
     cashAccounts:accountsForBudget(),taxSlipsLatestYear:slipsForBudget(),uploads:docContext(),
@@ -4355,11 +4418,11 @@ Rules:
 - tips: at most 3, each under 18 words, the most useful actions for this month (e.g. upload a missing statement, put idle cash on the highest-rate card, ESOP match, FHSA or RRSP before Dec 31, take-home pay looks wrong). Don't repeat the numbers above.
 DATA: ${JSON.stringify(brief)}`;
   let p=null,ai=null;
-  let aiErr=sample?'':'AI is not connected';
+  let aiErr=sample?'':'AI is not connected',aiOff='';
   if(sample){for(let attempt=1;attempt<=2&&!ai;attempt++){
     out.innerHTML=`<p class="muted">${attempt===1?'Warren is reading your statements, debts and goals…':'First try failed, trying again…'}</p>`;
     try{ai=await sample.json(ask,{modelTier:'default',maxTokens:1500});if(!ai||typeof ai!=='object'||(!ai.plan&&!ai.limits)){aiErr='the answer was incomplete';ai=null}}
-    catch(e){aiErr=e?.code==='rate_limited'?'Warren is busy right now':(e?.message||'no answer came back')}}}
+    catch(e){if(!canRetry(e))aiOff=warrenSays(e);aiErr=e?.code==='rate_limited'?'Warren is busy right now':(e?.message||'no answer came back')}}}
   p=base;p.warnings=[...dataWarnings(s),...feeWarnings(s.recurring)];
   if(ai){
     const was=id=>+((st.plan||[]).find(x=>x.id===id)?.amount||0);
@@ -4368,7 +4431,7 @@ DATA: ${JSON.stringify(brief)}`;
     p.summary=String(ai.summary||'').slice(0,400)||'Here is a budget that fits your pay.';
     p.tips=(Array.isArray(ai.tips)?ai.tips:[]).map(t=>String(t).slice(0,160)).filter(Boolean).slice(0,3);
     if(ai._repaired)p.warnings.unshift('Warren\'s answer was cut short; anything missing uses your averages.');
-  }else{p.summary=`Based on your averages: Warren didn't answer (${aiErr}). Tap Suggest again in a minute.`;p.tips=[]}
+  }else{p.summary=aiOff?`Based on your averages. ${aiOff}`:`Based on your averages: Warren didn't answer (${aiErr}). Tap Suggest again in a minute.`;p.tips=[]}
   const dropped=[];p.fixed=(p.fixed||[]).filter(f=>f&&f.name&&!(isDebtLike(f.name)&&!(st.fixed||[]).some(x=>x.name.toLowerCase()===String(f.name).toLowerCase())&&dropped.push(f.name))).map(f=>({name:String(f.name).slice(0,50),amount:r10(f.amount),reason:String(f.reason||''),confirm:!!f.confirm,remove:!!f.remove})).filter(f=>f.amount>0||(st.fixed||[]).some(x=>x.name.toLowerCase()===f.name.toLowerCase()));
   p.plan=(p.plan||[]).filter(x=>['attack','emergency','house','invest'].includes(x.id)).map(x=>({...x,amount:r10(x.amount)}));
   const cats={};for(const[c,v]of Object.entries(p.categories||{}))if(FLEX.has(c)&&!NODBL.has(c))cats[c]={amount:r10(v?.amount??v),reason:String(v?.reason||'')};p.categories=cats;
@@ -4542,7 +4605,7 @@ function drawSuggestion(){
   const row=(key,name,cur,sug,why,off)=>`<tr><td><input type="checkbox" data-sk="${esc(key)}" ${off?'':'checked'} aria-label="Accept ${esc(name)}"></td><td><b>${esc(name)}</b><div class="why">${esc(why)}</div></td><td class="n">${cur==null?'<span class="pill p-t">new</span>':esc($m(cur))}</td><td class="n num" style="color:var(--blue)">${sug==='remove'?'<span class="pill p-r">remove</span>':`<input type="number" step="any" inputmode="decimal" min="0" class="sugin" data-sv="${esc(key)}" value="${Math.round(+sug||0)}" aria-label="Suggested amount for ${esc(name)}"><div class="small" data-svr="${esc(key)}">${svResetHTML(key)}</div>`}</td></tr>`;
   const head='<thead><tr><th></th><th>Item</th><th class="n">Now</th><th class="n">Suggested</th></tr></thead>';
   const W=(p.warnings||[]).filter(Boolean),T=(p.tips||[]).filter(Boolean);
-  $('#sugOut').innerHTML=`<div class="sug"><p style="margin:0 0 8px;font-size:17px">${esc(p.summary||'')}</p>
+  $('#sugOut').innerHTML=`<div class="sug"><p style="margin:0 0 8px;font-size:var(--fc,17px)">${esc(p.summary||'')}</p>
   ${T.length?`<ul style="margin:0 0 8px;padding-left:20px">${T.map(t=>`<li>💡 ${esc(t)}</li>`).join('')}</ul>`:''}
   ${W.length?`<div class="banner" style="margin:6px 0"><b>Heads up</b><ul style="margin:4px 0 0;padding-left:18px">${W.map(w=>`<li class="small">${esc(w)}</li>`).join('')}</ul></div>`:''}
   ${(()=>{const ch=[],same=[];p.fixed.forEach((f,i)=>{const cur=fx(f.name)?+fx(f.name).amount:null;(cur===f.amount&&!f.remove?same:ch).push(row('f'+i,f.name,cur,f.remove?'remove':f.amount,f.reason,f.confirm))});
@@ -4737,7 +4800,7 @@ function sgWhen(s){const id=s.id;
   const own=S.sugg.dates?.[id];if(own==='none')return {k:'none'};if(own&&own>=todayStr())return {d:own,k:'aim'};
   return {d:satFor(id,s.lvl==='high'?1:s.lvl==='med'?2:4),k:'aim'}}
 const tdGroup=w=>!w.d?3:w.k==='due'&&dDiff(w.d)<0?0:dDiff(w.d)<=7?1:dDiff(w.d)<=30?2:3;
-function todoList(){try{planAims()}catch(e){console.error(e)}const open=S.tasks.filter(t=>!t.done),has=r=>open.some(t=>r.test(t.title||'')),out=[];
+function todoList(){try{rollFhsa()}catch(e){}try{planAims()}catch(e){console.error(e)}const open=S.tasks.filter(t=>!t.done),has=r=>open.some(t=>r.test(t.title||'')),out=[];
   for(const s of smartOf('todo')){if(s.id==='rates'&&has(/interest rate/i))continue;if(/^(stmts|missed-)/.test(s.id)&&has(/statements?/i))continue;out.push({kind:'sg',s,w:sgWhen(s)})}
   for(const t of open)out.push({kind:'task',t,w:taskWhen(t)});
   if(CORP&&!LITE){const k=ymPrev(todayStr().slice(0,7)),st=booksState(k),n=BOOKS.filter(([id])=>st[id]).length,m=todayStr().slice(0,8)+'15';if(n<BOOKS.length)out.push({kind:'books',t0:`Monthly books for ${ymName(k)}: ${n} of ${BOOKS.length} done`,w:{d:dDiff(m)>=0?m:nextDow(6),k:'aim',fixed:1}})}
@@ -4760,7 +4823,7 @@ function todoRow(x,full){const row=(lead,main,sub,attr='')=>`<div class="tdi${fu
   const s=x.s;let body=esc(s.body);if(s.id==='checkin'){const n=streak(),l=S.log.find(y=>y.type==='checkin');body=[l?`Last one ${esc(dShort(isoOf(new Date(l.at))))}${l.who?' by '+esc(pname(l.who)):''}`:body,n?`${n}-week streak`:''].filter(Boolean).join(' · ')}
   return row(TDARR,s.id==='checkin'?`<button type="button" class="tdl" data-tdcheck>${esc(s.title)}</button>`:`<a class="tdl" href="${esc(sgHash(s))}">${esc(s.id.startsWith('cdl-')?s.title.replace(/: [^:]+$/,''):s.title)}</a>`,body,`data-sgid="${esc(s.id)}"`)}
 function renderTodo(){const L=todoList(),el=$('#todoCard'),none='<p class="muted" style="margin:6px 0 0">Nothing to do right now.</p>',stale=$('#hero')?.classList.contains('stale')&&!CORP;
-  if(el){el.hidden=!!SETUP()&&!SETUP().done&&gsSteps().some(x=>!x.done);/* first day: the four starting steps come before anything else */const n=stale||(!CORP&&$('#watchLine')&&!$('#watchLine').hidden&&innerWidth<900)?2:3;el.innerHTML=`<div class="row"><h3 style="margin:0">To do</h3><a href="#todo" class="small td-all">${L.length>n?`See all ${L.length}`:'Open list'}</a></div>${L.slice(0,n).map(x=>todoRow(x,false)).join('')||none}`}
+  if(el){el.hidden=!!SETUP()&&!SETUP().done&&gsSteps().some(x=>!x.done);/* first day: the four starting steps come before anything else */const n=stale||(!CORP&&$('#watchLine')&&!$('#watchLine').hidden&&innerWidth<900&&txtSize()!=='compact')?2:3;el.innerHTML=`<div class="row"><h3 style="margin:0">To do</h3><a href="#todo" class="small td-all">${L.length>n?`See all ${L.length}`:'Open list'}</a></div>${L.slice(0,n).map(x=>todoRow(x,false)).join('')||none}`}
   const au=$('#todoAuto');if(au)au.innerHTML=['Overdue','This week','Next 30 days','Later'].map((g,i)=>{const R=L.filter(x=>x.g===i);return R.length?`<h3 class="td-g">${g}</h3><div class="card">${R.map(x=>todoRow(x,true)).join('')}</div>`:''}).join('')||`<div class="card">${none}</div>`}
 /* tap a date to change it */
 let TDREF=null;
@@ -4886,11 +4949,11 @@ function dataWorkbook(){const D=myDocs(),pre=dataPrefix(),c=dataCounts();const g
 function downloadXLSX(){try{const b=dataWorkbook(),a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=`ctrlfin-${CORP?PROFILE:'household'}-${dataStamp()}.xlsx`;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500);toast('Downloaded your Excel file')}catch(e){toast('Could not build the Excel file: '+e.message)}}
 function renderDataCard(){const el=$('#dataBody');if(!el)return;const c=dataCounts(),nm=dataName();
   {const e=$('#sumData');if(e)e.textContent=`${c.docs} item${c.docs===1?'':'s'} · download or delete`}
-  el.innerHTML=`<div class="dgrp"><h3 style="font-size:16px;margin:0 0 4px">Download a copy</h3>
+  el.innerHTML=`<div class="dgrp"><h3 style="font-size:var(--fb,16px);margin:0 0 4px">Download a copy</h3>
    <p class="small muted" style="margin:0">${CORP?`Everything in ${esc(nm)}`:'Everything in your household, including the corporation profiles'}: ${pl(c.tx,'transaction')} over ${pl(c.months,'month')}, ${pl(c.debts,'debt')}, ${pl(c.accounts,'account')}, ${pl(c.holdings,'holding')}, settings and notes.</p>
    <div class="dbtns"><button type="button" id="dlJson">⬇ Everything (.json)</button><button type="button" class="ghost" id="dlXlsx">⬇ Excel (.xlsx)</button></div>
    <p class="small muted" style="margin:0">The .json file is complete and can be loaded back when you set up a household. The Excel file has a sheet for transactions, debts, accounts, holdings and everything else, and opens in Excel, Numbers or Google Sheets. ${c.files?`Your ${c.files} original document${c.files===1?'':'s'} (statements, slips) download one by one from <a href="#import">Your documents</a>.`:''} Keep these files private.</p></div>
-   <div class="dgrp"><h3 style="font-size:16px;margin:0 0 4px">Delete</h3>
+   <div class="dgrp"><h3 style="font-size:var(--fb,16px);margin:0 0 4px">Delete</h3>
    <p class="small muted" style="margin:0 0 10px">${CORP?`Deletes everything in ${esc(nm)}: its numbers, settings and uploaded documents. The household and the other profiles stay. It can't be undone.`:`Deletes the household${SOLO()?'':' for both of you'}: every number, setting, profile and uploaded document. It can't be undone.`}</p>
    <button type="button" class="ghost dangerline" id="wipeOpen">${CORP?`Delete ${esc(nm)} data`:'Delete all data'}</button></div>`}
 function openWipe(){const c=dataCounts(),nm=dataName();$('#wpTitle').textContent=CORP?`Delete ${nm} data?`:'Delete all data?';
@@ -4949,10 +5012,10 @@ function renderStartCard(){const el=$('#startCard');if(!el)return;const su=SETUP
   const L=gsSteps(),n=L.filter(x=>x.done).length,me=pname(isPerson(S.me)?S.me:A1),partner=PK().find(k=>k!==(isPerson(S.me)?S.me:A1)),joined=Object.keys(S.members||{}).length>1;
   const X=[['📄','Upload a bank statement','Warren fills in your spending for you','stmt'],...(partner&&!joined?[['👫',`Invite ${pname(partner)}`,'Share the household','invite']]:[]),['🎯','Add a goal','Emergency fund, trip, first home','goal'],
     ...(su.applies?.corp&&!CORPIDS().length?[['💼','Add your corporation','Its own books, taxes and plan','corp']]:[]),...(su.applies?.share&&!(S.esop||[]).length?[['🏢','Add your share plan or pension','So the app can count the free money','share']]:[])];
-  el.innerHTML=`<h2 style="margin:0 0 2px;font-size:24px">Welcome, ${esc(me)} 👋</h2><p class="small muted" style="margin:0 0 12px">${n<4?'A few quick steps and you\'ll see what you can really spend today.':'You\'re all set. Your daily number is ready.'}</p>
+  el.innerHTML=`<h2 style="margin:0 0 2px;font-size:var(--fh,24px)">Welcome, ${esc(me)} 👋</h2><p class="small muted" style="margin:0 0 12px">${n<4?'A few quick steps and you\'ll see what you can really spend today.':'You\'re all set. Your daily number is ready.'}</p>
    <div class="row"><b>Getting started</b><span class="small" style="color:light-dark(#4a6d00,#c5fa54);font-weight:800">${n} of 4 done</span></div><div class="gs-bar"><i style="width:${n*25}%"></i></div>
    ${L.map(x=>`<div class="gs-step${x.done?' done':''}"><span class="gs-dot">${x.done?'✓':''}</span><span><b>${esc(x.t)}</b><span class="small muted">${esc(x.d)}</span></span>${x.done?'':`<span>${x.skip?`<button type="button" class="gs-go" data-gs="nodebts" style="color:inherit!important;opacity:.7;font-weight:600;margin-right:10px">None</button>`:''}<button type="button" class="gs-go" data-gs="${x.id}">Start →</button></span>`}</div>`).join('')}
-   <div class="gs-extras"><div class="row"><b>Optional extras</b><span class="small muted">any time</span></div>${X.map(([ic,t,d,k])=>`<div class="gs-x"><span style="font-size:20px">${ic}</span><span><b style="display:block">${esc(t)}</b><span class="small muted">${esc(d)}</span></span><button type="button" class="gs-go" data-gx="${k}">Add</button></div>`).join('')}</div>
+   <div class="gs-extras"><div class="row"><b>Optional extras</b><span class="small muted">any time</span></div>${X.map(([ic,t,d,k])=>`<div class="gs-x"><span style="font-size:var(--fe,20px)">${ic}</span><span><b style="display:block">${esc(t)}</b><span class="small muted">${esc(d)}</span></span><button type="button" class="gs-go" data-gx="${k}">Add</button></div>`).join('')}</div>
    ${n===4?`<button type="button" class="ghost" data-gx="hide" style="width:100%;margin-top:10px">Hide this</button>`:''}`}
 const goTo=(hash,sel,after)=>{const vw=$(sel)?.closest('.view')?.id;if(vw)hash='#'+vw.slice(2);location.hash=hash;setTimeout(()=>{const t=$(sel);if(t){const d=t.closest('details');if(d)d.open=true;if(t.tagName==='DETAILS')t.open=true;t.scrollIntoView({behavior:'smooth',block:'start'});after&&after(t)}},350)};
 /* regular bills by hand */
@@ -4960,7 +5023,7 @@ const BILLS=[['🏠','Rent'],['🏦','Mortgage'],['📱','Phone'],['🌐','Inter
 let billSel=null;
 function openBills(){const fx=S.settings?.fixed||[];billSel={};for(const [,n] of BILLS){const f=fx.find(x=>x.name===n);if(f)billSel[n]=+f.amount||''}if(!Object.keys(billSel).length)for(const n of ['Rent','Phone','Internet'])billSel[n]='';drawBills();$('#billsDlg').showModal()}
 function drawBills(){const tot=Object.values(billSel).reduce((a,v)=>a+(+v||0),0);
-  $('#billsBody').innerHTML=`<div class="small muted">Getting started · 2 of 4</div><h2 style="margin:2px 0 4px;font-size:24px">Your regular bills</h2><p class="small muted" style="margin:0">The things you pay every month. Tap to add, then type the amount.</p>
+  $('#billsBody').innerHTML=`<div class="small muted">Getting started · 2 of 4</div><h2 style="margin:2px 0 4px;font-size:var(--fh,24px)">Your regular bills</h2><p class="small muted" style="margin:0">The things you pay every month. Tap to add, then type the amount.</p>
    <div class="bill-chips">${BILLS.map(([ic,n])=>`<button type="button" class="bill-chip${n in billSel?' on':''}" data-bill="${esc(n)}" aria-pressed="${n in billSel}">${ic} ${esc(n)}</button>`).join('')}</div>
    ${Object.keys(billSel).map(n=>{const ic=(BILLS.find(b=>b[1]===n)||['🧾'])[0];return `<div class="bill-row"><span>${ic} ${esc(n)}</span><input type="number" step="any" inputmode="decimal" min="0" class="money" data-billamt="${esc(n)}" value="${esc(billSel[n])}" placeholder="$"><span class="small muted">/mo</span></div>`}).join('')}
    <div class="bill-tot"><span>Bills total</span><b>${$m(tot)} / month</b></div>
@@ -4975,14 +5038,14 @@ let limSel=null;
 function openLimits(){const b=budgetNums(),avail=Math.max(0,Math.round(b.afterReq-b.plan)),cb=S.settings?.catBudgets||{};
   const spend=Math.round(avail*.7/10)*10;limSel=Object.fromEntries(LIMIT_SPLIT.map(([c,w])=>[c,+cb[c]>0?+cb[c]:Math.round(spend*w/10)*10]));drawLimits(avail);$('#limitsDlg').showModal()}
 function drawLimits(avail){const tot=Object.values(limSel).reduce((a,v)=>a+(+v||0),0);
-  $('#limitsBody').innerHTML=`<div class="small muted">Getting started · 4 of 4</div><h2 style="margin:2px 0 4px;font-size:24px">Your spending budget</h2>
+  $('#limitsBody').innerHTML=`<div class="small muted">Getting started · 4 of 4</div><h2 style="margin:2px 0 4px;font-size:var(--fh,24px)">Your spending budget</h2>
    <p class="small muted" style="margin:0 0 8px">${avail>0?`After bills and debt payments you have about <b>${$m(avail)}</b> a month. We suggest spending about <b>${$m(Math.round(avail*.7/10)*10)}</b> of it and keeping the rest for debts, your emergency fund and goals. Change any amount.`:'Add your take-home pay and bills first, then this suggests a split. You can still type limits now.'}</p>
    ${Object.keys(limSel).map(c=>`<div class="bill-row"><span>${esc(catName(c))}</span><input type="number" step="any" inputmode="decimal" min="0" class="money" data-lim="${esc(c)}" value="${esc(limSel[c]||'')}" placeholder="$"><span class="small muted">/mo</span></div>`).join('')}
    <div class="bill-tot"><span>Spending budget</span><b>${$m(tot)} / month${avail>0&&tot>avail?` <span style="color:#d92d3a">(${$m(tot-avail)} more than you have)</span>`:avail>0?` <span class="small muted">· ${$m(avail-tot)} left for saving</span>`:''}</b></div>
    <div class="row" style="gap:8px"><button type="button" class="ghost" data-limclose>Cancel</button><button type="button" class="pri" id="limitsSave" style="flex:1">Save budget</button></div>`}
 async function saveLimits(){const catBudgets={...(S.settings?.catBudgets||{})};for(const [c,v] of Object.entries(limSel)){if(+v>0)catBudgets[c]=Math.round(+v);else delete catBudgets[c]}
   S.settings={...(S.settings||{}),catBudgets};$('#limitsDlg').close();try{await write('app/settings',{catBudgets},true);if(SETUP())await setupSet({limitsDone:true});toast('Spending budget saved')}catch(e){toast('Could not save. Try again.')}}
-function openTrack(){const cur=TRACK();$('#trackBody').innerHTML=`<h2 style="margin:0 0 4px;font-size:22px">How do you want to track spending?</h2><p class="small muted" style="margin:0 0 10px">Switch any time, or mix them.</p>
+function openTrack(){const cur=TRACK();$('#trackBody').innerHTML=`<h2 style="margin:0 0 4px;font-size:var(--fh,22px)">How do you want to track spending?</h2><p class="small muted" style="margin:0 0 10px">Switch any time, or mix them.</p>
    <div class="su-opts">${Object.entries(TRACKS).map(([k,[ic,t,d]])=>`<button type="button" class="su-opt${k===cur?' on':''}" data-track="${k}"><span class="su-ic">${ic}</span><span><b>${t}</b><span class="small muted">${d}</span></span><span class="su-tick">✓</span></button>`).join('')}</div>
    <button type="button" class="ghost" data-trackclose style="width:100%;margin-top:12px">Close</button>`;$('#trackDlg').showModal()}
 function renderFirstDay(){try{renderStartCard()}catch(e){console.warn(e)}const su=SETUP(),tr=TRACK(),qa=$('#quickAdd')?.closest('details');
@@ -5327,7 +5390,7 @@ document.addEventListener('change',e=>{const b=e.target.dataset?.book;if(!b)retu
 function renderCorpToday(){const el=$('#corpToday');if(!el||!CORP)return;const P=profMeta(PROFILE);
   if(LITE){const R=corpRoadmap();el.innerHTML=`<div class="row"><h3 style="margin:0">${P.icon} ${esc(P.name)}</h3><span class="pill">planned for ~${esc(String(P.startYear||new Date().getFullYear()+1))}</span></div><p class="small muted" style="margin:6px 0 10px">Nothing to run yet. This is the plan for when the corporation starts. More pages switch on when it is set up (change its status in the Household profile, under Settings → People and corporations).</p><div class="steps">${roadHTML(R)}</div><p class="small" style="margin:10px 0 0"><a href="#plan">Business ideas for later →</a></p>`;return}
   const n=netWorth(),cra=S.debts.filter(d=>d.kind==='tax').reduce((a,d)=>a+(+d.balance||0),0),rw=corpRunway(),m=corpMonth(),eq=corpEquity(),sg=v=>(v<0?'−':'')+$m(Math.abs(v)),mo=rw.months;
-  el.innerHTML=`<div class="lbl" style="font-weight:700;font-size:14px">Cash in the corporation</div><div class="w-big">${S.accounts.length?$m(n.cash):'—'}</div>
+  el.innerHTML=`<div class="lbl" style="font-weight:700;font-size:var(--fs,14px)">Cash in the corporation</div><div class="w-big">${S.accounts.length?$m(n.cash):'—'}</div>
    <p style="margin:2px 0 0">${!S.accounts.length?'<a href="#accounts">Add the corporate bank account</a> to see this.':mo==null?'<a href="#budget">Add monthly costs</a> to see how long it lasts.':`Covers ${mo>=99?'more than 8 years':mo>=24?`about ${Math.round(mo/12)} years`:`about ${Math.max(0,Math.round(mo))} month${Math.round(mo)===1?'':'s'}`} of costs at ${$m(rw.costs)} a month.`}${cra?` <b>${$m(cra)} is owed to CRA.</b>`:''}</p>
    <div class="ct3"><div><b>${sg(m.profit)}</b><small>profit this month</small></div><div><b>${sg(m.left)}</b><small>left after tax${m.paid?' and your pay':''}</small></div><div><b>${$m(m.revenue)}</b><small>revenue this month</small></div></div>
    ${eq.sh.youOwe?`<div class="banner" style="margin-top:12px">You owe the corporation ${$m(eq.sh.youOwe)} (shareholder loan). <a href="#accounts">See the repay-by date</a>.</div>`:''}`;
@@ -5471,24 +5534,27 @@ const pageText=v=>{const el=$('#v-'+v);return el?String(el.innerText||'').replac
 CHATCFG.page={sys:id=>SYS+`\n\nThey opened you from the "${askCfg(id).t}" page of the app and may mean something on it. PAGE holds the words shown there. Answer their question first, in one sentence. You cannot change their tracker from here; if they want a number updated, tell them to use "Open full chat" and ask there.`,data:id=>({PAGE:pageText(id),...(id==='insurance'&&!CORP?insData():snapshot())})};
 let ASK=null;
 const askSplit=x=>{const m=String(x||'').match(/\n?\s*NEXT:\s*([^\n]*)\s*$/);return m?{text:String(x).slice(0,m.index).trim(),next:m[1].split('|').map(y=>y.replace(/^["\s]+|["\s]+$/g,'')).filter(y=>y&&y.length<90).slice(0,2)}:{text:String(x||''),next:[]}};
-function openAsk(q){const v=askView(),c=askCfg(v),id=c.scope==='page'?v:null,k=chatKey(c.scope,id);let d=$('#askDlg');
-  if(!d){d=document.createElement('dialog');d.id='askDlg';d.className='sheet';d.setAttribute('aria-labelledby','askT');d.innerHTML='<div class="dlg" id="askBody"></div>';document.body.append(d);d.addEventListener('close',()=>{ASK=null})}
+function openAsk(q){const v=askView(),c=askCfg(v),id=c.scope==='page'?v:null,k=chatKey(c.scope,id);delete chatErr[k];let d=$('#askDlg');
+  if(!d){d=document.createElement('dialog');d.id='askDlg';d.className='sheet';d.setAttribute('aria-labelledby','askT');d.innerHTML='<div class="dlg" id="askBody"></div>';document.body.append(d);d.addEventListener('close',()=>{const k=ASK?.k;ASK=null;if(k&&chatErr[k]){delete chatErr[k];redrawChat(k)}})}
   ASK={v,c,id,k,from:chatMsgsFor(k).length,asked:[]};closeMore();renderAsk();if(!d.open)d.showModal();$('#askBody').scrollTop=0;if(q)askNow(q)}
 /* he explains one reminder */
 function askAbout(s){openAsk(`The app suggested: "${s.title}. ${s.body}" Is this right for ${SOLO()||CORP?'me':'us'}, what exactly should I do, and what is the trade-off?`)}
 function askNow(q){q=String(q||'').trim();if(!q||!ASK||!sample||chatPend[ASK.k])return;ASK.asked.push(q);const w=$('#askBody .wchat');if(w)askChat(w,q)}
-function renderAsk(){const b=$('#askBody');if(!b||!ASK)return;const {c,k,id}=ASK,all=chatMsgsFor(k),done=all.slice(ASK.from),M=[...done,...(chatPend[k]||[])],busy=!!chatPend[k],inp=b.querySelector('input[name=q]'),val=inp?.value||'',foc=document.activeElement===inp;
-  const last=!busy&&done.length?askSplit(done[done.length-1].text):null,q=M.length?(last?[...last.next,...c.q].filter(x=>!ASK.asked.includes(x)).slice(0,2):[]):c.q,btn=x=>`<button type="button" class="ask-q" data-askq="${esc(x)}"><span>${esc(x)}</span><span aria-hidden="true">›</span></button>`;
+function renderAsk(){const b=$('#askBody');if(!b||!ASK)return;const {c,k,id}=ASK,all=chatMsgsFor(k),done=all.slice(ASK.from),M=[...done,...(chatPend[k]||[]),...errPair(k)],busy=!!chatPend[k],inp=b.querySelector('input[name=q]'),val=inp?.value||'',foc=document.activeElement===inp;
+  const last=!busy&&!chatErr[k]&&done.length?askSplit(done[done.length-1].text):null,q=M.length?(last?[...last.next,...c.q].filter(x=>!ASK.asked.includes(x)).slice(0,2):[]):c.q,btn=x=>`<button type="button" class="ask-q" data-askq="${esc(x)}"><span>${esc(x)}</span><span aria-hidden="true">›</span></button>`;
   b.innerHTML=`<div class="wchat" data-chatk="${esc(k)}" data-scope="${c.scope}" data-cid="${esc(id||'')}">
    <div class="row"><h2 id="askT" tabindex="-1">${M.length?'Warren':'Ask Warren about '+esc(c.t)}</h2><button type="button" class="linkbtn" data-askx>Close</button></div>
    ${M.length?'':`<p class="small muted" style="margin:2px 0 10px">He can see this page and your numbers. He is an AI.</p>`}
-   ${M.length?`<div class="wc-msgs" aria-live="polite">${M.map(m=>`<div class="msg ${m.role==='user'?'me':''}">${m.role==='user'?esc(m.text):mdLite(askSplit(m.text).text)}</div>`).join('')}</div>`:''}
+   ${M.length?`<div class="wc-msgs" aria-live="polite">${M.map(m=>`<div class="msg ${m.role==='user'?'me':''}">${m.role==='user'?esc(m.text):mdLite(askSplit(m.text).text)}</div>`).join('')}</div>${retryBtn(k)}`:''}
    ${sample?`<div class="ask-qs">${q.map(btn).join('')}</div>
    <form data-chatform class="ask-f"><input name="q" placeholder="${M.length?'Reply…':'Ask anything…'}" aria-label="Your question" autocomplete="off"><button type="submit" class="pri"${busy?' disabled':''}>Ask</button></form>`
     :`<p>${window.OMP?.sample?'Warren answers from your own numbers, so he is off in the sample. Create an account to ask him.':'Warren is not available right now.'}</p>`}
    ${M.length?'<p class="small muted" style="margin:8px 0 0">Education, not financial or tax advice.</p>':''}
    ${sample?`<div class="row ask-l">${all.length&&!M.length?'<button type="button" class="linkbtn" data-askpast>Past answers</button>':c.rep&&!M.length?`<button type="button" class="linkbtn" data-askrep>${esc(c.rep[1])}</button>`:`<span class="small muted wusage">${esc(usageText())}</span>`}<button type="button" class="linkbtn" data-askfull>Open full chat</button></div>${all.length&&!M.length&&c.rep?`<div class="row ask-l"><button type="button" class="linkbtn" data-askrep>${esc(c.rep[1])}</button></div>`:''}`:''}</div>`;
   const ni=b.querySelector('input[name=q]');if(ni){ni.value=val;if(foc)ni.focus()}if(M.length){const L=b.querySelectorAll('.msg.me');L[L.length-1]?.scrollIntoView({block:'start'})}}
+/* it steps aside when it would sit on a card's Back / next row */
+function askClear(){const b=$('#askBtn');if(!b||!b.getClientRects().length)return;const x=innerWidth-(b.classList.contains('mini')?70:170),h=b.offsetHeight,cs=parseFloat(getComputedStyle(b).bottom)||0,bot=innerHeight-cs,top=bot-h;b.classList.toggle('away',[...document.querySelectorAll('.view.on .vs-foot')].some(f=>{const r=f.getBoundingClientRect();return r.height>0&&r.right>x&&r.bottom>top-14&&r.top<bot+14}))}
+let askT=0;addEventListener('scroll',()=>{askClear();clearTimeout(askT);askT=setTimeout(askClear,120)},{passive:true});addEventListener('resize',askClear);document.addEventListener('toggle',()=>setTimeout(askClear,60),true);document.addEventListener('click',()=>setTimeout(askClear,350));addEventListener('hashchange',()=>setTimeout(askClear,350));
 /* the floating button shrinks to its icon while you scroll down to read, and opens up again on the way back or on a new page */
 {let y0=0;addEventListener('scroll',()=>{const y=Math.max(0,scrollY),b=$('#askBtn');if(b&&Math.abs(y-y0)>8){b.classList.toggle('mini',y>y0&&y>60);y0=y}},{passive:true});addEventListener('hashchange',()=>{y0=scrollY;$('#askBtn')?.classList.remove('mini')})}
 document.addEventListener('click',e=>{const T=e.target;if(T.closest?.('#askBtn')){openAsk();return}const d=$('#askDlg');if(!d?.open)return;
@@ -5498,11 +5564,16 @@ document.addEventListener('click',e=>{const T=e.target;if(T.closest?.('#askBtn')
   if(T.closest?.('[data-askrep]')){const r=ASK.c.rep[0];d.close();goTo('#coach',r)}});
 const chatKey=(scope,id)=>scope==='opp'?'opp-'+id:scope==='esop'?'esop-'+id:scope;
 const chatMsgsFor=k=>(S.chats||{})[k]?.msgs||[];
-const chatPend={};
-function chatHTML(scope,id){const k=chatKey(scope,id),C=CHATCFG[scope],M=[...chatMsgsFor(k),...(chatPend[k]||[])];
+const chatPend={},chatErr={};
+/* what to say when he can't answer, and whether trying again could help */
+const warrenSays=e=>e?.code==='rate_limited'?'Warren is busy. Try again in a minute.':['resting','limit','setup','too_big','not_granted'].includes(e?.code)&&e.message?e.message:'Warren couldn\'t answer. '+(e?.message||'');
+const canRetry=e=>!['resting','limit','setup','too_big'].includes(e?.code);
+const errPair=k=>chatErr[k]?[{role:'user',text:chatErr[k].q},{role:'assistant',text:chatErr[k].text}]:[];
+const retryBtn=k=>chatErr[k]?.retry?'<button type="button" class="ghost" data-chatretry style="margin:4px 0 10px">Try again</button>':'';
+function chatHTML(scope,id){const k=chatKey(scope,id),C=CHATCFG[scope],M=[...chatMsgsFor(k),...(chatPend[k]||[]),...errPair(k)];
   return `<div class="wchat" data-chatk="${esc(k)}" data-scope="${scope}" data-cid="${esc(id||'')}">
    ${scope==='opp'?'':`<h4 style="margin:0 0 6px">${C.title}</h4>`}
-   <div class="wc-msgs">${M.length?M.map(m=>`<div class="msg ${m.role==='user'?'me':''}">${m.role==='user'?esc(m.text):mdLite(askSplit(String(m.text).replace(/\n?PLAN_JSON:[\s\S]*$/,'').trim()).text||'✅ Got it.')}${m.role!=='user'&&m.by?`<div class="small muted" style="margin-top:4px">asked by ${esc(pname(m.by))}</div>`:''}</div>`).join(''):'<p class="small muted" style="margin:0 0 6px">'+esc(C.intro||'Ask anything specific. Warren reads your numbers'+(scope==='opp'?' and this idea':'')+', searches the web when he needs to, and keeps the conversation here.')+'</p>'}</div>
+   <div class="wc-msgs">${M.length?M.map(m=>`<div class="msg ${m.role==='user'?'me':''}">${m.role==='user'?esc(m.text):mdLite(askSplit(String(m.text).replace(/\n?PLAN_JSON:[\s\S]*$/,'').trim()).text||'✅ Got it.')}${m.role!=='user'&&m.by?`<div class="small muted" style="margin-top:4px">asked by ${esc(pname(m.by))}</div>`:''}</div>`).join(''):'<p class="small muted" style="margin:0 0 6px">'+esc(C.intro||'Ask anything specific. Warren reads your numbers'+(scope==='opp'?' and this idea':'')+', searches the web when he needs to, and keeps the conversation here.')+'</p>'}</div>${retryBtn(k)}
    ${M.length?'':`<div class="chips" style="margin:4px 0 6px">${C.chips().map(q=>`<button type="button" class="ghost small" data-chatq="${esc(q)}" style="min-height:30px">${esc(q)}</button>`).join('')}</div>`}
    <form class="row" data-chatform style="gap:6px;flex-wrap:nowrap"><input name="q" placeholder="${esc(C.ph())}" autocomplete="off" style="flex:1;min-width:0" ${sample?'':'disabled'}><button type="submit" class="pri" ${sample?'':'disabled'} style="flex:none">Ask</button></form>
    <div class="row" style="margin-top:4px;justify-content:space-between;gap:8px"><span class="small muted wusage">${esc(usageText())}</span>${chatMsgsFor(k).length?`<button type="button" class="ghost small" data-chatclear style="min-height:28px">Clear conversation</button>`:''}</div></div>`}
@@ -5510,17 +5581,18 @@ function renderChat(scope,id,host){if(host?.id==='askBody')return renderAsk();co
   const nf=el.querySelector('input[name=q]');if(nf){nf.value=val;if(foc)nf.focus()}const box=el.querySelector('.wc-msgs');if(box)box.scrollTop=box.scrollHeight}
 function redrawChat(k){if(k.startsWith('esop-')&&typeof renderEsop==='function'&&$('#esopChatHost')){const f=document.activeElement?.closest?.('.wchat');renderEsop();if(f)$('#esopChatHost input[name=q]')?.focus();return}document.querySelectorAll(`.wchat[data-chatk="${CSS.escape(k)}"]`).forEach(w=>renderChat(w.dataset.scope,w.dataset.cid||null,w.parentElement))}
 async function askChat(w,q){const scope=w.dataset.scope,id=w.dataset.cid||null,k=w.dataset.chatk,C=CHATCFG[scope];if(!sample||!q||chatPend[k])return;const inAsk=!!w.closest('#askBody');/* read before the redraw below replaces the box */
-  const hist=chatMsgsFor(k).slice(-10);chatPend[k]=[{role:'user',text:q},{role:'assistant',text:'Thinking…'}];redrawChat(k);
-  const note=C.note?.();const sys=C.sys(id)+(inAsk?'\n\nEnd with one last line, exactly in this form: NEXT: first question | second question. These are two short follow-up questions (at most 8 words each) that they might want to ask you next, in their voice.':'')+(C.plain?'':KID_STYLE+' If they ask for more detail, give it (up to 400 words).')+'\n\nDATA:\n'+JSON.stringify(C.data(id))+(note?.text?`\n\nLATEST NOTE they may be asking about ("${note.title||''}"):\n`+noTk(note.text).slice(0,3000):'');
-  const msgs=[...hist.map(m=>({role:m.role,content:m.text})),{role:'user',content:q}];
+  const hist=chatMsgsFor(k).slice(-10);delete chatErr[k];chatPend[k]=[{role:'user',text:q},{role:'assistant',text:'Thinking…'}];redrawChat(k);
+  const note=C.note?.();const sys=C.sys(id)+(inAsk?'\n\nEnd with one last line, exactly in this form: NEXT: first question | second question. These are two short follow-up questions (at most 8 words each) that they might want to ask you next, in their voice.':'')+(C.plain?'':KID_STYLE+' If they ask for more detail, give it (up to 400 words).')+'\n\nDATA, and any LATEST NOTE, come with their question.';/* the server allows far more room in the message than in the instructions */
+  const info='DATA:\n'+JSON.stringify(C.data(id))+(note?.text?`\n\nLATEST NOTE they may be asking about ("${note.title||''}"):\n`+noTk(note.text).slice(0,3000):'');
+  const msgs=[...hist.map(m=>({role:m.role,content:m.text})),{role:'user',content:info+'\n\nQUESTION: '+q}];
   try{const r=await sample(msgs,{cache:false,modelTier:'default',system:sys,web:true,maxSearches:3,maxTokens:1500,onText:({text})=>{chatPend[k][1].text=text||'Thinking…';document.querySelectorAll(`.wchat[data-chatk="${CSS.escape(k)}"] .wc-msgs .msg:last-child`).forEach(b=>b.innerHTML=mdLite(askSplit(text).text))}});
     const all=[...chatMsgsFor(k),{role:'user',text:q,by:who(),at:Date.now()},{role:'assistant',text:r.text||'',by:who(),at:Date.now()}].slice(-24);
     delete chatPend[k];if(S.canWrite){await write('chats/'+k,{msgs:all});}else{S.chats={...(S.chats||{}),[k]:{msgs:all}}}}
-  catch(err){chatPend[k][1].text=err?.code==='rate_limited'?'Busy, try again in a minute.':'Could not answer right now: '+(err?.message||'unknown error');const keep=chatPend[k];setTimeout(()=>{if(chatPend[k]===keep){delete chatPend[k];redrawChat(k)}},6000)}
+  catch(err){delete chatPend[k];chatErr[k]={q,text:warrenSays(err),retry:canRetry(err)}}
   redrawChat(k)}
 document.addEventListener('submit',e=>{const f=e.target.closest('[data-chatform]');if(!f)return;e.preventDefault();const w=f.closest('.wchat'),i=f.querySelector('input[name=q]'),q=i.value.trim();if(!q)return;i.value='';askChat(w,q)});
-document.addEventListener('click',async e=>{const c=e.target.closest('[data-chatq]');if(c){askChat(c.closest('.wchat'),c.dataset.chatq);return}
-  const x=e.target.closest('[data-chatclear]');if(x){const w=x.closest('.wchat'),k=w.dataset.chatk;if(!confirm(SOLO()?'Clear this conversation?':'Clear this conversation for both of you?'))return;try{await db.doc('chats/'+k).delete()}catch(err){}if(S.chats)delete S.chats[k];redrawChat(k);return}
+document.addEventListener('click',async e=>{const rt=e.target.closest('[data-chatretry]');if(rt){const w=rt.closest('.wchat'),x=w&&chatErr[w.dataset.chatk];if(x)askChat(w,x.q);return}const c=e.target.closest('[data-chatq]');if(c){askChat(c.closest('.wchat'),c.dataset.chatq);return}
+  const x=e.target.closest('[data-chatclear]');if(x){const w=x.closest('.wchat'),k=w.dataset.chatk;if(!confirm(SOLO()?'Clear this conversation?':'Clear this conversation for both of you?'))return;try{await db.doc('chats/'+k).delete()}catch(err){}if(S.chats)delete S.chats[k];delete chatErr[k];redrawChat(k);return}
   const a=e.target.closest('[data-askabout]');if(a){const host=$(a.dataset.askabout==='tax'?'#taxChat':'#invChat');const i=host?.querySelector('input[name=q]');if(i){host.scrollIntoView({behavior:'smooth',block:'center'});i.placeholder='Ask about this note…';setTimeout(()=>i.focus(),300)}}});
 
 /* ---------- person switch for two-column sections on phones ---------- */
@@ -5626,7 +5698,7 @@ const vsTitle=d=>{const sp=d.querySelector(':scope>summary>span');if(!sp)return'
 function vsColor(d){const t=vsTitle(d).toLowerCase();const m=VSCOL.filter(([k])=>t.startsWith(k)).sort((a,b)=>b[0].length-a[0].length)[0];return m?[m[1],m[2]]:['#334155','#475569']}
 function vsPreview(d){try{const t=vsTitle(d).toLowerCase(),R=(rows,h,tot)=>rows.length?`<span class="vs-pvh">${esc(h)}</span>`+rows.map(([n,v,p])=>`<span class="vs-pvr"><span>${esc(n)}</span><b>${esc(v)}</b></span>${p!=null?`<span class="vs-pvb"><i style="width:${Math.max(2,Math.min(100,p))}%"></i></span>`:''}`).join(''):'';
   if(t==='debts'){const D=(S.debts||[]).filter(x=>(+x.balance||0)>0).sort((a,b)=>b.balance-a.balance),tot=D.reduce((a,x)=>a+(+x.balance||0),0)||1;return R(D.slice(0,4).map(x=>[x.name+(x.owner&&x.owner!=='Shared'?` (${x.owner})`:''),$m(+x.balance),100*x.balance/tot]),'Biggest balances')}
-  if(t==='goals'){return R((S.goals||[]).slice(0,4).map(g=>[g.name,`${$m(+g.current||0)} of ${$m(+g.target||0)}`,(+g.target?100*(+g.current||0)/(+g.target):0)]),'Goals')}
+  if(t==='goals'){return R(goalOrder().slice(0,4).map(g=>[goalTitle(g),`${$m(goalNow(g))} of ${$m(+g.target||0)}`,(+g.target?100*goalNow(g)/(+g.target):0)]),'Goals')}
   if(t==='checklist'){return R((S.tasks||[]).filter(x=>!x.done).slice(0,4).map(x=>[x.title,x.due||'','']).map(([a,b])=>[a,b]),'Next up')}
   if(t==='your accounts'){const A=(S.accounts||[]).slice().sort((a,b)=>(+b.balance||0)-(+a.balance||0)),tot=A.reduce((a,x)=>a+(+x.balance||0),0)||1;return R(A.slice(0,4).map(a=>[a.name,$m(+a.balance||0),100*(+a.balance||0)/tot]),'Balances')}
   if(t==='holdings'){const H=(S.holdings||[]).map(h=>[h,hVal(h)]).sort((a,b)=>b[1]-a[1]),tot=H.reduce((a,x)=>a+x[1],0)||1;return R(H.slice(0,4).map(([h,v])=>[(h.ticker||h.name||'').toUpperCase(),$m(v),100*v/tot]),'Biggest holdings')}
@@ -5800,9 +5872,9 @@ function renderRules(){const box=$('#rulesBody');if(!box)return;const L=S.rulech
   const areas=[...new Set(Object.values(TAXRULES).map(r=>r.area))],y=new Date().getFullYear();
   box.innerHTML=`<p class="small muted" style="margin:0 0 8px">Every week the app checks official sources (CRA, Finance Canada, Ontario, EI, OSFI) for changes to taxes, savings limits, CPP/EI, corporation rules, home-buying and benefits. Changes wait for one of you to tap <b>Apply</b>. You get an instant email when a change starts within 30 days, plus a Monday summary, only for changes that affect you.</p>
    ${open.length?open.map(c=>ruleCardHTML(c,true)).join(''):`<p class="small">${todayStr()<RULES_START?'The first check runs on <b>January 1, 2027</b>.':'No rule changes waiting.'}</p>`}
-   <details class="acc" data-acck="rulesnow" ${openAcc.has('rulesnow')?'open':''} style="margin-top:8px"><summary style="font:700 15px Inter,system-ui,sans-serif">Rules the app uses in ${y}</summary>
+   <details class="acc" data-acck="rulesnow" ${openAcc.has('rulesnow')?'open':''} style="margin-top:8px"><summary style="font:700 var(--fb,15px) Inter,system-ui,sans-serif">Rules the app uses in ${y}</summary>
    ${ruleGroups().map(([a,keys,note])=>`<div class="small" style="margin:10px 0 2px"><b>${esc(a)}</b>${note?` <span class="muted">· ${esc(note)}</span>`:''}</div><div class="scroll"><table class="chg rulestbl"><tbody>${keys.map(k=>[k,TAXRULES[k]]).map(([k,r])=>{const ap=Object.entries(S.ruleApplied?.[k]||{}).filter(([yy])=>+yy<=y).sort((p,q)=>q[0]-p[0])[0];const nm=`<a href="${esc(r.src)}" target="_blank" rel="noopener">${esc(r.label)}</a><button type="button" class="ib" data-info="rule-${esc(k)}" aria-label="What does this mean?" aria-expanded="false">i</button>${ap?` <span class="muted">(updated by ${esc(pname(ap[1].by))})</span>`:''}<div class="ihelp" data-ihelp="rule-${esc(k)}" hidden>${esc(r.help||'')}</div>`;return r.fmt==='brackets'?`<tr><td colspan="2">${nm}<div class="small muted" data-public style="margin-top:3px;line-height:1.5">${rv(k).map(([h,rt])=>esc(`${(rt*100).toFixed(2).replace(/\.?0+$/,'')}% ${h===Infinity?'above that':'up to '+$m(h)}`)).join('<br>')}</div></td></tr>`:`<tr><td>${nm}</td><td class="n" data-public>${esc(fmtRule(rv(k),r.fmt))}</td></tr>`}).join('')}</tbody></table></div>`).join('')}</details>
-   ${past.length?`<details class="acc" data-acck="rulespast" ${openAcc.has('rulespast')?'open':''} style="margin-top:8px"><summary style="font:700 15px Inter,system-ui,sans-serif">Past changes <span class="small muted">${past.length}</span></summary>${past.map(c=>ruleCardHTML(c,false)).join('')}</details>`:''}
+   ${past.length?`<details class="acc" data-acck="rulespast" ${openAcc.has('rulespast')?'open':''} style="margin-top:8px"><summary style="font:700 var(--fb,15px) Inter,system-ui,sans-serif">Past changes <span class="small muted">${past.length}</span></summary>${past.map(c=>ruleCardHTML(c,false)).join('')}</details>`:''}
    <div class="row" style="margin-top:8px"><button type="button" class="ghost" id="rulesCheck" ${todayStr()<RULES_START||!S.canWrite?'disabled':''}>Check now</button><span class="small muted" id="rulesMsg">${S.ruleWatch?.lastRun?'Last checked '+new Date(S.ruleWatch.lastRun).toLocaleDateString('en-CA',{month:'short',day:'numeric'}):''}</span></div>`;
   saveRuleImpacts(open)}
 /* keep the app-calculated effect on each open change, so the emails can use the same numbers */

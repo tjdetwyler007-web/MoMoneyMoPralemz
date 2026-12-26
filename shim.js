@@ -546,9 +546,22 @@ async function makeDb(sb, hid, uid) {
 /* ---------- AI calls through the "coach" edge function ---------- */
 /* Warren's monthly answer count for this household, from the coach function */
 function setUsage(u) { if (!u) return; window.OMP = window.OMP || {}; window.OMP.aiUsage = u; try { window.dispatchEvent(new CustomEvent('omp-usage', { detail: u })); } catch {} }
+// The AI service's own errors, in words any household can use. The original stays in `detail` and the console.
+function plainAI(msg) {
+  const m = String(msg || '');
+  if (/usage limit|regain access/i.test(m)) {
+    const t = m.match(/(\d{4}-\d\d-\d\d) at (\d\d:\d\d) UTC/), d = t ? new Date(t[1] + 'T' + t[2] + ':00Z') : null;
+    const on = d && !isNaN(d) ? d.toLocaleDateString('en-CA', { month: 'long', day: 'numeric' }) + ' at ' + d.toLocaleTimeString('en-CA', { hour: 'numeric', minute: '2-digit' }) : 'next month';
+    return { code: 'resting', message: `Warren is resting until ${on.replace(/\.$/, '')}. The app's monthly AI budget is used up. Everything else still works.` };
+  }
+  if (/credit balance/i.test(m)) return { code: 'resting', message: 'Warren is resting. The app\'s AI credit has run out and needs a top-up. Everything else still works.' };
+  if (/x-api-key|api key|ANTHROPIC_API_KEY/i.test(m)) return { code: 'setup', message: 'Warren can\'t connect: the app\'s AI key is missing or not working. Everything else still works.' };
+  if (/^model:/i.test(m)) return { code: 'setup', message: 'Warren can\'t connect: the AI model set for the app isn\'t available. Everything else still works.' };
+  return null;
+}
 async function fnErr(e) {
   let status = e?.context?.status, msg = e?.message;
-  try { const b = await e.context.json(); msg = b.error || msg; if (b.usage) setUsage(b.usage); if (b.code) return { code: b.code, message: msg }; } catch {}
+  try { const b = await e.context.json(); msg = b.error || msg; if (b.usage) setUsage(b.usage); const p = plainAI(msg); if (p) { console.warn('Warren:', msg); return { ...p, detail: msg }; } if (b.code) return { code: b.code, message: msg }; } catch {}
   return { code: status === 429 ? 'rate_limited' : status === 401 || status === 403 ? 'not_granted' : 'unavailable', message: msg };
 }
 const b64 = blob => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(blob); });
