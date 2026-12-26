@@ -920,6 +920,16 @@ dialog.sheet .dlg{display:block}dialog.sheet h2{font-size:var(--fe,20px);margin:
 body.corp :is(#corpToday,#corpPassive,#corpPL,#corpTax,#corpSHL){margin-bottom:14px}body.corp #v-taxes>.row{margin-bottom:12px}:is(#corpPL,#corpPL2,#corpTax,#corpPassive,.esop-top) .kv{display:flex!important;flex-direction:row!important;justify-content:space-between;gap:12px;align-items:baseline;padding:4px 0}:is(#corpPL,#corpTax) .kv b{white-space:nowrap}
 .esop-plans{margin-top:12px}#wMore{display:block;margin:8px auto 0;min-height:44px;font-weight:700}
 body.nowarren :is(#taxBtns,#invWarren,#wReports,#askBtn,#insWarren,#pvAI,[data-askabout],[data-sgask],[data-nwarren],#morePanel a[data-v=coach],#sugGo){display:none!important}
+/* ---------- 2026-12-26a: add money, one holding, log entries, hidden items ---------- */
+.ad-add{flex:none;border:1px solid light-dark(#4a6d00,#c5fa54)!important;color:light-dark(#426300,#c5fa54)!important;background:none!important;border-radius:99px;min-height:40px!important;padding:4px 14px;font-weight:700;font-size:var(--fs,14px);box-shadow:none}.hg-h{align-items:center}
+.ad-line{display:grid;gap:12px}.ad-line+.ad-line{border-top:1px solid var(--line);padding-top:12px}.ad-lb{display:flex;justify-content:space-between;font-weight:700;font-size:var(--fs,14px)}.ad-chs{display:flex;flex-wrap:wrap;gap:8px;margin-top:-4px}
+.ad-ch{border:1px solid light-dark(#8a9184,#5d6458)!important;background:none!important;color:var(--ink)!important;border-radius:99px;min-height:44px!important;padding:6px 14px;font-weight:600;font-size:var(--fs,14px);box-shadow:none}.ad-ch[aria-pressed=true]{background:#c5fa54!important;color:#141614!important;border-color:#c5fa54!important}
+.ad-2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}#adDlg label,#enDlg label{display:grid;gap:4px;font-weight:600;font-size:var(--fs,14px);min-width:0}#adDlg input,#enDlg input,#adDlg select,#enDlg select{width:100%;min-width:0}#adDlg label[style]{position:relative}
+.ad-box{background:light-dark(#eef6dc,#1f2a10);border:1px solid light-dark(#c4dc93,#44601c);border-radius:12px;padding:12px;font-size:var(--fs,14px)}.ad-box .row{margin-top:4px;gap:12px;flex-wrap:nowrap;align-items:baseline}.ad-box .row>span:last-child{text-align:right}#adErr,#enErr{margin:0;color:light-dark(#b3122f,#ff8a98);font-weight:700}
+.hv-v{font-size:var(--ff,28px);font-weight:700}#hvDlg .pos{color:light-dark(#1f7a38,#5fd17f)}#hvDlg .neg{color:light-dark(#b3122f,#ff8a98)}.hv-h{font-size:var(--fs,14px);margin:18px 0 2px}.hv-l{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);font-size:var(--fs,14px)}.hv-l>span:first-child{min-width:0}.hv-l>span:first-child>.small{display:block}.hv-l .num{white-space:nowrap}.hv-l .linkbtn{min-height:44px;margin-left:12px;flex:none}
+.hv-b{width:100%;background:none!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0;color:var(--ink)!important;text-align:left;box-shadow:none;margin-top:12px;font-weight:400;justify-content:space-between!important}.en-del{color:light-dark(#b3122f,#ff8a98)!important;justify-self:center;min-height:44px}
+.crow{display:flex!important;box-sizing:border-box;max-width:100%;min-width:0;justify-content:space-between!important;align-items:center;gap:12px;width:100%;background:none!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0;color:var(--ink)!important;text-align:left;padding:10px 4px;min-height:56px;box-shadow:none;font-weight:400}.crow .cr-t{min-width:0;flex:1 1 0;white-space:normal}.crow .cr-t b,.crow .cr-t .small{display:block;overflow-wrap:anywhere}.crow>.num{white-space:nowrap}.crow>.num::after,.hrow .hr-val::after{content:" ›";color:light-dark(#426300,#c5fa54);font-family:Inter,sans-serif}
+.hid-l{min-height:44px;font-weight:700}.hr-gain{min-width:0}.hr-gain small{white-space:normal;overflow-wrap:anywhere}@media(min-width:641px){.hhead,.hrow{grid-template-columns:minmax(0,2fr) minmax(0,1.3fr) minmax(90px,.8fr) minmax(150px,1.1fr)}}
 /* ---------- 2026-12-25d: Ask button, Today on one screen, dates on To do, sideways cards ---------- */
 #heroMonth{grid-column:1/-1}#heroMonth[hidden],#hero.stale #heroMonth{display:none}#hero{grid-template-columns:minmax(0,1fr)!important;gap:12px}.hm-bar{height:8px;border-radius:9px;background:light-dark(#e4e8dd,#3a4036);overflow:hidden}.hm-bar i{display:block;height:100%;border-radius:9px;background:light-dark(#5f8f0a,#c5fa54)}#hero.over .hm-bar i{background:#c9344a}.hm-row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:8px;font-size:var(--fb,15px)}
 #heroGap.two{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-flow:row!important;justify-content:stretch!important}#heroGap.two>.linkbtn,#heroGap.two>p{grid-column:1/-1}#hero.stale #heroGap.two>:is(button,.btn):not(.linkbtn){width:100%!important;padding-inline:8px}
@@ -1099,7 +1109,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <section class="view" id="v-todo">
   <a class="backlink" href="#today">‹ Today</a>
   <h2 style="margin:0 0 12px">To do</h2>
-  <div id="todoAuto"></div>
+  <div id="todoAuto"></div><div id="todoHid"></div>
       <div class="card hh" id="checkinCard" hidden>
         <div class="row"><h3 style="margin:0">Weekly check-in</h3><span class="pill p-y" id="streak"></span></div>
         <p class="muted small" id="lastCheck" style="margin:6px 0 12px"></p>
@@ -1342,24 +1352,15 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <div id="esopBody"></div>
   </div></details>
   <details class="card acc" id="holdCard" data-jump="Holdings"><summary><span>Holdings</span><span class="acc-s" id="sumHold"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
-    <div class="row"><div class="chips"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button><button id="hAdd" type="button">Add holding</button><select id="hImpWho" class="hh" aria-label="Whose statement" style="width:auto;min-height:44px" data-people=""></select><label class="btn pri" style="cursor:pointer">Import from statement<input type="file" id="hImpIn" accept=".pdf,.csv,.txt,image/*" multiple hidden></label></div></div>
+    <div class="row"><div class="chips"><button id="hAdd" type="button">Add holding</button><select id="hImpWho" class="hh" aria-label="Whose statement" style="width:auto;min-height:44px" data-people=""></select><label class="btn pri" style="cursor:pointer">Import from statement<input type="file" id="hImpIn" accept=".pdf,.csv,.txt,image/*" multiple hidden></label></div></div>
     <p class="small muted" style="margin:4px 0 0">Each row is one thing you own. The ticker is its short name (like XEQT). Units are how many you have, and book cost is what you paid in total. Easiest: tap Import from statement and we fill it in for you. For GICs or savings, pick "Cash / GIC / HISA" and type the balance as units.</p>
     <div class="grid g2" style="margin-top:12px;align-items:center"><div class="donutWrap"><svg class="donut" id="hDonut" viewBox="0 0 200 200"></svg><div class="leg" id="hLeg"></div></div><div id="hStats"></div></div>
     <p class="small muted" id="hImpMsg"></p><div id="hImpOut" hidden></div><div id="hList" style="margin-top:12px"></div>
   </div></details>
   <details class="card acc" id="contribCard" data-jump="Contributions"><summary><span>Contributions log</span><span class="acc-s" id="sumContrib"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
-    <div class="row"><button type="button" class="editBtn" data-edit="" aria-pressed="false">Edit</button></div>
-    <button type="button" class="ghost" id="cFormBtn" style="margin-top:10px">+ Log a contribution</button>
-    <form class="form" id="cForm" style="margin-top:10px" hidden>
-      <label>Date<input type="date" id="cDate"></label>
-      <label>Account<select id="cAcct"></select></label>
-      <label>Type<select id="cKind"><option value="deposit">Deposit</option><option value="withdrawal">Withdrawal</option><option value="starting">Starting balance</option><option value="match">Employer match</option></select></label>
-      <label>Amount<input type="number" step="any" inputmode="decimal" id="cAmt" min="0" required></label>
-      <label>Note<input id="cNote" placeholder="optional"></label>
-      <button class="go" type="submit">Log it</button>
-    </form>
-    <p class="small muted" style="margin:8px 0 0">Write down each time you add money to (or take money out of) an investment account. That's how we tell real growth apart from your own deposits. After you buy something with a deposit, add or update it in Holdings.</p>
-    <div class="scroll" id="cList" style="margin-top:12px"></div>
+    <button type="button" class="go" id="cFormBtn" style="width:100%">+ Add money</button>
+    <div class="row" style="margin:6px 0 0"><span class="small muted">Updates your holdings too, so you only enter it once.</span><button type="button" class="linkbtn" id="cOnly">Log only</button></div>
+    <div id="cList" style="margin-top:12px"></div>
   </div></details>
   <details class="card acc" id="ladderCard" data-jump="Next steps"><summary><span>Where our money goes next</span><span class="acc-s" id="sumLadder"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><p id="ladderIntro" class="small muted" style="margin-top:0">The order most families follow: protect yourselves first, then clear expensive debt, then save and invest. It moves forward as your numbers change.</p><div class="steps" id="ladder"></div></div></details>
   <details class="card acc" id="profCard" data-jump="Profile"><summary><span>Investor profile &amp; goal strategies</span><span class="acc-s" id="sumProfile"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="grid g2">
@@ -1508,7 +1509,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each person signs in with their own login and sees the same household numbers. Every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-25h</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-26a</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:var(--fe,20px);color:var(--blue)"></b> <span class="muted" id="hhCodeNote"></span> <button type="button" class="lbtn" id="hhNewCode">New code</button></p>
     <div id="hhMembers" style="margin:0 0 12px"></div>
@@ -1655,9 +1656,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-25h"></script>
-<script src="shim.js?v=2026-12-25h"></script>
-<script src="app.js?v=2026-12-25h"></script>
+<script src="config.js?v=2026-12-26a"></script>
+<script src="shim.js?v=2026-12-26a"></script>
+<script src="app.js?v=2026-12-26a"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>

@@ -139,6 +139,7 @@ function fhsaDeposits(k,Y){const seen=[],holders=PK().filter(p=>fhsaHeld(p).leng
   for(const [m,d] of Object.entries(S.months||{})){if(!m.startsWith(String(Y)))continue;for(const t of d.items||[]){const a=+t.amt||0;if(!(a>0)||!/\bfhsa\b/i.test(t.desc||''))continue;
     const who=namesIn(t.desc)[0]||(isPerson(t.who)?t.who:null)||namesIn(t.acct)[0]||(holders.length===1?holders[0]:null);if(who!==k)continue;
     const day=Date.parse(t.date);if(seen.some(s=>s.a===a&&s.acct!==t.acct&&Math.abs(s.day-day)<=4*864e5))continue;seen.push({a,day,acct:t.acct});sum+=a}}
+  for(const c of S.contribs||[]){const a=+c.amount||0;if(c.kind!=='deposit'||!(a>0)||c.account!==`${pname(k)} FHSA`||!String(c.date).startsWith(String(Y)))continue;const day=Date.parse(c.date);if(seen.some(s=>s.a===a&&!s.used&&Math.abs(s.day-day)<=4*864e5&&(s.used=1)))continue;sum+=a}
   return Math.round(sum*100)/100}
 const corpRevKey=()=>{const k=Object.keys(S.settings?.income||{});return k.includes('revenue')?'revenue':(k[0]||'revenue')};
 /* a plain description of the household for the coach, built only from what the household entered */
@@ -1535,7 +1536,7 @@ async function applyUpdates(mi){const m=chatMsgs[mi];if(!m?.rows)return;const se
     try{await write('app/settings',{retire:nx},true);undo.push(()=>write('app/settings',{retire:prev},true))}catch(e){toast('Retirement changes not saved')}}
   for(const r of sel){const a=r.a;if(a.type==='retire.one')continue;try{switch(a.type){
     case 'debt.update':case 'goal.update':case 'holding.update':case 'esop.update':{const col={'debt.update':'debts','goal.update':'goals','holding.update':'holdings','esop.update':'esop'}[a.type];const {id,f,v}=a._one;
-      const cur=(col==='debts'?S.debts:col==='goals'?S.goals:col==='holdings'?S.holdings:S.esop).find(x=>x.id===id);const old=cur?cur[f]:null;await write(`${col}/${id}`,{[f]:v},true);undo.push(()=>write(`${col}/${id}`,{[f]:old??null},true));break}
+      const cur=(col==='debts'?S.debts:col==='goals'?S.goals:col==='holdings'?S.holdings:S.esop).find(x=>x.id===id);const old=cur?cur[f]:null;await write(`${col}/${id}`,{[f]:v,...(col==='holdings'&&f!=='price'?{setAt:Date.now(),sold:false}:{})},true);undo.push(()=>write(`${col}/${id}`,{[f]:old??null},true));break}
     case 'debt.payment':{const d=findBy(S.debts,a.id,a.name),amt=num(a.amount),pdate=a.date||todayStr(),before=+d.balance||0,after=Math.max(0,Math.round((before-amt)*100)/100),pid=uid();let txnId=null;
       if(a.fromSpending){const k=mKey(pdate);txnId='p'+uid();await write('txns/'+k,{items:[...monthTx(k),{id:txnId,date:pdate,desc:'Extra payment: '+d.name,amt,cat:'Extra debt payment',acct:'Debt payment',who:who(),manual:true,keep:true}]});undo.push(()=>write('txns/'+k,{items:monthTx(k).filter(x=>x.id!==txnId)}))}
       await write('payments/'+pid,{debtId:d.id,debtName:d.name,amount:amt,date:pdate,note:'Logged by Warren from chat',who:who(),balanceBefore:before,balanceAfter:after,at:Date.now(),fromSpend:!!a.fromSpending,txnId});await write('debts/'+d.id,{balance:after},true);
@@ -1758,9 +1759,9 @@ function contribSign(c){return c.kind==='withdrawal'?-1:c.kind==='match'?0:1}
 /* Market change over the last N days: how much the investments moved, leaving out money you or an employer
    put in during that time. Uses the value the app saves each day. null when there's no saved day that far back. */
 function mktSince(days,P){P=P||portfolio();const cut=new Date(Date.now()-days*864e5),cs=`${cut.getFullYear()}-${pad(cut.getMonth()+1)}-${pad(cut.getDate())}`;
-  const v=[...(S.valhist||[])].filter(x=>x.id<=cs).sort((a,b)=>a.id<b.id?1:-1)[0];if(!v)return null;
+  const v=[...(S.valhist||[])].filter(x=>x.id<=cs).sort((a,b)=>a.id<b.id?1:-1)[0];if(!v||v.matched==null)return null;/* saved before the match was recorded: the match would look like a market gain */
   const g=x=>(+x.value||0)+(+x.locked||0)-(+x.contributed||0)-(+x.matched||0);
-  return Math.round(((P.value+P.unvested-P.contributed-(v.matched!=null?P.matched:0))-g(v)))}
+  return Math.round((P.value+P.unvested-P.contributed-P.matched)-g(v))}
 function portfolio(){
   const H=S.holdings,isU=h=>/\(unvested\)/i.test(h.account||'');
   const value=H.filter(h=>!isU(h)).reduce((a,h)=>a+hVal(h),0),unvested=H.filter(isU).reduce((a,h)=>a+hVal(h),0),cost=H.filter(h=>!isU(h)).reduce((a,h)=>a+hCost(h),0),day=H.reduce((a,h)=>a+hDay(h),0);
@@ -1813,9 +1814,9 @@ function growthChart(){
    rebuild are replaced; other holdings are added flat at today's value and book cost. */
 let histBuilding=false;
 async function rebuildGrowth(force){if(histBuilding||!db||!S.canWrite||!window.OMP?.history)return;const plans=(S.esop||[]).filter(e=>esopType(e)==='match'&&e.payFreq&&e.firstDeduction&&e.ticker&&e.snap);if(!plans.length)return;
-  const key=plans.map(e=>e.id+':'+e.snap.asOf).join('|');if(!force&&(S.settings?.histKey===key))return;histBuilding=true;
+  const key='m2|'+plans.map(e=>e.id+':'+e.snap.asOf).join('|');if(!force&&(S.settings?.histKey===key))return;histBuilding=true;
   try{const today=todayStr(),pts={};
-    const P=portfolio(),planNow={v:0,l:0,c:0};
+    const P=portfolio(),planNow={v:0,l:0,c:0,m:0};
     for(const e of plans){const h=await OMP.history(e.ticker,e.market||'TSX');const mon={};for(const m of h?.monthly||[])mon[m.d.slice(0,7)]=+m.c;
       const sched=esopSchedule(e,today),snap=e.snap,ad=snap.asOf,lastPay=snap.lastPay;
       const priceAt=d=>{if(d===today)return esopPrice(e);if(d===ad)return +snap.price||esopPrice(e);const k=d.slice(0,7),prevK=ymAdd(k,-1),a=mon[prevK]??mon[k],b=mon[k]??a;if(a==null)return esopPrice(e);const days=new Date(+d.slice(0,4),+d.slice(5,7),0).getDate(),f=(+d.slice(8,10))/days;return a+(b-a)*f};
@@ -1823,11 +1824,11 @@ async function rebuildGrowth(force){if(histBuilding||!db||!S.canWrite||!window.O
       const fit={};for(const k of ESOP_SUBS){const m=bought.reduce((a,x)=>a+x[k],0);fit[k]=m?(+snap.shares[k]||0)/m:1}
       const dates=new Set([ad,today]);for(let k=e.firstDeduction.slice(0,7);k<today.slice(0,7);k=ymAdd(k,1)){const end=isoD(new Date(+k.slice(0,4),+k.slice(5,7),0));if(end>=e.firstDeduction&&end<ad)dates.add(end)}
       for(const d of dates){const pr=priceAt(d);let sh;if(d<=ad){sh={RRSP:0,TFSA:0,DPSP:0};for(const x of bought)if(x.d<=d)for(const k of ESOP_SUBS)sh[k]+=x[k]*fit[k]}else sh=esopSubShares(e,d);
-        const vest=esopVestedOn(e,d),put=sched.filter(p=>p.date<=d).reduce((a,p)=>a+p.emp,0),o=pts[d]=pts[d]||{value:0,locked:0,contributed:0};
-        o.value+=(sh.RRSP+sh.TFSA+(vest?sh.DPSP:0))*pr;o.locked+=(vest?0:sh.DPSP)*pr;o.contributed+=put}
-      const shNow=esopSubShares(e),pr=esopPrice(e),vest=esopVestedOn(e,today);planNow.v+=(shNow.RRSP+shNow.TFSA+(vest?shNow.DPSP:0))*pr;planNow.l+=(vest?0:shNow.DPSP)*pr;planNow.c+=sched.reduce((a,p)=>a+p.emp,0)}
-    const other={v:Math.max(0,P.value-planNow.v),l:Math.max(0,P.unvested-planNow.l),c:Math.max(0,P.contributed-planNow.c)};
-    const rebuilt=Object.keys(pts).sort();for(const d of rebuilt){const o=pts[d];const data={value:Math.round(o.value+other.v),locked:Math.round(o.locked+other.l),contributed:Math.round(o.contributed+other.c),...(d<today?{rebuilt:true}:{})};await write('valhist/'+d,data)}
+        const vest=esopVestedOn(e,d),put=sched.filter(p=>p.date<=d).reduce((a,p)=>a+p.emp,0),mt=sched.filter(p=>p.date<=d).reduce((a,p)=>a+(+p.match||0),0),o=pts[d]=pts[d]||{value:0,locked:0,contributed:0,matched:0};
+        o.value+=(sh.RRSP+sh.TFSA+(vest?sh.DPSP:0))*pr;o.locked+=(vest?0:sh.DPSP)*pr;o.contributed+=put;o.matched+=mt}
+      const shNow=esopSubShares(e),pr=esopPrice(e),vest=esopVestedOn(e,today);planNow.v+=(shNow.RRSP+shNow.TFSA+(vest?shNow.DPSP:0))*pr;planNow.l+=(vest?0:shNow.DPSP)*pr;planNow.c+=sched.reduce((a,p)=>a+p.emp,0);planNow.m+=sched.reduce((a,p)=>a+(+p.match||0),0)}
+    const other={v:Math.max(0,P.value-planNow.v),l:Math.max(0,P.unvested-planNow.l),c:Math.max(0,P.contributed-planNow.c),m:Math.max(0,P.matched-planNow.m)};
+    const rebuilt=Object.keys(pts).sort();for(const d of rebuilt){const o=pts[d];const data={value:Math.round(o.value+other.v),locked:Math.round(o.locked+other.l),contributed:Math.round(o.contributed+other.c),matched:Math.round(o.matched+other.m),...(d<today?{rebuilt:true}:{})};await write('valhist/'+d,data)}
     for(const v of S.valhist)if(v.id<today&&!pts[v.id]&&v.id>=rebuilt[0]){try{await db.doc('valhist/'+v.id).delete()}catch(err){}}
     for(const v of S.valhist)if(v.id<rebuilt[0]&&!v.rebuilt){/* older than any share plan: keep */}
     await write('app/settings',{histKey:key},true)}catch(err){console.warn('rebuild',err)}finally{histBuilding=false}}
@@ -1859,7 +1860,7 @@ function renderPortfolio(){
   renderHoldList();
   // contributions
   const cs=[...S.contribs].sort((a,b)=>a.date<b.date?1:-1);
-  $('#cList').innerHTML=cs.length?`<table class="stack"><thead><tr><th>Date</th><th>Account</th><th>Type</th><th class="n">Amount</th><th></th></tr></thead><tbody>${cs.slice(0,SHOWALL.has('contribs')?100:5).map(c=>`<tr><td class="num">${esc(c.date)}</td><td>${esc(c.account)}</td><td>${esc({deposit:'Deposit',withdrawal:'Withdrawal',starting:'Starting balance',match:'Employer match'}[c.kind]||c.kind)}${c.note?`<div class="small muted">${esc(c.note)}</div>`:''}</td><td class="n num" style="color:${c.kind==='withdrawal'?'#e23c55':'inherit'}">${c.kind==='withdrawal'?'−':''}${esc($c(c.amount))}</td><td>${X('contribs/'+c.id,'contribution')}</td></tr>`).join('')}</tbody></table>${showAllBtn('contribs',5,Math.min(cs.length,100),'entries')}`:'<p class="muted small">Log each deposit into an investment account. For money you already had invested, add one "Starting balance" entry per account.</p>';
+  $('#cList').innerHTML=cs.length?cs.slice(0,SHOWALL.has('contribs')?100:5).map(c=>`<button type="button" class="crow" data-en="${esc(c.id)}" aria-label="Open ${esc(CKIND[c.kind]||c.kind)}, ${esc(c.account)}, ${esc(c.date)}"><span class="cr-t"><b>${esc(c.account)}</b><span class="small muted">${esc(dLong(c.date))} · ${esc(CKIND[c.kind]||c.kind)}${c.auto?', automatic':''}${c.note&&!c.auto?' · '+esc(c.note):''}</span></span><b class="num${c.kind==='withdrawal'?' neg':''}">${c.kind==='withdrawal'?'−':''}${esc($c(c.amount))}</b></button>`).join('')+showAllBtn('contribs',5,Math.min(cs.length,100),'entries'):'<p class="muted small">Nothing yet. Tap Add money when you put money into an investment account.</p>';
   autoPrices();if(autoTried&&!priceBusy)snapValue();
 }
 async function snapValue(){
@@ -1870,7 +1871,7 @@ async function snapValue(){
 }
 let priceBusy=false,autoTried=false;
 async function updatePrices(auto){
-  const list=S.holdings.filter(h=>h.ticker&&h.cls!=='Cash / GIC / HISA');if(!list.length){if(!auto)toast('Add tickers first');snapValue();return}
+  const list=S.holdings.filter(h=>h.ticker&&!h.sold&&h.cls!=='Cash / GIC / HISA');if(!list.length){if(!auto)toast('Add tickers first');snapValue();return}
   if(priceBusy)return;priceBusy=true;const chg=[];const b=$('#hPrices');b.disabled=true;b.textContent='Updating prices…';let n=0,missing=[];
   try{
     if(window.OMP?.prices){const r=await window.OMP.prices(list.map(h=>({ticker:h.ticker,market:h.market||'TSX'})));
@@ -1891,15 +1892,15 @@ $('#hAdd').addEventListener('click',()=>openHold(null));
 const holdMine=h=>{const c=hCost(h);if(h.mine!=null&&h.mine!==''&&c>0)return Math.min(c,+h.mine);if(!(c>0)||isCashH(h))return c;if(/-dp$/.test(String(h.id||''))||/DPSP/i.test(h.account||''))return 0;
   const m=/^esop-(.+)-(v|u)$/.exec(String(h.id||''));if(m){const e=(S.esop||[]).find(x=>x.id===m[1]),em=+e?.contribEmp||0,mt=+e?.contribMatch||0;if(em+mt>0)return Math.round(c*em/(em+mt)*100)/100}return c};
 const holdPlan=h=>{const m=/^esop-(.+)-(v|u|rr|tf|dp)$/.exec(String(h.id||''));return m?(S.esop||[]).find(e=>e.id===m[1])||{id:m[1],missing:true}:null};
-const holdMissing=h=>!isCashH(h)&&h.cls!=='Cash / GIC / HISA'&&(!(+h.units)||!(+h.price));
-function renderHoldList(){const el=$('#hList');if(!el)return;const H=S.holdings||[];
+const holdMissing=h=>!h.sold&&!isCashH(h)&&h.cls!=='Cash / GIC / HISA'&&(!(+h.units)||!(+h.price));
+function renderHoldList(){const el=$('#hList');if(!el)return;const H=(S.holdings||[]).filter(h=>!h.sold);
   if(!H.length){el.innerHTML='<p class="muted small">Nothing here yet. Tap <b>Add holding</b>, or <b>Import from statement</b> and we fill it in for you.</p>';return}
   const G={};for(const h of H){const k=String(h.account||'Other').replace(/\s*\(unvested\)/i,'');(G[k]=G[k]||[]).push(h)}
   const groups=Object.entries(G).map(([k,L])=>[k,L.sort((a,b)=>hVal(b)-hVal(a)),L.reduce((a,h)=>a+hVal(h),0)]).sort((a,b)=>b[2]-a[2]);
   const n=v=>(+v||0).toLocaleString('en-CA',{maximumFractionDigits:4});
   const PP=portfolio(),gAll=H.filter(h=>!/\(unvested\)/i.test(h.account||'')&&!holdMissing(h)&&(isCashH(h)||hCost(h)>0)).reduce((a,h)=>a+hVal(h)-holdMine(h),0)+H.filter(h=>/\(unvested\)/i.test(h.account||'')&&!holdMissing(h)&&hCost(h)>0).reduce((a,h)=>a+hVal(h)-holdMine(h),0),wk=mktSince(7,PP),mo=mktSince(30,PP);
   const sumLine=`<div class="hsum"><span><b class="${gAll>=0?'pos':'neg'}">${esc(sgn(Math.round(gAll)))}</b> yours</span><span><b class="${PP.day>=0?'pos':'neg'}">${esc(sgn(Math.round(PP.day)))}</b> today</span>${wk!=null?`<span><b class="${wk>=0?'pos':'neg'}">${esc(sgn(wk))}</b> this week</span>`:''}${mo!=null?`<span><b class="${mo>=0?'pos':'neg'}">${esc(sgn(mo))}</b> this month</span>`:''}</div>`;
-  el.innerHTML=sumLine+`<div class="hhead"><span>Holding</span><span>Units × price</span><span class="n">Value</span><span class="n">Gain</span></div>`+groups.map(([k,L,tot])=>`<div class="hgroup"><div class="hg-h"><b>${esc(k)}</b><span class="num">${esc($m(tot))}</span></div>${L.map(h=>{const v=hVal(h),g=v-hCost(h),pl=holdPlan(h),unv=/\(unvested\)/i.test(h.account||''),cash=isCashH(h)||h.cls==='Cash / GIC / HISA',miss=holdMissing(h);
+  el.innerHTML=sumLine+`<div class="hhead"><span>Holding</span><span>Units × price</span><span class="n">Value</span><span class="n">Gain</span></div>`+groups.map(([k,L,tot])=>`<div class="hgroup"><div class="hg-h"><div><b>${esc(k)}</b><div class="small muted num">${esc($m(tot))}</div></div>${S.canWrite!==false&&L.some(h=>!holdPlan(h)&&!h.pension)?`<button type="button" class="ad-add" data-addto="${esc(k)}" aria-label="Add money to ${esc(k)}">+ Add money</button>`:''}</div>${L.map(h=>{const v=hVal(h),g=v-hCost(h),pl=holdPlan(h),unv=/\(unvested\)/i.test(h.account||''),cash=isCashH(h)||h.cls==='Cash / GIC / HISA',miss=holdMissing(h);
     const qty=cash?`Cash ${esc($m(+h.units||+h.cost||0))}`:`${esc(n(h.units))} × ${esc(hCur(h)==='USD'?'US':'')}${esc($c(+h.price||0))}`,cost=hCost(h),known=!miss&&(cash||cost>0),avg=!cash&&cost>0&&+h.units>0?cost/(+h.units)/(hCur(h)==='USD'?fxRate():1):0,day=hDay(h),mine=holdMine(h),match=Math.max(0,cost-mine),dt=h.priceAsOf&&!cash?new Date(h.priceAsOf+'T12:00:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'}):'';
     return `<div class="hrow" role="button" tabindex="0" ${pl?`data-hplan="${esc(pl.id)}"`:`data-hedit="${esc(h.id)}"`} aria-label="${pl?'Open the share plan for':'Edit'} ${esc(h.ticker||h.account)}">
      <div class="hr-name"><div><b>${esc(h.ticker||h.label||(cash?'Cash':'—'))}</b> <span class="small muted">${esc(h.cls||'')}</span></div>
@@ -1951,9 +1952,10 @@ async function saveHold(){if(SAVING)return;const g=id=>$('#'+id).value,old=HEDIT
   if(d.ticker&&d.ticker!==old.ticker&&d.cls!=='Cash / GIC / HISA'&&!/^[A-Z]{2,4}\d{3,}$/.test(d.ticker)&&!SAVING){SAVING=true;try{const b=tickBase(d.ticker),al=d.market==='US'?null:stockAlias(d.ticker);let m=al&&tickBase(al.symbol)!==b?al:null;
       if(!al&&window.OMP?.search){const r=await Promise.race([OMP.search(d.ticker),new Promise(z=>setTimeout(()=>z(null),4000))]),L=rankQuotes(d.ticker,r?.quotes);if(L.length&&!L.some(q=>tickBase(q.symbol)===b))m=L[0]}
       if(m&&confirm(`Did you mean ${m.name} (${m.symbol})?\n\nOK: use ${m.symbol}.\nCancel: keep ${d.ticker}.`)){d.ticker=m.symbol.replace(/\.(TO|V|NE|CN)$/,'');d.market=mktOf(m.symbol);d.currency=d.market==='US'?'USD':'CAD'}}catch(e){}finally{SAVING=false}}
+  if(old.id){d.sold=false;if(d.units!==(+old.units||0)||d.cost!==(+old.cost||0)||d.account!==old.account)d.setAt=Date.now()}
   try{const id=old.id||uid();await write('holdings/'+id,d,!!old.id);$('#holdDlg').close();toast(old.id?'Holding saved':'Holding added');setTimeout(snapValue,300);if(d.ticker&&d.cls!=='Cash / GIC / HISA'&&(d.ticker!==old.ticker||!d.price))updatePrices(true)}catch(e){toast('Could not save. Try again')}}
 document.addEventListener('click',async e=>{
-  const r=e.target.closest('[data-hedit]');if(r){openHold(S.holdings.find(h=>h.id===r.dataset.hedit));return}
+  const r=e.target.closest('[data-hedit]');if(r){const h=S.holdings.find(h=>h.id===r.dataset.hedit);if(h)holdMissing(h)?openHold(h):openHoldView(h);return}
   const pl=e.target.closest('[data-hplan]');if(pl){const ep=(S.esop||[]).find(x=>x.id===pl.dataset.hplan);const c=$('#esopCard');if(c){c.open=true;if(ep){esopWho=ep.person;esopSel[ep.person]=ep.id;renderEsop()}c.scrollIntoView({behavior:'smooth',block:'start'})}return}
   if(e.target.closest('#hfSave')){e.preventDefault();saveHold();return}
   if(e.target.closest('#hfCancel')){$('#holdDlg').close();return}
@@ -1963,10 +1965,132 @@ document.addEventListener('input',e=>{if(!e.target.closest?.('#holdDlg'))return;
 document.addEventListener('change',e=>{if(e.target.id==='hfCls'){if(HEDIT)HEDIT.typeNote='';holdNote()}if(e.target.id==='hfMkt'){holdPaid();holdNote()}});
 /* ⓘ: tap to show what a field or rule means */
 document.addEventListener('click',e=>{const b=e.target.closest('[data-info]');if(!b)return;e.preventDefault();e.stopPropagation();const h=document.querySelector(`[data-ihelp="${CSS.escape(b.dataset.info)}"]`);if(h){h.hidden=!h.hidden;b.setAttribute('aria-expanded',String(!h.hidden))}},true);
-$('#cForm').addEventListener('submit',async e=>{e.preventDefault();const amt=+$('#cAmt').value;if(!(amt>0))return;
-  const c={date:$('#cDate').value||todayStr(),account:$('#cAcct').value,kind:$('#cKind').value,amount:amt,note:$('#cNote').value.trim(),who:who()};
-  try{await write('contribs/'+uid(),c);$('#cAmt').value='';$('#cNote').value='';toast(c.kind==='withdrawal'?'Withdrawal logged':'Contribution logged');if(c.kind==='deposit'){logEntry(`invested ${$m(amt)} in ${c.account}`);confetti()}setTimeout(snapValue,400)}catch(err){}});
-$('#cAcct').innerHTML=ACCTS().map(a=>`<option>${esc(a)}</option>`).join('');$('#cDate').value=todayStr();
+/* ---------- add money, buy more, sell ----------
+   One entry changes the holding, the cash in the account and the contributions log together. Every change to a holding is
+   kept in its own log ({tx,at,date,t,u,c,amt}) so an entry can be corrected or removed later. A holding whose units were
+   set after an entry (a statement, or Fix details) is left alone, because that number already includes it. */
+const CKIND={deposit:'Deposit',withdrawal:'Withdrawal',starting:'Starting balance',match:'Employer match'};
+const r6=v=>Math.round(v*1e6)/1e6,dLong=d=>{const x=new Date(String(d)+'T12:00');return isNaN(x)?String(d||''):x.toLocaleDateString('en-CA',{month:'short',day:'numeric',...(String(d).slice(0,4)!==todayStr().slice(0,4)?{year:'numeric'}:{})})};
+const holdOwn=h=>!holdPlan(h)&&!h.pension&&!h.sold,holdCash=h=>h.cls==='Cash / GIC / HISA'&&!(+h.price),holdNm=h=>h.ticker||h.label||(holdCash(h)?'Cash':'Holding');
+const addAccts=()=>[...new Set([...ACCTS().filter(a=>!/ESOP/.test(a)),...S.holdings.filter(holdOwn).map(h=>h.account).filter(Boolean)])];
+const acctHolds=a=>S.holdings.filter(h=>h.account===a&&holdOwn(h)).sort((x,y)=>hVal(y)-hVal(x));
+const acctCash=a=>acctHolds(a).find(holdCash)||null,cashIn=a=>{const h=acctCash(a);return h?(+h.units||+h.cost||0):0};
+const hById=id=>S.holdings.find(h=>h.id===id),txHolds=tx=>S.holdings.filter(h=>(h.log||[]).some(l=>l.tx===tx));
+let ADD=null,ADDPX={};
+const adLine=p=>({pick:p,amt:'',units:'',auto:true,t:'',m:'TSX',c:'All-in-one ETF',nm:'',px:0,pxd:''});
+const sheetDlg=(id,lab)=>{let d=$('#'+id);if(!d){d=document.createElement('dialog');d.id=id;d.className='sheet';d.setAttribute('aria-labelledby',lab);document.body.append(d)}return d};
+function openAdd({acct,hid,mode}={}){if(S.canWrite===false){toast('You have view-only access');return}
+  const A=addAccts(),h=hid?hById(hid):null,ac=h?.account||acct||A.find(a=>acctHolds(a).length)||A[0],first=acctHolds(ac).find(x=>!holdCash(x));
+  ADD={acct:ac,free:!h&&!acct,mode:mode||'buy',date:todayStr(),src:mode==='sell'?(h&&holdCash(h)?'out':'cash'):'dep',lines:[adLine(h?h.id:first?first.id:'new')]};
+  $('#hvDlg')?.close();drawAdd();const d=$('#adDlg');if(!d.open)d.showModal();adPrice(0)}
+const adHold=l=>l.pick==='new'?null:l.pick==='cash'?acctCash(ADD.acct):hById(l.pick),adCash=l=>l.pick==='cash'||(adHold(l)&&holdCash(adHold(l)));
+const adUSD=l=>l.pick==='new'?l.m==='US':hCur(adHold(l)||{})==='USD';
+function drawAdd(){const A=ADD,d=sheetDlg('adDlg','adT'),sell=A.mode==='sell',H=acctHolds(A.acct),h0=adHold(A.lines[0]),chip=(on,at,t)=>`<button type="button" class="ad-ch" ${at} aria-pressed="${on}">${esc(t)}</button>`,cash=cashIn(A.acct),multi=A.lines.length>1;
+  const line=(l,i)=>{const cs=adCash(l),nw=l.pick==='new';return `<div class="ad-line">${sell?'':`<div class="ad-lb"><span>${i?'And what else?':'What did it go into?'}</span>${i?`<button type="button" class="linkbtn" data-adrm="${i}">Remove</button>`:''}</div><div class="ad-chs">${H.filter(h=>!holdCash(h)).map(h=>chip(l.pick===h.id,`data-adpick="${i}|${esc(h.id)}"`,holdNm(h))).join('')}${chip(nw,`data-adpick="${i}|new"`,'Something new')}${chip(cs,`data-adpick="${i}|cash"`,'Still cash')}</div>`}
+   ${nw?`<label style="position:relative">Name or ticker<input id="adTicker${i}" data-ad="${i}|t" value="${esc(l.t)}" autocomplete="off" spellcheck="false" placeholder="e.g. XEQT or iShares"></label><div class="ad-2"><label>Type<select data-ad="${i}|c">${ACLS.filter(c=>!/^Cash/.test(c)).map(c=>`<option ${c===l.c?'selected':''}>${esc(c)}</option>`).join('')}</select></label><label>Market<select data-ad="${i}|m">${MARKETS.map(m=>`<option ${m===l.m?'selected':''}>${m}</option>`).join('')}</select></label></div>`:''}
+   <div class="${i?'':'ad-2'}"><label>${sell&&!cs?'What you got':'Amount'}${adUSD(l)?' (Canadian $)':' $'}<input data-ad="${i}|amt" type="number" step="any" min="0" inputmode="decimal" value="${esc(l.amt)}"></label>${i?'':`<label>Date<input data-ad="0|date" type="date" max="${todayStr()}" value="${esc(A.date)}"></label>`}</div>
+   ${cs?'':`<label><span>Units ${sell?'sold':'bought'} <span class="small muted" data-adhint="${i}"></span></span><input data-ad="${i}|units" type="number" step="any" min="0" inputmode="decimal" value="${esc(l.units)}"></label>${sell&&h0?`<button type="button" class="linkbtn" data-adall style="justify-self:start">I sold all of it</button>`:''}`}</div>`};
+  d.innerHTML=`<div class="dlg"><div class="row" style="flex-wrap:nowrap"><h2 id="adT">${sell?(h0&&holdCash(h0)?`Take money out of ${esc(A.acct)}`:`Sold ${esc(holdNm(h0||{}))}`):A.free?'Add money':`Add to ${esc(A.acct)}`}</h2><button type="button" class="linkbtn" data-adx>Close</button></div>
+  <form id="adForm" novalidate>${A.free?`<label>Account<select data-ad="0|acct">${addAccts().map(a=>`<option ${a===A.acct?'selected':''}>${esc(a)}</option>`).join('')}</select></label>`:''}${A.lines.map(line).join('')}
+  ${sell?(h0&&holdCash(h0)?'':`<div class="ad-lb">Where is the money now?</div><div class="ad-chs">${chip(A.src==='cash','data-adsrc="cash"','Cash in this account')}${chip(A.src==='out','data-adsrc="out"','I took it out')}</div>`)
+    :`${A.lines.length<4&&(H.length||multi)?`<button type="button" class="linkbtn" data-admore style="justify-self:start">+ Split across more than one</button>`:''}${cash>0&&!A.lines.some(adCash)?`<div class="ad-lb">Where did the money come from?</div><div class="ad-chs">${chip(A.src==='dep','data-adsrc="dep"','New deposit')}${chip(A.src==='cash','data-adsrc="cash"',`Cash already here (${$m(cash)})`)}</div>`:''}`}
+  <div class="ad-box" id="adBox" aria-live="polite" hidden></div><p class="small" id="adErr" role="alert" hidden></p><button type="submit" class="go">Save</button></form></div>`;adCalc()}
+function adCalc(){const A=ADD;if(!A)return;A.lines.forEach((l,i)=>{const u=$(`[data-ad="${i}|units"]`),hint=$(`[data-adhint="${i}"]`);if(!u)return;const fx=adUSD(l)?fxRate():1;
+    if(l.auto){l.units=l.px>0&&+l.amt>0?String(Math.round(+l.amt/(l.px*fx)*1e4)/1e4):'';if(document.activeElement!==u)u.value=l.units}
+    if(hint)hint.textContent=l.px>0?`worked out at ${adUSD(l)?'US':''}${$c(l.px)}${l.pxd&&l.pxd!==todayStr()?' on '+dLong(l.pxd):''}, change if needed`:l.pick==='new'&&!l.t?'':'type them from your order'});
+  const b=$('#adBox'),R=adRows();if(b){b.hidden=!R.length;b.innerHTML=R.length?`<b>After you save</b>${R.map(([k,f,t])=>`<div class="row"><span>${esc(k)}</span><span>${f!=null?esc(f)+' → ':''}<b>${esc(t)}</b></span></div>`).join('')}`:''}}
+/* what the entry will do: used for both the preview and the save */
+function adOps(){const A=ADD,O=[],sell=A.mode==='sell',tot=c2sum(A.lines.map(l=>+l.amt||0));
+  for(const l of A.lines){const amt=+l.amt||0,h=adHold(l);if(adCash(l)){O.push({h:h?.id||null,cash:true,u:sell?-amt:amt,c:sell?-amt:amt,amt,t:sell?'out':'in'});continue}
+    const u=+l.units||0;if(sell){const all=h&&u>=(+h.units||0)-1e-6;O.push({h:h.id,u:-u,c:all?-hCost(h):-r2(hCost(h)*u/(+h.units||1)),amt,t:'sell'})}
+    else O.push({h:h?.id||null,nw:h?null:l,u,c:h&&!(hCost(h)>0)&&+h.units>0?0:amt,amt,t:'buy'})}
+  if(A.src==='cash'&&!A.lines.some(adCash)){const h=acctCash(A.acct);O.push({h:h?.id||null,cash:true,u:sell?tot:-tot,c:sell?tot:-tot,amt:tot,t:sell?'in':'out'})}
+  return O}
+const c2sum=L=>r2(L.reduce((a,x)=>a+x,0));
+const adLogged=()=>ADD.mode==='sell'?(ADD.src==='out'?'withdrawal':''):ADD.src==='dep'||ADD.lines.some(adCash)?'deposit':'';
+function adRows(){const A=ADD,tot=c2sum(A.lines.map(l=>+l.amt||0));if(!(tot>0)||adProblem())return [];const n=v=>(+v||0).toLocaleString('en-CA',{maximumFractionDigits:4}),R=[],seen={};
+  for(const o of adOps()){const h=o.h?hById(o.h):null,k=o.h||(o.cash?'cash':'new'+o.nw?.t),b=seen[k]||(seen[k]={u:h?(o.cash?(+h.units||+h.cost||0):+h.units||0):0,c:h?hCost(h):0}),nm=h?holdNm(h):o.cash?'Cash':String(o.nw.t).toUpperCase();
+    if(o.cash)R.push([nm==='Cash'?`Cash in ${A.acct}`:nm,$m(b.u),$m(Math.max(0,b.u+o.u))]);else{R.push([`${nm} units`,n(b.u),n(b.u+o.u)]);R.push(['What you paid',h&&!(hCost(h)>0)&&+h.units>0?null:$m(b.c),h&&!(hCost(h)>0)&&+h.units>0?'not known yet':$m(b.c+o.c)])}b.u+=o.u;b.c+=o.c}
+  const lg=adLogged();if(lg)R.push(['Contributions log',null,`${$m(tot)} ${lg} added`]);return R}
+function adProblem(){const A=ADD,sell=A.mode==='sell';if(!/^\d{4}-\d\d-\d\d$/.test(A.date)||A.date>todayStr())return 'Pick a date, today or earlier.';
+  for(const l of A.lines){const h=adHold(l);if(!(+l.amt>0))return 'Type the amount.';if(l.pick==='new'&&!l.t.trim())return 'Type the name or ticker of what you bought.';if(!adCash(l)&&!(+l.units>0))return `Type how many units you ${sell?'sold':'bought'}.`;
+    if(sell&&!adCash(l)&&+l.units>(+h?.units||0)+1e-6)return `You have ${(+h.units).toLocaleString('en-CA',{maximumFractionDigits:4})} units. Sell that many or fewer.`;
+    if(sell&&adCash(l)&&+l.amt>cashIn(A.acct)+.005)return `There is ${$c(cashIn(A.acct))} in cash. Take out that much or less.`}
+  if(!sell&&A.src==='cash'&&!A.lines.some(adCash)&&c2sum(A.lines.map(l=>+l.amt||0))>cashIn(A.acct)+.005)return `${A.acct} has ${$c(cashIn(A.acct))} in cash. Choose New deposit, or lower the amount.`;return ''}
+/* the price on the day it was bought: today's price for today, that day's close for an earlier date */
+async function adPrice(i){const A=ADD,l=A?.lines[i];if(!l||adCash(l))return;const h=adHold(l),t=h?h.ticker:l.t.trim().toUpperCase(),m=h?h.market||'TSX':l.m,set=(p,d)=>{if(ADD===A&&A.lines[i]===l){l.px=+p||0;l.pxd=d||'';adCalc()}};
+  if(h&&A.date>=(h.priceAsOf||todayStr())){set(h.price,h.priceAsOf||todayStr());return}if(h)set(h.price,h.priceAsOf);else set(0);
+  if(!t||t.length<2||m==='Other'||!window.OMP?.daily)return;const k=t+'|'+m,dt=A.date;try{const C=ADDPX[k]||(ADDPX[k]=(await OMP.daily(t,m))?.closes||[]),hit=[...C].filter(x=>x.d<=dt&&dDiffAbs(x.d,dt)<=7).sort((a,b)=>a.d<b.d?1:-1)[0];if(hit&&A.date===dt)set(hit.c,hit.d)}catch(e){}}
+const dDiffAbs=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/864e5;
+function adPicked(i,p){const l=ADD?.lines[i];if(!l)return;l.t=p.pick.replace(/\.(TO|V|NE|CN)$/,'');l.m=p.pmk;l.nm=p.pnm||'';const g=guessCls(p.pick,p.pnm,p.pty,p.pmk);if(g&&!/^Cash/.test(g))l.c=g;drawAdd();adPrice(i)}
+/* apply a list of changes to holdings; returns what each holding looked like before, for Undo */
+async function txApply(tx,ops,date,acct){const before={},W={},at=Date.now();
+  for(const o of ops){let id=o.h;if(!id){const k=o.cash?'cash':'n:'+String(o.nw.t).toUpperCase().trim();id=Object.keys(W).find(x=>W[x].__k===k);if(!id){id=uid();const l=o.nw,fx=l&&l.m==='US'?fxRate():1;before[id]=null;
+        W[id]={__k:k,madeBy:tx,account:acct,log:[],units:0,cost:0,...(o.cash?{ticker:'',market:'TSX',cls:'Cash / GIC / HISA',price:0}:{ticker:String(l.t).toUpperCase().trim(),market:l.m,cls:l.c,price:l.px>0?l.px:r2(o.amt/o.u/fx),priceAsOf:l.pxd||date,currency:l.m==='US'?'USD':'CAD',...(l.nm?{name:l.nm}:{})})}}}
+    else if(!W[id]){const {id:_i,...d}=hById(id);before[id]=d;W[id]={...d,log:[...(d.log||[])]};if(o.cash)W[id].units=+d.units||+d.cost||0}
+    const w=W[id];w.units=r6(Math.max(0,(+w.units||0)+o.u));w.cost=r2(Math.max(0,(+w.cost||0)+o.c));if(!w.units)w.cost=0;w.log.push({tx,at,date,t:o.t,u:r6(o.u),c:r2(o.c),amt:r2(o.amt)});if(!o.cash){w.sold=!w.units;w.paid=null}}
+  for(const [id,{__k,...w}] of Object.entries(W)){if(before[id])await write('holdings/'+id,{units:w.units,cost:w.cost,log:w.log,...(w.sold!==undefined?{sold:w.sold}:{}),...(w.paid===null?{paid:null}:{})},true);else await write('holdings/'+id,w)}
+  return before}
+/* take an entry's effect back out of the holdings */
+async function txRemove(tx){const before={};let kept=0;for(const h of txHolds(tx)){const {id,...d}=h,L=(d.log||[]).filter(l=>l.tx===tx),rest=(d.log||[]).filter(l=>l.tx!==tx),mine=L.filter(l=>l.at>(+d.setAt||0));before[id]=d;if(mine.length<L.length)kept++;
+    const u=r6(Math.max(0,(holdCash(h)?+d.units||+d.cost||0:+d.units||0)-mine.reduce((a,l)=>a+l.u,0))),c=r2(Math.max(0,(+d.cost||0)-mine.reduce((a,l)=>a+l.c,0)));
+    if(!u&&d.madeBy===tx&&!rest.length)await db.doc('holdings/'+id).delete();else await write('holdings/'+id,{units:u,cost:u?c:0,log:rest,...(holdCash(h)?{}:{sold:!u})},true)}
+  return {before,kept}}
+const txRestore=async b=>{for(const [id,d] of Object.entries(b)){if(d)await write('holdings/'+id,d);else await db.doc('holdings/'+id).delete()}setTimeout(snapValue,400)};
+/* an account with nothing logged counts what its holdings cost as money put in. Its first log entry would replace that, so
+   what was already there is written down first; otherwise it would look like profit. */
+const firstLog=acct=>{if((S.contribs||[]).some(c=>c.account===acct))return 0;return r2(acctHolds(acct).reduce((t,h)=>t+hCost(h),0))};
+let ADBUSY=false;
+async function saveAdd(){if(ADBUSY||!ADD)return;const A=ADD,p=adProblem(),er=$('#adErr');er.hidden=!p;er.textContent=p;if(p)return;ADBUSY=true;
+  const tx=uid(),ops=adOps(),tot=c2sum(A.lines.map(l=>+l.amt||0)),lg=adLogged(),had=lg||A.mode==='sell'?firstLog(A.acct):0,nm=[...new Set(A.lines.filter(l=>!adCash(l)).map(l=>{const h=adHold(l);return h?holdNm(h):l.t.toUpperCase().trim()}))].join(', ');
+  try{if(had>0)await write('contribs/'+tx+'-s',{date:A.date,account:A.acct,kind:'starting',amount:had,note:'Already in the account',who:who()});const before=await txApply(tx,ops,A.date,A.acct);if(lg)await write('contribs/'+tx,{date:A.date,account:A.acct,kind:lg,amount:tot,note:A.mode==='sell'?(nm?'Sold '+nm:''):nm?'Bought '+nm:'Added as cash',who:who()});
+    $('#adDlg').close();ADD=null;offerUndo(A.mode==='sell'?'Sale saved':lg?`${$m(tot)} added to ${A.acct}`:`Bought ${nm}`,async()=>{await txRestore(before);if(lg)await db.doc('contribs/'+tx).delete();if(had>0)await db.doc('contribs/'+tx+'-s').delete()});
+    if(lg==='deposit'){logEntry(`invested ${$m(tot)} in ${A.acct}`);confetti()}setTimeout(snapValue,400);if(A.lines.some(l=>l.pick==='new'))setTimeout(()=>updatePrices(true),600)}
+  catch(e){er.hidden=false;er.textContent='Could not save. Try again.'}ADBUSY=false}
+/* one holding: what it is worth, buy, sell, history, fix */
+function openHoldView(h){const d=sheetDlg('hvDlg','hvT'),cs=holdCash(h),v=hVal(h),mine=holdMine(h),g=v-mine,L=[...(h.log||[])].sort((a,b)=>a.date===b.date?b.at-a.at:a.date<b.date?1:-1),n=x=>Math.abs(+x||0).toLocaleString('en-CA',{maximumFractionDigits:4}),base=r2(hCost(h)-L.reduce((a,l)=>a+(l.at>(+h.setAt||0)?l.c:0),0)),W={buy:'Bought',sell:'Sold',in:'Added',out:'Taken out'};
+  d.innerHTML=`<div class="dlg"><div class="row" style="flex-wrap:nowrap"><h2 id="hvT">${esc(holdNm(h))} <span class="small muted">in ${esc(h.account||'')}</span></h2><button type="button" class="linkbtn" data-hvx>Close</button></div>
+   <div class="row" style="margin-top:8px;align-items:baseline"><span class="num hv-v">${esc($m(v))}</span>${!cs&&mine>0?`<b class="${g>=0?'pos':'neg'}">${esc(sgn(Math.round(g)))} since you bought</b>`:''}</div>
+   <p class="small muted" style="margin:0">${cs?'Cash in this account':`${n(h.units)} units × ${hCur(h)==='USD'?'US':''}${esc($c(+h.price||0))} · ${mine>0?`you paid ${esc($m(mine))}`:'what you paid isn\'t known yet'}`}</p>
+   ${h.pension?'<p class="small" style="margin:12px 0 0">This updates when you upload a pension statement.</p>':S.canWrite===false?'':`<div class="ad-2" style="margin-top:14px"><button type="button" class="go" data-hvbuy="${esc(h.id)}">${cs?'Add cash':'Bought more'}</button><button type="button" class="ghost" data-hvsell="${esc(h.id)}">${cs?'Take some out':'Sold some'}</button></div>`}
+   ${L.length?`<h3 class="hv-h">History</h3>${L.slice(0,12).map(l=>`<div class="hv-l"><span><b>${W[l.t]||'Changed'}${cs?'':` ${n(l.u)} units`}</b><span class="small muted">${esc(dLong(l.date))}</span></span><span class="num">${esc($c(l.amt))}<button type="button" class="linkbtn" data-txrm="${esc(l.tx)}" aria-label="Remove this entry from ${esc(dLong(l.date))}">Remove</button></span></div>`).join('')}${base>0?`<div class="hv-l"><span>${h.setAt?'From your last statement or edit':'Before that'}</span><span class="num">${esc($c(base))}</span></div>`:''}`:''}
+   <button type="button" class="hv-l hv-b" data-hvfix="${esc(h.id)}"><span><b>Fix details</b><span class="small muted">Account, type, units, what you paid, or delete it</span></span><span aria-hidden="true">›</span></button></div>`;
+  if(!d.open)d.showModal()}
+/* one line of the log */
+let ENT=null;
+function openEntry(c){ENT=c||null;const d=sheetDlg('enDlg','enT'),lk=c?txHolds(c.id):[],kept=lk.length&&lk.every(h=>(h.log||[]).filter(l=>l.tx===c.id).every(l=>l.at<=(+h.setAt||0))),A=[...new Set([...addAccts(),...(c?[c.account]:[])])],wd=c?.kind==='withdrawal';
+  if(c?.auto){d.innerHTML=`<div class="dlg"><div class="row" style="flex-wrap:nowrap"><h2 id="enT">${esc($c(c.amount))}</h2><button type="button" class="linkbtn" data-enx>Close</button></div><p class="small muted" style="margin:2px 0 10px">${esc(CKIND[c.kind]||c.kind)} · ${esc(c.account)} · ${esc(dLong(c.date))}</p><p style="margin:0 0 14px">The app logs this every payday from your share plan. To change it, change the plan.</p><button type="button" class="go" data-enplan="${esc(c.esopId||'')}" style="width:100%">Open the share plan</button></div>`;if(!d.open)d.showModal();return}
+  d.innerHTML=`<div class="dlg"><div class="row" style="flex-wrap:nowrap"><h2 id="enT">${c?`Change this ${esc((CKIND[c.kind]||'entry').toLowerCase())}`:'Log only'}</h2><button type="button" class="linkbtn" data-enx>Close</button></div>${c?'':'<p class="small muted" style="margin:2px 0 0">Use this when Holdings already shows the money, for example after a statement import.</p>'}
+  <form id="enForm" novalidate><div class="ad-2"><label>Amount $<input id="enAmt" type="number" step="any" min="0" inputmode="decimal" value="${esc(c?.amount??'')}"></label><label>Date<input id="enDate" type="date" max="${todayStr()}" value="${esc(c?.date||todayStr())}"></label></div>
+  ${lk.length?`<p class="small muted" style="margin:0">${esc(c.account)}</p>`:`<label>Account<select id="enAcct">${A.map(a=>`<option ${a===c?.account?'selected':''}>${esc(a)}</option>`).join('')}</select></label><label>Type<select id="enKind">${Object.entries(CKIND).map(([k,t])=>`<option value="${k}" ${k===(c?.kind||'deposit')?'selected':''}>${t}</option>`).join('')}</select></label>`}
+  <label>Note<input id="enNote" placeholder="optional" value="${esc(c?.note||'')}"></label>
+  ${lk.length?`<div class="ad-box">${kept?'Your holdings were updated since, so only the log changes.':`${esc(lk.map(holdNm).join(', '))} ${lk.length>1?'change':'changes'} too, because this ${wd?'withdrawal':'deposit'} ${wd?'came from':'went into'} ${lk.length>1?'them':'it'}.`}</div>`:''}
+  <p class="small" id="enErr" role="alert" hidden></p><button type="submit" class="go">Save</button>${c?'<button type="button" class="linkbtn en-del" data-endel>Delete</button>':''}</form></div>`;if(!d.open)d.showModal()}
+async function saveEntry(){const c=ENT,amt=+$('#enAmt').value,date=$('#enDate').value,er=$('#enErr'),bad=!(amt>0)?'Type the amount.':!/^\d{4}-\d\d-\d\d$/.test(date)||date>todayStr()?'Pick a date, today or earlier.':'';er.hidden=!bad;er.textContent=bad;if(bad||ADBUSY)return;ADBUSY=true;
+  const note=$('#enNote').value.trim();
+  try{if(!c){const acct=$('#enAcct').value,kind=$('#enKind').value;await write('contribs/'+uid(),{date,account:acct,kind,amount:amt,note,who:who()});toast('Logged');if(kind==='deposit')logEntry(`invested ${$m(amt)} in ${acct}`)}
+    else{const k=amt/(+c.amount||amt),lk=txHolds(c.id);for(const h of lk){const cs=holdCash(h);let u=cs?+h.units||+h.cost||0:+h.units||0,co=+h.cost||0;const log=(h.log||[]).map(l=>{if(l.tx!==c.id)return l;const nu=r6(l.u*k),nc=r2(l.c*k);if(l.at>(+h.setAt||0)){u+=nu-l.u;co+=nc-l.c}return {...l,u:nu,c:nc,amt:r2(l.amt*k),date}});await write('holdings/'+h.id,{units:r6(Math.max(0,u)),cost:r2(Math.max(0,co)),log},true)}
+      await write('contribs/'+c.id,{amount:amt,date,note,...(lk.length?{}:{account:$('#enAcct').value,kind:$('#enKind').value})},true);toast('Saved')}
+    $('#enDlg').close();setTimeout(snapValue,400)}catch(e){er.hidden=false;er.textContent='Could not save. Try again.'}ADBUSY=false}
+/* delete an entry everywhere it had an effect, with undo */
+async function dropTx(tx){const c=S.contribs.find(x=>x.id===tx);try{const {before,kept}=await txRemove(tx);if(c)await db.doc('contribs/'+tx).delete();$('#enDlg')?.close();$('#hvDlg')?.close();setTimeout(snapValue,400);
+    offerUndo(kept?'Entry deleted. Holdings from a statement stay as they are':'Entry deleted',async()=>{await txRestore(before);if(c){const {id,...d}=c;await write('contribs/'+tx,d)}})}catch(e){toast('Could not delete. Try again')}}
+document.addEventListener('click',e=>{const T=e.target,q=s=>T.closest?.(s);let x;
+  if(x=q('[data-addto]')){openAdd({acct:x.dataset.addto});return}if(q('#cFormBtn')){openAdd({});return}if(q('#cOnly')){openEntry(null);return}
+  if(x=q('[data-en]')){openEntry(S.contribs.find(c=>c.id===x.dataset.en));return}if(q('[data-enx]')||T.id==='enDlg'){$('#enDlg')?.close();return}if(q('[data-endel]')&&ENT){dropTx(ENT.id);return}
+  if(x=q('[data-enplan]')){$('#enDlg').close();const ep=(S.esop||[]).find(p=>p.id===x.dataset.enplan);if(ep){esopWho=ep.person;esopSel[ep.person]=ep.id;renderEsop()}goTo('#invest','#esopCard');return}
+  if(q('[data-hvx]')||T.id==='hvDlg'){$('#hvDlg')?.close();return}if(x=q('[data-hvbuy]')){openAdd({hid:x.dataset.hvbuy});return}if(x=q('[data-hvsell]')){openAdd({hid:x.dataset.hvsell,mode:'sell'});return}if(x=q('[data-hvfix]')){const h=hById(x.dataset.hvfix);$('#hvDlg').close();if(h)openHold(h);return}
+  if(x=q('[data-txrm]')){dropTx(x.dataset.txrm);return}
+  if(q('[data-adx]')||T.id==='adDlg'){$('#adDlg')?.close();return}if(!ADD||!q('#adDlg'))return;
+  if(x=q('[data-adpick]')){const [i,p]=x.dataset.adpick.split('|'),l=ADD.lines[+i];l.pick=p;l.auto=true;l.px=0;if(p==='cash'&&ADD.src==='cash')ADD.src='dep';drawAdd();adPrice(+i);if(p==='new')$('#adTicker'+i)?.focus();return}
+  if(x=q('[data-adsrc]')){ADD.src=x.dataset.adsrc;drawAdd();return}if(q('[data-admore]')){const used=ADD.lines.map(l=>l.pick),nx=acctHolds(ADD.acct).find(h=>!holdCash(h)&&!used.includes(h.id));ADD.lines.push(adLine(nx?nx.id:'new'));drawAdd();adPrice(ADD.lines.length-1);return}
+  if(x=q('[data-adrm]')){ADD.lines.splice(+x.dataset.adrm,1);drawAdd();return}if(q('[data-adall]')){const l=ADD.lines[0],h=adHold(l);l.units=String(+h.units||0);l.auto=false;if(!(+l.amt>0))l.amt=String(r2(hVal(h)));drawAdd()}});
+function adInput(e){const k=e.target.dataset?.ad;if(!k||!ADD)return;const [i,f]=k.split('|'),l=ADD.lines[+i],v=e.target.value;
+  if(f==='date'){ADD.date=v;ADD.lines.forEach((_,j)=>adPrice(j))}else if(f==='acct'){if(ADD.acct===v)return;ADD.acct=v;const h=acctHolds(v).find(x=>!holdCash(x));ADD.lines=[{...adLine(h?h.id:'new'),amt:ADD.lines[0].amt}];ADD.src='dep';drawAdd();adPrice(0);return}
+  else if(f==='units'){l.units=v;l.auto=v===''}else{l[f]=v;if(e.type==='change'&&(f==='t'||f==='m'))adPrice(+i)}$('#adErr').hidden=true;adCalc()}
+document.addEventListener('input',adInput);document.addEventListener('change',adInput);
+document.addEventListener('submit',e=>{if(e.target.id==='adForm'){e.preventDefault();saveAdd()}if(e.target.id==='enForm'){e.preventDefault();saveEntry()}});
+
 
 /* ---------- employee share plans (ESOP) ---------- */
 S.esop=S.esop||[];
@@ -2461,7 +2585,7 @@ $('#hImpOut').addEventListener('click',async e=>{
   const b=e.target;b.disabled=true;let n=0;const startAccts={};const impChg=HIMP.rows.filter(r=>r.use).map(r=>{const ex=S.holdings.find(h=>h.account===r.account&&(h.ticker||'').toUpperCase()===r.ticker);return {label:`${r.ticker} (${r.account}) units`,from:ex?+ex.units:null,to:r.units,fmt:'num'}});
   try{for(const r of HIMP.rows.filter(r=>r.use)){const ex=S.holdings.find(h=>h.account===r.account&&(h.ticker||'').toUpperCase()===r.ticker);
       const data={account:r.account,ticker:r.ticker,market:r.market,cls:r.cls,units:r.units,price:r.price,cost:r.cost,currency:r.currency,priceAsOf:HIMP.date};
-      if(ex)await write('holdings/'+ex.id,data,true);else await write('holdings/'+uid(),data);n++;
+      if(ex)await write('holdings/'+ex.id,{...data,sold:false,setAt:Date.now()},true);else await write('holdings/'+uid(),data);n++;
       startAccts[r.account]=(startAccts[r.account]||0)+(r.cost||(r.price?r.units*r.price:r.units))}
     if($('#hImpStart')?.checked)for(const[acct,amt]of Object.entries(startAccts)){if(!S.contribs.some(c=>c.account===acct)&&amt>0)await write('contribs/'+uid(),{date:HIMP.date,account:acct,kind:'starting',amount:Math.round(amt*100)/100,note:'From '+(HIMP.institution||'statement')+' (book cost)',who:who()})}
     notify(`Holdings updated from ${HIMP.institution||'a statement'}`,`Statement dated ${HIMP.date}. Units, prices and book costs below now match the statement.`,impChg,'import');
@@ -2479,7 +2603,7 @@ function accSums(){const set=(id,t)=>{const e=document.getElementById(id);if(e&&
     const cb=S.settings?.catBudgets||{},sp={};spendTx(k).forEach(t=>{sp[t.cat]=(sp[t.cat]||0)+(+t.amt||0)});const near=Object.entries(cb).filter(([c,L])=>L>0&&(sp[c]||0)>=.8*L).length;
     set('sumTx',monthTx(spMonth||k).length+' in '+mLabel(spMonth||k));
     const tm=(()=>{const m={},nm={};monthTx(spMonth||k).forEach(t=>{if(!spendable(t))return;const n=merchantKey(t.desc);m[n]=(m[n]||0)+(+t.amt||0);(nm[n]=nm[n]||[]).push(t)});const e=Object.entries(m).sort((a,b)=>b[1]-a[1])[0];return e?`top: ${merchantName(nm[e[0]])} ${$m(e[1])}`:''})();set('sumMerch',tm);
-    if(typeof portfolio==='function'){const P=portfolio();set('sumHold',`${S.holdings.length} holding${S.holdings.length===1?'':'s'} · ${$m(P.value)}`);set('sumContrib',`${S.contribs.length} entr${S.contribs.length===1?'y':'ies'} · ${$m(P.contributed)} put in`)}
+    if(typeof portfolio==='function'){const P=portfolio();set('sumHold',(n=>`${n} holding${n===1?'':'s'} · ${$m(P.value)}`)(S.holdings.filter(h=>!h.sold).length));set('sumContrib',`${S.contribs.length} entr${S.contribs.length===1?'y':'ies'} · ${$m(P.contributed)} put in`)}
     if(typeof esopValue==='function'){const L=S.esop||[];set('sumEsop',L.length?`${L.length} plan${L.length>1?'s':''} · ${$m(L.reduce((a,e)=>a+esopValue(e),0))}`:'tell us if you have one')}
     if(typeof ladder==='function'){const L=ladder(),i=L.findIndex(x=>!x[2]);set('sumLadder',i<0?'all done':`Step ${i+1}: ${L[i][0]}`)}
     if(typeof riskProfile==='function'){const p=riskProfile();set('sumProfile',p?p.name+' · '+p.equity+'% stocks long-term':'take the 4-question quiz')}
@@ -2904,7 +3028,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-edit]');if
    Sources: Yahoo (5 years of monthly prices), SEC EDGAR (company financials and filing red flags),
    and Warren's web research only for facts with no free data feed (ETF fees/size, Canadian-only filings). */
 S.checks=S.checks||[];
-const RULES_VERSION='2026-12b';
+const RULES_VERSION='2026-12c';
 const LIMITS={single:5,stocks:10,employer:10};   // % of everything you have invested
 const BANKS=/^(BMO|RY|TD|BNS|CM|NA|CWB|LB|EQB|JPM|BAC|WFC|C|GS|MS|USB|PNC|HSBC)$/i;
 const P_=1,C_=.5,F_=0;
@@ -3025,8 +3149,16 @@ function recentRules(fin,web,annualEnd,bank,rec){const out=[],nm='Since the last
 /* the red flags line says what was really checked for this company */
 function flagsWhy(fin,web){const a=[];if(fin)a.push(fin.domestic===false?'US filings for late or amended reports':'US filings for late or amended reports, restatements and auditor changes');if(web)a.push('the web for restatements, auditor changes and regulator action');
   return a.length?`Checked ${a.join(', and ')}${web?'':'. The web search didn\'t finish, so run it again to be sure'}.`:'Nothing could be checked this time. Run it again.'}
+/* A stock split hands every owner more shares at a lower price. It isn't dilution, so earlier years are restated to today's shares.
+   A jump in the share count close to a usual split size counts as a split unless equity jumped with it (that is a merger or a new issue). */
+const SPLITS=[1.5,2,3,4,5,7,8,10,15,20,25];
+function unsplit(Y){const L=Y.map(y=>({...y})),found=[];let f=1;
+  for(let i=L.length-1;i>0;i--){const a=Y[i-1],b=Y[i];if(a.shares>0&&b.shares>0){const q=b.shares/a.shares,up=q>=1,m=up?q:1/q,s=SPLITS.filter(x=>Math.abs(m/x-1)<=.08).sort((x,y)=>Math.abs(m/x-1)-Math.abs(m/y-1))[0],eq=a.equity>0&&b.equity>0?b.equity/a.equity:null;
+      if(s&&(s>=2||m>1.42)&&(eq==null||(up?eq<1+(s-1)*.45:eq>.6))){f*=up?s:1/s;found.push({s,up,y:String(b.end).slice(0,4)})}}
+    if(f!==1&&a.shares>0){const raw=a.shares;L[i-1].shares=raw*f;if(a.eps!=null){const im=a.netIncome&&a.eps?a.netIncome/a.eps:null;if(im==null||Math.abs(im/raw-1)<.3)L[i-1].eps=a.eps/f}}}
+  return {L,found}}
 function stockRules(ctx,fin,web,perf,bench,h){
-  const out=[],Y=(fin?.years?.length?fin.years:(web?.years||[])).filter(y=>y&&y.end).sort((a,b)=>a.end<b.end?-1:1).slice(-6),src=fin?.years?.length?'SEC filings':'web research';
+  const out=[],Y0=(fin?.years?.length?fin.years:(web?.years||[])).filter(y=>y&&y.end).sort((a,b)=>a.end<b.end?-1:1).slice(-6),US=unsplit(Y0),Y=US.L,splitTxt=US.found.map(x=>x.up?`${x.s===1.5?'3-for-2':x.s+'-for-1'} split around ${x.y}`:`1-for-${x.s} share consolidation around ${x.y}`).join(' and '),src=fin?.years?.length?'SEC filings':'web research';
   const bank=!!web?.isBank||/\b(bank|banque|bancorp|financial|insurance|assurance|trust)\b/i.test(ctx.name||'')||BANKS.test(ctx.ticker);
   const ups=k=>{let up=0,n=0;for(let i=1;i<Y.length;i++){const a=Y[i-1][k],b=Y[i][k];if(a==null||b==null)continue;n++;if(b>a)up++}return {up,n}};
   const growth=(k,label)=>{const g=ups(k);if(g.n<2)return rule('product',label,'caution','Not enough years found',`Couldn't find ${label.toLowerCase()} for enough years (${src}).`);
@@ -3056,7 +3188,7 @@ function stockRules(ctx,fin,web,perf,bench,h){
     if(payout!=null)out.push(rule('product','Dividend safety',payout<70?'pass':payout<=100?'caution':'fail',`Pays out ${payout.toFixed(0)}% of profits`,payTo+(payout<70?'Room to keep paying, even in a soft year.':'Little room: the dividend could be cut if profits dip.')));
     else out.push(rule('product','Dividend safety','pass','No dividend','Not a dividend payer, so nothing to cut.'));
     const sh=Y.filter(y=>y.shares>0);if(sh.length>=3){const yrs=(Date.parse(sh[sh.length-1].end)-Date.parse(sh[0].end))/(365.25*864e5),g=yrs>0?(Math.pow(sh[sh.length-1].shares/sh[0].shares,1/yrs)-1)*100:0;
-      out.push(rule('product','Share count',g<=2?'pass':g<=5?'caution':'fail',`${g>=0?'+':''}${g.toFixed(1)}% a year`,g<=0?'Buying back shares: your slice grows.':g<=2?'Barely changing.':'Issuing lots of new shares shrinks your slice.'))}
+      out.push(rule('product','Share count',g<=2?'pass':g<=5?'caution':'fail',`${g>=0?'+':''}${g.toFixed(1)}% a year`,(g<=0?'Buying back shares: your slice grows.':g<=2?'Barely changing.':'Issuing lots of new shares shrinks your slice.')+(splitTxt?` Adjusted for the ${splitTxt}, which doesn't change what you own.`:'')))}
   }
   const flags=[...(fin?.flags||[]),...((web?.redFlags||[]).filter(f=>f&&f.text))];if(web?.goingConcern)flags.push({level:'fail',text:'Auditor raised a going-concern doubt'});
   const fl=flags.some(f=>f.level==='fail')?'fail':flags.length?'caution':'pass';
@@ -3191,7 +3323,7 @@ function didYouMean(list,typed,lead){const m=$('#chkMsg');if(!m||!list?.length)r
 document.addEventListener('click',e=>{const y=e.target.closest?.('[data-dym]'),n=e.target.closest?.('[data-dymno]');if(!y&&!n)return;const t=y?y.dataset.dym:n.dataset.dymno;$('#chkTicker').value=t;if(y)$('#chkMkt').value=mktOf(t);
   runCheck({ticker:t,market:$('#chkMkt').value,goal:$('#chkGoal').value,amount:$('#chkAmt').value,who:$('#chkWho').value,sure:true})});
 let sugT=null,sugSeq=0;
-const SUGIN={chkTicker:['chkSug','chkMkt'],hfTicker:['hfSug','hfMkt']};
+const SUGIN={chkTicker:['chkSug','chkMkt'],hfTicker:['hfSug','hfMkt'],adTicker0:['adSug0',''],adTicker1:['adSug1',''],adTicker2:['adSug2',''],adTicker3:['adSug3','']};
 function showTickerSug(list,inId='chkTicker'){const [bid]=SUGIN[inId];let box=$('#'+bid);if(!box){box=document.createElement('div');box.id=bid;box.className='sugbox';box.dataset.for=inId;$('#'+inId).closest('label').appendChild(box)}
   if(!list?.length){box.hidden=true;box.innerHTML='';return}box.hidden=false;
   const code=sym=>/^0P[0-9A-Z]+/.test(sym)?'Fund code '+sym.replace(/\.[A-Z]+$/,''):sym;
@@ -3199,6 +3331,7 @@ function showTickerSug(list,inId='chkTicker'){const [bid]=SUGIN[inId];let box=$(
 document.addEventListener('input',e=>{const id=e.target.id;if(!SUGIN[id]||(id==='chkTicker'&&($('#chkType')?.value||'listed')!=='listed'))return;const q=e.target.value.trim();clearTimeout(sugT);if(q.length<2||!window.OMP?.search){showTickerSug([],id);return}
   const my=++sugSeq;sugT=setTimeout(async()=>{try{const r=await OMP.search(q);if(my===sugSeq)showTickerSug(rankQuotes(q,r?.quotes),id)}catch(err){if(my===sugSeq)showTickerSug(rankQuotes(q,[]),id)}},300)});
 document.addEventListener('click',e=>{const p=e.target.closest('[data-pick]');if(p){e.preventDefault();const inId=p.closest('.sugbox')?.dataset.for||'chkTicker',[,mk]=SUGIN[inId];
+    if(inId.startsWith('adTicker')){adPicked(+inId.slice(8),p.dataset);return}
     if(inId==='hfTicker'){$('#hfTicker').value=p.dataset.pick.replace(/\.(TO|V|NE|CN)$/,'');$('#hfMkt').value=p.dataset.pmk;HEDIT.name=p.dataset.pnm||'';const g=guessCls(p.dataset.pick,p.dataset.pnm,p.dataset.pty,p.dataset.pmk);if(g&&g!==$('#hfCls').value){$('#hfCls').value=g;HEDIT.typeNote=`Type set to ${g} from the fund's name. Change it if that's wrong.`}else HEDIT.typeNote='';holdNote()}else{$('#'+inId).value=p.dataset.pick;$('#'+mk).value=p.dataset.pmk}showTickerSug([],inId);return}
   for(const [inId,[bid]] of Object.entries(SUGIN))if(!e.target.closest('#'+bid)&&e.target.id!==inId){const b=$('#'+bid);if(b)b.hidden=true}});
 
@@ -3288,6 +3421,7 @@ function drawCheck(c){const el=$('#chkOut');if(!c){el.innerHTML='';return}
    ${c.perf?`<div class="grid g2" style="margin-top:10px;align-items:center"><div>${sparkSVG(c.spark,c.benchSpark)}<div class="small muted">Growth of $10,000 since ${esc(c.perf.start)} <span style="color:#3157ff">●</span> ${esc(c.ticker)} <span style="opacity:.5">●</span> ${esc(c.bench?.name||'market')}</div></div>
      <div class="small sc-stats"><div class="kv"><span>5-yr return / yr</span><b>${esc(pctf(c.perf.cagr))}${c.bench?` <span class="muted">vs ${esc(pctf(c.bench.cagr))}</span>`:''}</b></div><div class="kv"><span>Last 12 months</span><b>${esc(pctf(c.perf.r1))}</b></div><div class="kv"><span>Worst drop</span><b>${esc(pctf(c.perf.maxDD,0))}</b></div><div class="kv"><span>Ups and downs (volatility)</span><b>${esc(pctf(c.perf.vol,0))}/yr</b></div>${c.perf.yieldPct?`<div class="kv"><span>Dividend / distribution yield</span><b>${esc(pctf(c.perf.yieldPct,2))}</b></div>`:''}</div></div>
      ${yrs.length?`<div class="scroll" style="margin-top:8px"><table class="chg"><thead><tr><th>Year</th>${yrs.map(y=>`<th class="n">${y}</th>`).join('')}</tr></thead><tbody><tr><td>${esc(c.ticker)}</td>${yrs.map(y=>`<td class="n">${esc(pctf(c.yearly[y],0))}</td>`).join('')}</tr>${Object.keys(c.benchYearly||{}).length?`<tr><td class="muted">${esc(c.bench?.name||'Market')}</td>${yrs.map(y=>`<td class="n muted">${esc(pctf(c.benchYearly[y],0))}</td>`).join('')}</tr>`:''}</tbody></table></div>`:''}`:''}
+   ${c.kind==='stock'&&c.rulesVersion&&c.rulesVersion<RULES_VERSION?`<div class="fhelp small" style="margin-top:10px"><b>This check is out of date.</b> The app now adjusts for stock splits, which can change the earnings, price and share count lines. <button type="button" class="linkbtn" data-chkt="${esc(c.ticker)}" data-chkm="${/Toronto|TSX|Venture|NEO|Cboe Canada/i.test(c.exchange||'')?'TSX':''}">Check again</button></div>`:''}
    ${whyVerdict(c)}
    <div class="sc-help"><span class="small muted">Tap any line (ⓘ) to see what it is and why it matters.</span><button type="button" class="ghost" id="chkExpand" style="min-height:32px;padding:2px 12px;font-size:var(--fm,13px)">Show all explanations</button></div>
    <h4 style="margin:10px 0 4px">Does it fit your plan?</h4>${rows(fit)}
@@ -4716,7 +4850,7 @@ async function quarterReminder(){
   try{await write('app/settings',{qReminded:qi.key},true)}catch(e){return}
   const L=quarterChecklist(qi),todo=L.filter(x=>!x.done);
   notify(`📄 ${qi.label} is ${qi.early?'ending':'over'}: time to upload your documents`,`Upload the latest statement for each account so your budget, debts and investments stay accurate. ${todo.length?todo.length+' still to do.':'Everything is already up to date.'}`,L.map(x=>({label:`${x.name} (${x.kind})`,from:null,to:x.done?'uploaded':'to do',fmt:'text'})),'reminder')}
-function smartSuggestions(){
+function smartSuggestions(all){
   const out=[],add=(id,lvl,title,body,impact,hash,ask)=>out.push({id,lvl,title,body,impact:Math.round(impact||0),hash,ask:ask||title});
   if(CORP){/* corporate profile: deadlines, CRA, passive income, setup */
     try{const P=profMeta(PROFILE);for(const d of corpDeadlines(P).filter(d=>d.days<=30))add('cdl-'+d.text.slice(0,12)+d.date,'high',`${d.text}: ${d.date}`,`${d.days} days left.`,0,'#taxes');
@@ -4737,7 +4871,7 @@ function smartSuggestions(){
     if(best&&has&&+e.pct>best.p){const extra=cur.emp-best.c.emp,sp=e.split||{},cut=+sp.EPSP>0?'EPSP':+sp.TFSA>0?'TFSA':'RRSP';
       add('esop-over-'+e.id,cardBal?'med':'low',`${pname(e.person)}: ${best.p}% already gets the full match`,`At ${e.pct}% you put in ${$m(extra)} a year (${$m(extra/ppy)} per paycheque) that earns no match. Lowering the ${cut} portion keeps the full ${$m(best.c.match)} match${cardBal?` and frees that money for 20% card debt, saving about ${$m(extra*.2)} a year in interest`:''}. Keep it only if you want automatic ${cut==='TFSA'?'tax-free':''} savings in ${e.employer||'employer'} shares.`,cardBal?extra*.2:0,'invest')}
     const vd=esopVestDate(e);if(vd){const days=(vd-now)/864e5;if(days>0&&days<75)add('esop-vest-'+e.id,'med',`${pname(e.person)}'s matched shares vest ${vd.toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`,'Once vested you can sell or transfer them. A common move is to sell some and put the money toward debt or a diversified fund.',0,'invest')}
-    const P=portfolio(),val=(+e.sharesTotal||0)*esopPrice(e),all=P.value+P.unvested;if(all>5000&&val/all>.1)add('esop-conc-'+e.id,'med',`${e.employer||'Employer'} shares are ${Math.round(val/P.value*100)}% of your investments`,'Your job and savings depend on the same company. Many planners suggest keeping it near 10%.',0,'invest')
+    const P=portfolio(),val=(+e.sharesTotal||0)*esopPrice(e),all=P.value+P.unvested;if(all>5000&&val/all>.1)add('esop-conc-'+e.id,'med',`${e.employer||'Employer'} shares are ${Math.round(val/all*100)}% of your investments`,'Your job and savings depend on the same company. Many planners suggest keeping it near 10%.',0,'invest')
     const vested=(+e.sharesVested||0)*esopPrice(e);if(cardBal&&vested>500)add('esop-sell-'+e.id,'med',`Use ${$m(vested)} of vested shares on card debt?`,`Selling vested shares and paying a ~20% card is a guaranteed ~20% return (about ${$m(Math.min(vested,cardBal)*.2)} a year). Check plan rules and tax on the sale first.`,Math.min(vested,cardBal)*.2,'invest')}
   // debts
   {const ic=idleCash();if(ic.excess>300){const tgt=cards.slice().sort(byAvalanche)[0];if(tgt)add('idle','high',`${$m(ic.excess)} is sitting idle in your bank accounts`,`That's above your ${$m(cashBuffer())} buffer and earns little or nothing. Paying it toward ${tgt.name} saves about ${$m(Math.min(ic.excess,cardBal)*estRate(tgt)/100)} a year in interest.`,Math.min(ic.excess,cardBal)*estRate(tgt)/100,'accounts');else add('idle','med',`${$m(ic.excess)} could be earning interest`,`It's above your ${$m(cashBuffer())} buffer. A high-interest savings account (~2.5%) would earn about ${$m(ic.excess*.025)} a year.`,ic.excess*.025,'accounts')}}
@@ -4762,13 +4896,24 @@ function smartSuggestions(){
   {const open=lateReturns();if(open.length)add('taxfile','high',`File ${open.length} tax return${open.length>1?'s':''}`,`${open.slice(0,5).join(', ')}${open.length>5?'…':''}. Filing stops penalties growing and unlocks your RRSP and FHSA room. Upload slips in Taxes to get going.`,0,'taxes')}
   const t1=S.tasks.filter(t=>!t.done&&t.phase===1).sort((a,b)=>(a.order||0)-(b.order||0))[0];if(t1)add('task-'+t1.id,'med','Next step: '+t1.title,'This unlocks everything else in phase 1 (getting current with the CRA).',0,'plan');
   const dis=S.sugg.dismissed||{},rank={high:0,med:1,low:2};
-  return out.filter(x=>!(dis[x.id]>Date.now())).sort((a,b)=>(rank[a.lvl]-rank[b.lvl])||(b.impact-a.impact));
+  return out.filter(x=>all===true||!(dis[x.id]>Date.now())).sort((a,b)=>(rank[a.lvl]-rank[b.lvl])||(b.impact-a.impact));
 }
 
 /* where each suggestion belongs: where money goes → Best next dollar; spending → Spending; one company → Invest; the rest → To do */
 const SGAREA=[[/^(esop-up|esop-over|esop-sell|idle|overlimit|target|fhsa|starter)/,'money'],[/^(over-|pace|fees|subs)/,'spend'],[/^esop-conc/,'invest']];
 const sgArea=id=>(SGAREA.find(([r])=>r.test(id))||[0,'todo'])[1];
 const smartOf=a=>smartSuggestions().filter(s=>(CORP?'todo':sgArea(s.id))===a&&!s.id.startsWith('task-'));
+/* things someone chose to hide that would still show today */
+const hiddenTips=a=>{const dis=S.sugg?.dismissed||{};return smartSuggestions(true).filter(s=>dis[s.id]>Date.now()&&!s.id.startsWith('task-')&&(!a||(CORP?'todo':sgArea(s.id))===a)).map(s=>({...s,until:dis[s.id]}))};
+const hidLink=a=>{const n=hiddenTips(a).length;return n?`<button type="button" class="linkbtn hid-l" data-hid>${n} hidden ›</button>`:''};
+const SGWHERE={money:'Best next dollar',spend:'Spending',invest:'Investments',todo:'To do'};
+function openHidden(){let d=$('#hidDlg');if(!d){d=document.createElement('dialog');d.id='hidDlg';d.className='sheet';d.setAttribute('aria-labelledby','hidT');document.body.append(d)}
+  const L=hiddenTips().sort((a,b)=>a.until-b.until);if(!L.length){d.close?.();return}
+  d.innerHTML=`<div class="dlg"><div class="row" style="flex-wrap:nowrap"><h2 id="hidT">Hidden for now</h2><button type="button" class="linkbtn" data-hidx>Close</button></div><p class="small muted" style="margin:2px 0 8px">Hidden items come back after 30 days if they still apply.</p>${L.map(s=>`<div class="hv-l"><span><b>${esc(s.title)}</b><span class="small muted">${esc(SGWHERE[CORP?'todo':sgArea(s.id)])} · back ${esc(new Date(s.until).toLocaleDateString('en-CA',{month:'short',day:'numeric'}))}</span></span><button type="button" class="linkbtn" data-unhide="${esc(s.id)}" aria-label="Unhide: ${esc(s.title)}">Unhide</button></div>`).join('')}${L.length>1?'<button type="button" class="linkbtn" data-unhide="*" style="margin-top:12px">Unhide all</button>':''}</div>`;
+  if(!d.open)d.showModal()}
+document.addEventListener('click',async e=>{const T=e.target;if(T.closest?.('[data-hid]')){openHidden();return}if(T.id==='hidDlg'||T.closest?.('[data-hidx]')){$('#hidDlg')?.close();return}
+  const u=T.closest?.('[data-unhide]');if(!u)return;const ids=u.dataset.unhide==='*'?hiddenTips().map(s=>s.id):[u.dataset.unhide],dismissed={...(S.sugg.dismissed||{})};ids.forEach(i=>dismissed[i]=0);
+  try{S.sugg={...S.sugg,dismissed};await write('app/sugg',S.sugg);toast(ids.length>1?'All back on their pages':'Back on its page');render();openHidden()}catch(x){}});
 const sgHash=s=>'#'+String(s.hash||'today').replace(/^#/,'');
 /* ---------- one To do list, every item with a date ----------
    Two kinds of date. "due" is real: a legal or contract deadline, or a date someone picked. It turns red when missed.
@@ -4824,7 +4969,7 @@ function todoRow(x,full){const row=(lead,main,sub,attr='')=>`<div class="tdi${fu
   return row(TDARR,s.id==='checkin'?`<button type="button" class="tdl" data-tdcheck>${esc(s.title)}</button>`:`<a class="tdl" href="${esc(sgHash(s))}">${esc(s.id.startsWith('cdl-')?s.title.replace(/: [^:]+$/,''):s.title)}</a>`,body,`data-sgid="${esc(s.id)}"`)}
 function renderTodo(){const L=todoList(),el=$('#todoCard'),none='<p class="muted" style="margin:6px 0 0">Nothing to do right now.</p>',stale=$('#hero')?.classList.contains('stale')&&!CORP;
   if(el){el.hidden=!!SETUP()&&!SETUP().done&&gsSteps().some(x=>!x.done);/* first day: the four starting steps come before anything else */const n=stale||(!CORP&&$('#watchLine')&&!$('#watchLine').hidden&&innerWidth<900&&txtSize()!=='compact')?2:3;el.innerHTML=`<div class="row"><h3 style="margin:0">To do</h3><a href="#todo" class="small td-all">${L.length>n?`See all ${L.length}`:'Open list'}</a></div>${L.slice(0,n).map(x=>todoRow(x,false)).join('')||none}`}
-  const au=$('#todoAuto');if(au)au.innerHTML=['Overdue','This week','Next 30 days','Later'].map((g,i)=>{const R=L.filter(x=>x.g===i);return R.length?`<h3 class="td-g">${g}</h3><div class="card">${R.map(x=>todoRow(x,true)).join('')}</div>`:''}).join('')||`<div class="card">${none}</div>`}
+  const au=$('#todoAuto');if(au)au.innerHTML=['Overdue','This week','Next 30 days','Later'].map((g,i)=>{const R=L.filter(x=>x.g===i);return R.length?`<h3 class="td-g">${g}</h3><div class="card">${R.map(x=>todoRow(x,true)).join('')}</div>`:''}).join('')||`<div class="card">${none}</div>`;const hb=$('#todoHid');if(hb)hb.innerHTML=hidLink('todo')}
 /* tap a date to change it */
 let TDREF=null;
 function openDate(ref){const [k,...r]=ref.split(':'),id=r.join(':'),t=k==='task'?S.tasks.find(x=>x.id===id):null,s=k==='sg'?smartSuggestions().find(x=>x.id===id):null;if(!t&&!s)return;TDREF={k,id};
@@ -4853,13 +4998,13 @@ document.addEventListener('click',async e=>{const T=e.target,c=T.closest?.('[dat
 document.addEventListener('change',async e=>{if(e.target.id==='ddPick'&&e.target.value)setDate(e.target.value);if(e.target.id==='ddWho'&&TDREF?.k==='task'){try{await write('tasks/'+TDREF.id,{who:e.target.value},true);toast('Saved')}catch(x){}}});
 document.addEventListener('click',e=>{if(e.target.closest?.('[data-gobooks]')){goTo('#todo','#corpBooks');return}if(e.target.closest?.('[data-tdcheck]'))$('#openCheckin')?.click()});
 /* things worth a look on the page they are about */
-function renderTips(area,sel){const el=$(sel);if(!el||CORP)return;const L=smartOf(area);el.hidden=!L.length;el.innerHTML=L.length?`<h3 style="margin:0 0 2px">Worth a look</h3>${L.map(s=>`<div class="td"><span class="td-dot ${s.lvl}" aria-hidden="true"></span><div><b>${esc(s.title)}</b><div class="small muted">${esc(s.body)}</div></div><span class="td-act"><button type="button" class="linkbtn" data-sgdis="${esc(s.id)}" style="color:var(--mut)!important">Hide</button></span></div>`).join('')}`:''}
+function renderTips(area,sel){const el=$(sel);if(!el||CORP)return;const L=smartOf(area),hl=hidLink(area);el.hidden=!L.length&&!hl;el.innerHTML=!L.length?(hl?`<h3 style="margin:0">Worth a look</h3><div class="row" style="margin-top:6px"><span class="small muted">Nothing new right now.</span>${hl}</div>`:''):`<h3 style="margin:0 0 2px">Worth a look</h3>${L.map(s=>`<div class="td"><span class="td-dot ${s.lvl}" aria-hidden="true"></span><div><b>${esc(s.title)}</b><div class="small muted">${esc(s.body)}</div></div><span class="td-act"><button type="button" class="linkbtn" data-sgdis="${esc(s.id)}" style="color:var(--mut)!important">Hide</button></span></div>`).join('')}${hl?`<div class="row" style="justify-content:flex-end">${hl}</div>`:''}`}
 /* extra lines for Best next dollar: deadlines that apply whatever the ranking says, and places the money could come from */
 function engExtras(){if(CORP)return '';const L=smartOf('money'),hide=s=>`<button type="button" class="linkbtn" data-sgdis="${esc(s.id)}" style="color:var(--mut)!important">Hide</button>`;
   const dl=L.filter(s=>s.id.startsWith('fhsa-')),src=L.filter(s=>/^(idle|esop-over|esop-sell)/.test(s.id));
   const first=engPlan(ENGAMT).blocked||engRank(engCfg())[0]?.high;
   return `${dl.length?`<details class="eng-note" data-acck="engdl" ${openAcc.has('engdl')?'open':''}><summary style="cursor:pointer"><b>⏰ FHSA room ends Dec 31</b> · ${dl.map(s=>esc(s.title.replace(/^(.*?): FHSA room of (\$\S+).*$/,'$1 $2'))).join(', ')}</summary><p style="margin:8px 0 0">${first?'The step above still comes first, unless you have money for both.':'Worth filling before the year ends if you have the money.'}</p>${dl.map(s=>`<p style="margin:8px 0 0"><b>${esc(s.title)}.</b> ${esc(s.body)} ${hide(s)}</p>`).join('')}</details>`:''}
-   ${src.length?`<details class="eng-src" data-acck="engsrc" ${openAcc.has('engsrc')?'open':''}><summary>Where the money could come from · ${src.length}${CHEV}</summary>${src.map(s=>`<div class="eng-srcr"><div><b>${esc(s.title)}</b><div class="small muted">${esc(s.body)}</div></div>${hide(s)}</div>`).join('')}</details>`:''}`}
+   ${src.length?`<details class="eng-src" data-acck="engsrc" ${openAcc.has('engsrc')?'open':''}><summary>Where the money could come from · ${src.length}${CHEV}</summary>${src.map(s=>`<div class="eng-srcr"><div><b>${esc(s.title)}</b><div class="small muted">${esc(s.body)}</div></div>${hide(s)}</div>`).join('')}</details>`:''}${hidLink('money')}`}
 function renderSmart(){/* corporations: a short list of deadlines and setup steps */
   const L=smartSuggestions(),show=showAllSugg?L:L.slice(0,3);if(!$('#smart'))return;
   $('#smartCount').textContent=L.length?String(L.length):'all clear';
@@ -4868,7 +5013,7 @@ function renderSmart(){/* corporations: a short list of deadlines and setup step
 $('#smartMore').addEventListener('click',()=>{showAllSugg=!showAllSugg;renderSmart()});
 document.addEventListener('click',async e=>{
   const d=e.target.closest('[data-sgdis]'),a=e.target.closest('[data-sgask]');
-  if(d){const dismissed={...(S.sugg.dismissed||{}),[d.dataset.sgdis]:Date.now()+30*864e5};try{await write('app/sugg',{...S.sugg,dismissed});const prev=S.sugg;offerUndo('Suggestion hidden',()=>write('app/sugg',{...prev,dismissed:{...(prev.dismissed||{}),[d.dataset.sgdis]:0}}))}catch(err){}return}
+  if(d){const dismissed={...(S.sugg.dismissed||{}),[d.dataset.sgdis]:Date.now()+30*864e5};try{await write('app/sugg',{...S.sugg,dismissed});const prev=S.sugg;offerUndo('Hidden for 30 days',()=>write('app/sugg',{...prev,dismissed:{...(prev.dismissed||{}),[d.dataset.sgdis]:0}}))}catch(err){}return}
   if(a){const s=smartSuggestions().find(x=>x.id===a.dataset.sgask);if(s)askAbout(s)}
 });
 
@@ -5673,8 +5818,6 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-jumpto]');
   nav?.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===b))});
 addEventListener('scroll',()=>{const nav=document.querySelector('.view.on .jumpbar');if(!nav||!nav.children.length)return;const off=(parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--hdrH'))||64)+nav.offsetHeight+20;let cur=null;
   for(const b of nav.children){const t=document.getElementById(b.dataset.jumpto);if(t&&t.getBoundingClientRect().top<=off)cur=b}nav.querySelectorAll('button').forEach(x=>x.classList.toggle('on',x===cur))},{passive:true});
-document.addEventListener('click',e=>{if(e.target.closest('#cFormBtn')){const f=$('#cForm'),open=f.hidden;f.hidden=!open;e.target.closest('#cFormBtn').textContent=open?'Cancel':'+ Log a contribution';if(open)$('#cDate')?.focus()}});
-document.addEventListener('submit',e=>{if(e.target.id==='cForm')setTimeout(()=>{const f=$('#cForm');if(f){f.hidden=true;const b=$('#cFormBtn');if(b)b.textContent='+ Log a contribution'}},50)});
 
 /* ---------- layered up/down stacks (Plan, Spending, Accounts, Invest, Taxes, Insurance, Documents) ---------- */
 const VS=(()=>{try{return JSON.parse(localStorage.getItem('omp-vs')||'{}')}catch(e){return{}}})();
