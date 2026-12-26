@@ -198,7 +198,6 @@ header.top{position:sticky}
  #nav svg{width:22px!important;height:22px!important}
  body{padding-bottom:calc(76px + env(safe-area-inset-bottom))}
  #morePanel{position:fixed;left:8px;right:8px;top:auto;bottom:calc(72px + env(safe-area-inset-bottom));grid-template-columns:1fr 1fr;border-radius:20px}
- #dirtyBar{bottom:calc(84px + env(safe-area-inset-bottom))!important}
  .toast,#undo{bottom:calc(86px + env(safe-area-inset-bottom))!important}
 }
 
@@ -920,6 +919,16 @@ dialog.sheet .dlg{display:block}dialog.sheet h2{font-size:var(--fe,20px);margin:
 body.corp :is(#corpToday,#corpPassive,#corpPL,#corpTax,#corpSHL){margin-bottom:14px}body.corp #v-taxes>.row{margin-bottom:12px}:is(#corpPL,#corpPL2,#corpTax,#corpPassive,.esop-top) .kv{display:flex!important;flex-direction:row!important;justify-content:space-between;gap:12px;align-items:baseline;padding:4px 0}:is(#corpPL,#corpTax) .kv b{white-space:nowrap}
 .esop-plans{margin-top:12px}#wMore{display:block;margin:8px auto 0;min-height:44px;font-weight:700}
 body.nowarren :is(#taxBtns,#invWarren,#wReports,#askBtn,#insWarren,#pvAI,[data-askabout],[data-sgask],[data-nwarren],#morePanel a[data-v=coach],#sugGo){display:none!important}
+/* ---------- 2026-12-26b: facts first, tap to change ---------- */
+.fl{padding:0!important;overflow:hidden}.fl-p{padding:14px 16px}.fl-n{font:700 var(--fh,30px)/1.15 "Space Grotesk",Inter,sans-serif}.fl-h{padding:12px 16px 6px;font-size:var(--fm,13px);font-weight:700;color:var(--mut);background:var(--soft);border-top:1px solid var(--line);margin:0}
+.fl-r{display:flex!important;justify-content:space-between!important;align-items:center;gap:12px;width:100%;box-sizing:border-box;min-height:52px;padding:10px 16px!important;background:none!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;color:var(--ink)!important;text-align:left;font-weight:400;font-size:var(--fb,15px);text-decoration:none}.fl-r>span:first-child{min-width:0;flex:1 1 0;overflow-wrap:anywhere;white-space:normal}.fl-r b{font-weight:700}.fl-r .small{display:block}.fl-v{flex:none;font-weight:700;white-space:nowrap}.fl-v i,.fl-g{font-style:normal;color:light-dark(#426300,#c5fa54)!important;font-weight:700}
+button.fl-r:hover{background:var(--soft)!important}.fl-bar{display:flex;gap:3px;height:10px;margin:10px 0 8px}.fl-bar i{display:block;border-radius:4px;min-width:3px}.fl-k{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--fm,13px);color:var(--mut)}.fl-k i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
+.fl-m{border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:none!important;margin:0!important}.fl-m>summary{display:flex!important;justify-content:space-between!important;align-items:center;padding:12px 16px!important;font-size:var(--fb,15px)}.fl-w{margin:0 16px 12px;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:var(--fs,14px)}
+.dot-c{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:9px;vertical-align:-1px}.lm{display:block!important}.lm .lm-t{display:flex;justify-content:space-between;gap:12px}.lm .lm-b{display:block;height:6px;border-radius:9px;background:light-dark(#e3e6de,#2c302b);overflow:hidden;margin:8px 0 5px}.lm .lm-b i{display:block;height:100%}
+#beDlg form,#useDlg form{display:grid;gap:12px;margin-top:10px}#beDlg label:not(.be-s),#catDlg label{display:grid;gap:4px;font-weight:600;font-size:var(--fs,14px)}#beDlg .be-a.be-a,#ckBody .be-a.be-a{font-size:30px!important;font-weight:800;text-align:center;min-height:64px!important}.be-s{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;font-size:var(--fs,14px)}.be-s input{width:24px;height:24px;min-height:0!important;flex:none}.be-rm{color:light-dark(#b3122f,#ff8a98)!important;justify-self:center}
+.wn{display:grid;gap:8px}.wn .ad-chs{gap:8px}#useDlg .us-r{color:var(--ink)}.us-r{display:flex;align-items:center;gap:12px;min-height:48px;border-top:1px solid var(--line);font-size:var(--fb,15px)}.us-r input{width:22px;height:22px;min-height:0!important;flex:none}.us-r span:nth-child(2){flex:1;min-width:0}
+#ckBody{display:block}#ckBody form{display:grid;gap:12px;margin-top:8px}.ck-p{height:6px;border-radius:9px;background:light-dark(#e3e6de,#2c302b);overflow:hidden;margin:10px 0 18px}.ck-p i{display:block;height:100%;background:light-dark(#6f9b12,#c5fa54);border-radius:9px}#ckBody h2{font-size:var(--ff,24px);outline:0;margin:0 0 4px;overflow-wrap:anywhere}.ck-l{border:1px solid var(--line);border-radius:14px;overflow:hidden;margin:14px 0}.ck-l>:first-child{border-top:0!important}.ck-ok{width:72px;height:72px;border-radius:50%;background:#c5fa54;color:#141614;display:grid;place-items:center;font-size:36px;font-weight:800;margin:8px auto 14px}.ck-c{text-align:center}.ck-c.pos{color:light-dark(#1f7a38,#5fd17f)}.ck-c.neg{color:light-dark(#b3122f,#ff8a98)}#ckBody .go,#ckBody .ghost{width:100%}
+@media(max-width:640px){#ckBody{min-height:78dvh}}
 /* ---------- 2026-12-26a: add money, one holding, log entries, hidden items ---------- */
 .ad-add{flex:none;border:1px solid light-dark(#4a6d00,#c5fa54)!important;color:light-dark(#426300,#c5fa54)!important;background:none!important;border-radius:99px;min-height:40px!important;padding:4px 14px;font-weight:700;font-size:var(--fs,14px);box-shadow:none}.hg-h{align-items:center}
 .ad-line{display:grid;gap:12px}.ad-line+.ad-line{border-top:1px solid var(--line);padding-top:12px}.ad-lb{display:flex;justify-content:space-between;font-weight:700;font-size:var(--fs,14px)}.ad-chs{display:flex;flex-wrap:wrap;gap:8px;margin-top:-4px}
@@ -1472,44 +1481,26 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <section class="view" id="v-budget">
   <div class="seg" role="tablist"><a href="#spending" role="tab" aria-selected="false">This month</a><a href="#budget" class="on" role="tab" aria-selected="true">Budget setup</a></div>
   <h2>Budget setup</h2>
-  <p class="muted" style="margin-top:0">These numbers drive the daily amount. Replace the estimates with your real take-home pay and bills.</p>
+  <p class="muted" style="margin-top:0">These numbers drive your daily amount. Tap anything to change it.</p>
   <div class="card" id="pendingCard" hidden style="border:2px dashed var(--blue)"></div>
   <div class="card co" id="corpPL2"></div>
+  <div class="card fl" id="budCard"><div id="budTop"></div><div id="incPeople"></div><div id="fixedList"></div><div id="planList"></div>
+    <details class="acc fl-m" data-acck="budmath"><summary><span>How this is worked out</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><p class="small muted" style="margin-top:0" id="planAvail"></p><table id="mathTable" class="hh"></table><p class="small hh" id="mathNote" style="margin:8px 0 0"></p></div></details></div>
+  <details class="card acc" id="limCard"><summary><span>Category limits</span><span class="acc-s" id="sumCats"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b" style="padding-left:0;padding-right:0">
+    <div class="fl-p"><p class="small muted" style="margin:0 0 8px">What you want to spend at most each month. Tap a category to set its limit or rename it.</p><span class="pill" id="catLeft"></span><div id="catUse"></div></div>
+    <div id="catList"></div>
+  </div></details>
   <div class="card hh" id="sugCard" style="background:linear-gradient(135deg,rgba(49,87,255,.10),rgba(0,184,169,.12))">
     <div class="row"><div style="flex:1;min-width:220px"><h3 style="margin:0">Suggest a budget</h3><p class="small muted" style="margin:4px 0 0" id="sugInfo">Reads your statements, debts and goals, then proposes bills, goal transfers and category limits.</p></div><button class="pri" id="sugGo" type="button">Suggest a budget</button></div>
     <div id="sugOut" hidden style="margin-top:14px"></div>
   </div>
-  <details class="card acc"><summary><span>Monthly take-home pay</span><span class="acc-s" id="sumIncome"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
-      
-      <div class="form">
-        <div id="incPeople" class="incPeople"></div>
-      </div>
-      <h3 style="margin-top:18px">Fixed bills</h3>
-      <div id="fixedList" class="list"></div>
-      <button id="addFixed" style="margin-top:10px">Add a bill</button>
-    </div></details>
-  <details class="card acc"><summary><span>Monthly goal transfers</span><span class="acc-s" id="sumTransfers"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
-      
-      <p class="small muted" style="margin-top:0" id="planAvail">Comes from what's left after bills, minimum debt payments and your category limits.</p>
-      <div id="planList" class="list"></div>
-      <h3 class="hh" style="margin-top:18px">How today's number is worked out</h3>
-      <table id="mathTable" class="hh"></table>
-      <p class="small hh" id="mathNote" style="margin:8px 0 0"></p>
-      <button class="pri" id="saveBudget" style="margin-top:14px;width:100%">Save budget</button>
-    </div></details>
-  <details class="card acc"><summary><span>Category limits</span><span class="acc-s" id="sumCats"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
-    <div class="row"><span class="pill" id="catLeft"></span></div>
-    <p class="small muted">Your limits are your monthly spending budget. Take-home − fixed bills − minimum debt payments − these limits = what's available for goal transfers. To rename a category, tap it on <a href="#spending">Spending</a>.</p>
-    <div class="list" id="catList"></div>
-    <button class="pri" id="saveCats" type="button" style="margin-top:12px">Save limits</button>
-  </div></details>
   <details class="card acc co" id="corpInfo"><summary><span>About the corporation</span><span class="acc-s" id="sumCorpInfo"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b" id="corpInfoBody"></div></details>
   <div class="card co small muted" id="corpNote">Shared sign-in, partner invite and app password are managed in the 🏠 Household profile.</div>
   <details class="card acc hh" id="pplCard" data-jump="People"><summary><span>People and corporations</span><span class="acc-s" id="sumPpl"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b" id="pplBody"></div></details>
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each person signs in with their own login and sees the same household numbers. Every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-26a</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-26b</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:var(--fe,20px);color:var(--blue)"></b> <span class="muted" id="hhCodeNote"></span> <button type="button" class="lbtn" id="hhNewCode">New code</button></p>
     <div id="hhMembers" style="margin:0 0 12px"></div>
@@ -1584,14 +1575,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <label>Note<input name="afNote" placeholder="optional"></label>
   <div class="row"><button type="button" class="ghost" id="afCancel">Cancel</button><button class="go" type="submit">Save</button></div>
 </form></dialog>
-<dialog id="checkDlg"><form class="dlg" id="checkForm" method="dialog">
-  <h2 style="font-size:var(--ff,28px)">Weekly check-in</h2>
-  <p class="muted small" style="margin:0">Update anything that changed. </p>
-  <h3>Debt balances</h3><div id="ckDebts" class="list"></div>
-  <h3>Savings &amp; goals</h3><div id="ckGoals" class="list"></div>
-  <label>Note for each other (optional)<textarea id="ckNote" placeholder="What went well, what to watch this week"></textarea></label>
-  <div class="row"><button type="button" class="ghost" id="ckCancel">Cancel</button><button class="go" type="submit">Save check-in</button></div>
-</form></dialog>
+<dialog id="checkDlg" class="sheet" aria-labelledby="ckT"><div class="dlg" id="ckBody"></div></dialog>
 <button type="button" id="askBtn" aria-haspopup="dialog" aria-label="Ask Warren about this page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><b>Ask Warren</b></button>
 <div class="undo" id="undo" role="status"><span id="undoTxt"></span><button id="undoBtn" type="button">Undo</button></div>
 <dialog id="renDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:var(--fh,22px)">Rename document</h2><label>Title<input id="renIn" maxlength="120"></label><p class="small muted" id="renOrig" style="word-break:break-all"></p><p class="small muted">The new title shows everywhere: Your documents, Tax documents, the checklist, transactions and the accountant list. Clear it to go back to the file name.</p>
@@ -1648,17 +1632,13 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="list"><button class="go" id="whenNow" type="button" style="text-align:left;display:block;width:100%"><b>Now, this month</b><div class="small" id="whenNowSub" style="font-weight:400;opacity:.9;margin-top:4px"></div></button>
 <button id="whenNext" type="button" style="text-align:left;display:block;width:100%"><b id="whenNextTitle">Start next month</b><div class="small muted" id="whenNextSub" style="font-weight:400;margin-top:4px"></div></button>
 <button class="ghost" id="whenCancel" type="button">Cancel</button></div></div></dialog>
-<div id="dirtyBar" hidden style="position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom));z-index:60;width:min(560px,calc(100% - 24px));background:var(--card);border:2px solid var(--sun);border-radius:18px;box-shadow:var(--sh);padding:10px 12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-  <span style="flex:1;min-width:160px"><b>Unsaved budget changes</b><br><span class="small muted">They don't count anywhere until you save.</span></span>
-  <button type="button" class="ghost" id="dirtyGo" style="min-height:36px">Review</button><button type="button" class="ghost" id="dirtyDiscard" style="min-height:36px">Discard</button><button type="button" class="go" id="dirtySave" style="min-height:36px">Save</button>
-</div>
 <canvas id="confetti"></canvas>
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-26a"></script>
-<script src="shim.js?v=2026-12-26a"></script>
-<script src="app.js?v=2026-12-26a"></script>
+<script src="config.js?v=2026-12-26b"></script>
+<script src="shim.js?v=2026-12-26b"></script>
+<script src="app.js?v=2026-12-26b"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>

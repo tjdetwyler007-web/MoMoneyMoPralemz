@@ -1003,13 +1003,17 @@ function renderBudget(){
   const st=S.settings||{};
   if(S.settings&&!(S.settings.plan||[]).some(p=>p.id==='invest'))S.settings.plan=[...(S.settings.plan||[]),{id:'invest',name:'Investing (TFSA / RRSP / FHSA)',amount:0}];
   sugInfo();renderPending();
-  if(document.activeElement?.closest?.('#v-budget')&&!arguments[0]) {renderMath();return}
-  if(budgetDirty&&!arguments[0]){renderMath();return}
-  if(!budgetDirty||!$$('#catList [data-cb]').length)renderCats();
-  {const el=$('#incPeople');if(el){const keys=CORP?[corpRevKey()]:PK();el.innerHTML=keys.map(k=>`<label>${CORP?'Monthly revenue (after HST is set aside)':`${esc(pname(k))} (after tax)`}<input type="number" step="any" data-inc="${esc(k)}" inputmode="decimal" value="${esc(st.income?.[k]??'')}"></label>`).join('')}}
-  $('#fixedList').innerHTML=(st.fixed||[]).map(f=>`<div class="form fxrow" style="grid-template-columns:minmax(0,1fr) 130px 44px" data-fx="${esc(f.id)}"><input value="${esc(f.name)}" data-k="name" aria-label="Bill name"><input type="number" step="any" inputmode="decimal" value="${esc(f.amount||'')}" placeholder="0" data-k="amount" aria-label="Amount"><button type="button" class="ghost" data-rm="${esc(f.id)}" aria-label="Remove">×</button>${(()=>{const pd=st.pending;return pd?.from&&Array.isArray(pd.fixed)&&!pd.fixed.some(x=>x.id===f.id||x.name===f.name)?`<div class="fxleave"><span class="pill p-r">Leaving ${esc(monthStartLabel(pd.from))}</span> <button type="button" class="lbtn" data-fxnow="${esc(f.id)}">Remove now instead</button></div>`:''})()}${!f.acct&&!FXOPEN.has(f.id)?`<div class="fxauto"><button type="button" class="lbtn" data-fxopen="${esc(f.id)}">Auto-charged every month?</button></div>`:`<div class="fxauto"><label>Charged to<select data-k="acct" aria-label="Auto-charged to"><option value="" ${f.acct?'':'selected'}>Not auto-charged</option>${payOpts(f.acct||'__none').replace(/<option value="(cash|other)"[^>]*>[^<]*<\/option>/g,'')}</select></label>${f.acct?`<label>Day<input type="number" inputmode="numeric" min="1" max="31" value="${esc(f.day||'')}" placeholder="1–31" data-k="day" aria-label="Day of month"></label><label class="fxvary"><input type="checkbox" data-k="vary" ${f.vary?'checked':''}> Amount varies</label>`:''}</div>`}</div>`).join('');
+  const fk=document.activeElement?.closest?.('#v-budget')&&document.activeElement.dataset.bk,b=budgetNums(),row=(k,n,sub,v,x='')=>`<button type="button" class="fl-r" data-bk="${esc(k)}"><span><b>${n}</b>${sub?`<span class="small muted">${sub}</span>`:''}${x}</span><span class="fl-v"><span class="num">${v}</span> <i aria-hidden="true">›</i></span></button>`;
+  renderCats();
+  /* where the money goes, in one bar */
+  {const over=b.useLimits?b.goalGap<-1:b.flexBudget<0,free=b.useLimits&&b.goalGap>1?b.goalGap:0,P=[['Bills',b.fixed,'#5b7bff'],['Debt payments',b.debt,'#ff6b7d'],['Goals',b.plan,'#9b78f0'],['Spending',Math.max(0,b.flexBudget),'#8fc31f'],['Not assigned',free,'#8d938a']].filter(p=>p[1]>0),T=P.reduce((s,p)=>s+p[1],0);
+    $('#budTop').innerHTML=`<div class="fl-p"><div class="small muted">${b.useLimits?'For everyday spending each month':'Left to spend each month'}</div><div class="fl-n num">${b.flexBudget<0?'−':''}${esc($m(Math.abs(b.flexBudget)))}</div>${b.income>0?`<div class="fl-bar" role="img" aria-label="${esc(P.map(p=>p[0]+' '+$m(p[1])).join(', '))}">${P.map(p=>`<i style="flex:${p[1]} 1 0;background:${p[2]}"></i>`).join('')}</div><div class="fl-k">${P.map(p=>`<span><i style="background:${p[2]}"></i>${p[0]} <b class="num">${esc($m(p[1]))}</b></span>`).join('')}</div>`:`<p class="small muted" style="margin:6px 0 0">${CORP?'Add expected revenue below to see this.':'Add take-home pay below to see this.'}</p>`}${b.income>0&&over?`<p class="small" style="margin:10px 0 0"><b>${esc($m(Math.abs(b.useLimits?b.goalGap:b.flexBudget)))} more is planned than comes in.</b> Lower a goal${b.useLimits?' or a limit':''}.</p>`:''}</div>`}
+  $('#incPeople').innerHTML=`<h3 class="fl-h">${CORP?'Expected revenue':'Money in'}</h3>`+(CORP?[corpRevKey()]:PK()).map(k=>{const v=+st.income?.[k]||0;return row('inc:'+k,CORP?'Monthly revenue':esc(pname(k)),CORP?'After HST is set aside':v?(st.incomeEstimated?'Estimated, after tax':'After tax'):'After tax. Not set yet',v?esc($m(v)):'Add')}).join('');
+  $('#fixedList').innerHTML=`<h3 class="fl-h">${CORP?'Fixed business costs':'Bills'}</h3>`+[...(st.fixed||[])].sort((x,y)=>(+y.amount||0)-(+x.amount||0)).map(f=>{const pd=st.pending,lv=pd?.from&&Array.isArray(pd.fixed)&&!pd.fixed.some(x=>x.id===f.id||x.name===f.name);
+    return `<div data-fx="${esc(f.id)}">${row('fx:'+f.id,esc(f.name),f.acct?`Paid automatically on the ${ordinal(+f.day||1)}${f.vary?', amount varies':''}`:'',+f.amount?esc($m(f.amount)):'Add amount')}${lv?`<div class="fl-w"><span class="pill p-r">Leaving ${esc(monthStartLabel(pd.from))}</span> <button type="button" class="linkbtn" data-fxnow="${esc(f.id)}">Remove now instead</button></div>`:''}</div>`}).join('')+`<button type="button" class="fl-r" id="addFixed" data-bk="fx:"><span class="fl-g">+ ${CORP?'Add a cost':'Add a bill'}</span></button>`;
   const clash=esopBudgetClash();
-  $('#planList').innerHTML=(st.plan||[]).map(p=>`<label>${esc(p.name)}<input type="number" step="any" inputmode="decimal" data-plan="${esc(p.id)}" value="${esc(p.amount||0)}"></label>${p.id==='invest'&&clash?`<div class="small" style="margin:-4px 0 8px;padding:8px 10px;border-radius:10px;background:var(--soft)">⚠️ ${esc($m(clash.inv))} matches ${esc(clash.person)}'s ${esc(clash.employer)} payroll contribution (${esc($m(clash.emp))}/mo). That money already comes off the paycheque before take-home, so listing it here takes it out twice. Share-plan contributions are tracked automatically in Wealth → Investments. <button type="button" class="ghost small" id="invClash" style="min-height:30px;margin-top:4px">Set Investing to $0</button></div>`:''}`).join('');
+  $('#planList').innerHTML=`<h3 class="fl-h">${CORP?'Where spare money goes':'Goals and debt'}</h3>${b.debt>0?`<a class="fl-r" href="#plan"><span><b>Required debt payments</b><span class="small muted">From your debts</span></span><span class="fl-v"><span class="num">${esc($m(b.debt))}</span> <i aria-hidden="true">›</i></span></a>`:''}`+(st.plan||[]).map(p=>row('pl:'+p.id,esc(p.name),'',+p.amount?esc($m(p.amount)):'Add')+(p.id==='invest'&&clash?`<div class="fl-w">⚠️ ${esc($m(clash.inv))} matches ${esc(clash.person)}'s ${esc(clash.employer)} payroll contribution (${esc($m(clash.emp))}/mo). That money already comes off the paycheque, so listing it here takes it out twice. <button type="button" class="linkbtn" id="invClash">Set Investing to $0</button></div>`:'')).join('');
+  if(fk&&!document.querySelector('dialog[open]'))[...$$('#v-budget [data-bk]')].find(e=>e.dataset.bk===fk)?.focus({preventScroll:true});
   renderMath();
 }
 function renderMath(){
@@ -1125,57 +1129,96 @@ function balMsg(pw,t){if(offBooks(pw))return pw==='cash'?'':' · not added to a 
   if(o.asOf&&!afterAsOf(t,o))return ` · ${o.name} not changed: already on the ${new Date(o.asOf+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'})} statement`;
   return ` · ${o.name} now ${$m(o.balance)}${k==='d'?' owing':''}`}
 
-/* budget save */
-/* Unsaved budget edits: tracked, kept safe from incoming updates, and saved in one go. */
-let budgetDirty=false,budgetSaving=false;
-function markDirty(on){budgetDirty=on;const b=$('#dirtyBar');if(b)b.hidden=!on}
-function catDraft(){const out={};let any=false;$$('#catList [data-cb]').forEach(i=>{any=true;if(i.value!=='')out[i.dataset.cb]=+i.value||0});return any?out:(S.settings?.catBudgets||{})}
-async function saveAllBudget(){const st=S.settings;if(!st)return;budgetSaving=true;
-  try{const w=await saveBudgetChange({income:st.income,fixed:(st.fixed||[]).filter(f=>String(f.name||'').trim()),plan:st.plan,catBudgets:catDraft()},{incomeEstimated:false});
-    if(!w)return;markDirty(false);if(w==='now'){toast('Budget saved');logEntry('updated the budget')}if(location.hash==='#budget')renderBudget()}catch(err){toast('Could not save. Check your connection and try again.')}finally{budgetSaving=false}}
+const budgetDirty=false;
 document.addEventListener('click',async e=>{const b=e.target.closest?.('[data-fxnow]');if(!b||!S.settings)return;const id=b.dataset.fxnow,f=(S.settings.fixed||[]).find(x=>x.id===id);
   const saved=(S.savedSettings?.fixed||S.settings.fixed||[]).filter(x=>x.id!==id);b.disabled=true;
   try{await write('app/settings',{fixed:saved},true);S.settings.fixed=(S.settings.fixed||[]).filter(x=>x.id!==id);toast(`${f?.name||'Bill'} removed from ${mLabel(curMonth())} too`);logEntry(`removed the bill ${f?.name||''}`);renderBudget(true)}catch(err){b.disabled=false;toast('Could not remove it. Try again.')}});
-/* leaving Budget setup with changes not saved: ask, instead of quietly dropping them */
-let budHashPrev=location.hash;
-window.addEventListener('hashchange',()=>{const was=budHashPrev;budHashPrev=location.hash;if(was!=='#budget'||location.hash==='#budget'||!budgetDirty||budgetSaving)return;
-  if(confirm('You have budget changes that aren\'t saved. Save them now?\n\nOK saves them. Cancel throws them away.'))saveAllBudget();else discardBudget()});
-window.addEventListener('beforeunload',e=>{if(budgetDirty&&!budgetSaving){e.preventDefault();e.returnValue=''}});
-function discardBudget(){markDirty(false);if(S.savedSettings)S.settings=clone(S.savedSettings);renderBudget();toast('Changes discarded')}
-addEventListener('beforeunload',e=>{if(budgetDirty){e.preventDefault();e.returnValue=''}});
-addEventListener('hashchange',()=>{if(budgetDirty&&location.hash!=='#budget')toast('Your budget changes aren\'t saved yet: tap Save on the bar at the bottom')});
-$('#v-budget').addEventListener('input',e=>{const st=S.settings;if(!st)return;
-  if(e.target.closest('[data-inc],[data-fx],[data-plan],[data-cb]'))markDirty(true);
-  if(e.target.dataset?.inc){st.income={...st.income,[e.target.dataset.inc]:+e.target.value||0}}
-  const fx=e.target.closest('[data-fx]');if(fx){const f=st.fixed.find(x=>x.id===fx.dataset.fx),k=e.target.dataset.k;if(f&&k){f[k]=k==='amount'?(+e.target.value||0):k==='day'?(Math.min(31,Math.max(1,Math.round(+e.target.value)))||null):k==='vary'?e.target.checked:e.target.value;if(k==='acct'){if(f.acct&&!f.day)f.day=1;if(f.acct&&!f.acSince)f.acSince=todayStr().slice(0,7);renderBudget(true)}}}
-  if(e.target.dataset.plan){const p=st.plan.find(x=>x.id===e.target.dataset.plan);if(p)p.amount=+e.target.value||0}
-  renderMath()});
-$('#v-budget').addEventListener('click',e=>{const rm=e.target.closest?.('[data-rm]')?.dataset.rm;if(rm&&S.settings){S.settings.fixed=S.settings.fixed.filter(f=>f.id!==rm);markDirty(true);renderBudget(true)}});
-const FXOPEN=new Set();
-$('#v-budget').addEventListener('click',e=>{const o=e.target.closest?.('[data-fxopen]');if(o){FXOPEN.add(o.dataset.fxopen);renderBudget(true)}});
-$('#addFixed').addEventListener('click',()=>{if(!S.settings)return;S.settings.fixed=[...(S.settings.fixed||[]),{id:uid(),name:'New bill',amount:0}];markDirty(true);renderBudget(true)});
-$('#saveBudget').addEventListener('click',e=>{e.currentTarget.blur();saveAllBudget()});
-document.addEventListener('click',e=>{if(e.target.closest('#dirtySave')){saveAllBudget();return}if(e.target.closest('#dirtyDiscard')){discardBudget();return}if(e.target.closest('#dirtyGo')){location.hash='#budget'}});
+/* ---------- one budget line: pay, a bill or a goal ----------
+   A change is kept as an edit to one line, so it can apply to this month, to next month, or to both the live budget and one
+   already scheduled. Without that, a scheduled budget would quietly undo a change made today. */
+async function budgetOp(key,fn,when,extra){const st=S.settings,nk=nextMonthKey(),pd=st.pending&&st.pending.from?st.pending:null;
+  if(when==='next'){const prev=pd&&pd.from===nk?pd:{};await write('app/settings',{pending:{...prev,[key]:fn(clone(prev[key]??st[key])),from:nk,by:who(),at:Date.now()}},true);toast('Scheduled for '+monthStartLabel(nk));return}
+  await write('app/settings',{[key]:fn(clone(st[key])),...(pd&&pd[key]?{pending:{...pd,[key]:fn(clone(pd[key]))}}:{}),...(extra||{})},true)}
+const inSetup=()=>!!(SETUP()&&!SETUP().done&&!gsSteps().every(x=>x.done));
+const whenHTML=(w,note)=>inSetup()?'':`<div class="wn"><div class="ad-lb">Starts</div><div class="ad-chs">${[['now','This month'],['next',monthStartLabel(nextMonthKey())]].map(([k,l])=>`<button type="button" class="ad-ch" data-wn="${k}" aria-pressed="${w===k}">${esc(l)}</button>`).join('')}</div>${note?`<p class="small muted" style="margin:0">${note}</p>`:''}</div>`;
+let BE=null;
+function openBud(ref){const st=S.settings;if(!st||S.canWrite===false){if(st)toast('You have view-only access');return}const [t,id]=[ref.slice(0,2)==='in'?'inc':ref.slice(0,2),ref.slice(ref.indexOf(':')+1)];
+  const f=t==='fx'?(st.fixed||[]).find(x=>x.id===id):null,p=t==='pl'?(st.plan||[]).find(x=>x.id===id):null;if(t==='pl'&&!p)return;
+  BE={t,id:t==='fx'&&!f?uid():id,isNew:t==='fx'&&!f,old:t==='inc'?+st.income?.[id]||0:t==='fx'?+f?.amount||0:+p.amount||0,f:f?clone(f):{},when:'now',rm:false};
+  const title=t==='inc'?(CORP?'Monthly revenue':`${pposs(id)} take-home pay`):t==='fx'?(f?f.name:CORP?'Add a cost':'Add a bill'):p.name,d=sheetDlg('beDlg','beT');
+  d.innerHTML=`<div class="dlg"><div class="row" style="flex-wrap:nowrap"><h2 id="beT" tabindex="-1" style="min-width:0;overflow-wrap:anywhere">${esc(title)}</h2><button type="button" class="linkbtn" data-bex>Close</button></div>
+   <form id="beForm" novalidate>${BE.isNew?`<label>Name<input id="beName" maxlength="60" autocomplete="off" placeholder="${CORP?'e.g. Software':'e.g. Rent'}"></label>`:''}
+   <label>${t==='inc'?(CORP?'A month, after HST is set aside':'A month, after tax'):'A month'}<input id="beAmt" class="money be-a" type="number" step="any" min="0" inputmode="decimal" value="${BE.old||''}" placeholder="0"></label>
+   ${t==='fx'?`<label class="be-s"><span><b>Paid automatically</b><span class="small muted" style="display:block">The app counts it for you each month</span></span><input type="checkbox" id="beAuto" ${f?.acct?'checked':''}></label>
+    <div id="beAutoB" ${f?.acct?'':'hidden'} style="display:grid;gap:12px"><div class="ad-2"><label>Charged to<select id="beAcct">${payOpts(f?.acct||'__none').replace(/<option value="(cash|other)"[^>]*>[^<]*<\/option>/g,'')}</select></label><label>Day of the month<input id="beDay" type="number" inputmode="numeric" min="1" max="31" value="${esc(f?.day||'')}" placeholder="1 to 31"></label></div><label class="be-s"><span>The amount varies</span><input type="checkbox" id="beVary" ${f?.vary?'checked':''}></label></div>
+    ${f?`<label>Name<input id="beName" maxlength="60" autocomplete="off" value="${esc(f.name)}"></label>`:''}`:''}
+   <div id="beWhen"></div><div class="ad-box" id="beBox" hidden></div><p class="small" id="beErr" role="alert" hidden></p><button type="submit" class="go">Save</button>${t==='fx'&&f?`<button type="button" class="linkbtn be-rm" data-berm>Remove this ${CORP?'cost':'bill'}</button>`:''}</form></div>`;
+  beCalc();if(!d.open)d.showModal();if(BE.isNew)$('#beName').focus()}
+function beFields(){const st=S.settings,v=BE.rm?0:+$('#beAmt')?.value||0;return BE.t==='inc'?{income:{...st.income,[BE.id]:v}}:BE.t==='pl'?{plan:(st.plan||[]).map(p=>p.id===BE.id?{...p,amount:v}:p)}:{fixed:BE.rm?(st.fixed||[]).filter(f=>f.id!==BE.id):BE.isNew?[...(st.fixed||[]),{id:BE.id,name:'',amount:v}]:(st.fixed||[]).map(f=>f.id===BE.id?{...f,amount:v}:f)}}
+function beCalc(){if(!BE)return;const v=+$('#beAmt')?.value||0,ch=BE.rm||v!==BE.old,w=$('#beWhen'),b=$('#beBox');
+  w.innerHTML=ch&&(v>0||BE.old>0)?whenHTML(BE.when,BE.rm&&BE.when==='next'?`If it was never a real bill, choose This month so it comes out of ${esc(mLabel(curMonth()))} too.`:''):'';
+  const n0=previewNums({}),n1=previewNums(beFields()),L=n1.useLimits?[['Not assigned yet',n0.goalGap,n1.goalGap]]:[['Left to spend each month',n0.flexBudget,n1.flexBudget]];if(BE.when==='now'&&!CORP&&!n1.useLimits)L.push(['Today',n0.todayLeft,n1.todayLeft]);
+  const f=x=>(x<0?'−':'')+$m(Math.abs(x));b.hidden=!ch;b.innerHTML=ch?`<b>${BE.when==='next'?'From '+esc(monthStartLabel(nextMonthKey())):'After you save'}</b>${L.map(([l,x,y])=>`<div class="row"><span>${l}</span><span>${esc(f(x))} → <b>${esc(f(y))}</b></span></div>`).join('')}`:'';
+  const s=$('#beForm .go');if(s)s.textContent=BE.rm?'Remove':'Save'}
+async function saveBud(){const er=$('#beErr'),v=+$('#beAmt').value||0,nm=$('#beName')?.value.trim()??BE.f.name,auto=!!$('#beAuto')?.checked,acct=auto?$('#beAcct').value:'',day=Math.round(+$('#beDay')?.value||0),X=S.settings.fixed||[];
+  const bad=BE.rm?'':v<0?'Type an amount of 0 or more.':BE.t==='fx'&&!nm?'Give it a name.':BE.t==='fx'&&X.some(f=>f.id!==BE.id&&f.name.toLowerCase()===nm.toLowerCase())?`You already have ${nm}.`:BE.isNew&&!(v>0)?'Type the amount.':auto&&!acct?'Pick the card or account it comes out of.':auto&&(day<1||day>31)?'Type the day of the month, 1 to 31.':'';
+  er.hidden=!bad;er.textContent=bad;if(bad)return;const B=BE,wn=!inSetup()&&(B.rm||v!==B.old)?B.when:'now',btn=$('#beForm .go');btn.disabled=true;
+  try{if(B.t==='inc')await budgetOp('income',o=>({...o,[B.id]:v}),wn,{incomeEstimated:false});
+    else if(B.t==='pl')await budgetOp('plan',L=>(L||[]).map(p=>p.id===B.id?{...p,amount:v}:p),wn);
+    else{const nf=f=>{const n={...f,name:nm,amount:v};if(auto){n.acct=acct;n.day=day;n.vary=!!$('#beVary').checked;if(!n.acSince)n.acSince=curMonth()}else{delete n.acct;delete n.day;delete n.vary;delete n.acSince}return n};
+      const keep=nf(B.f);await budgetOp('fixed',L=>{L=L||[];return B.rm?L.filter(f=>f.id!==B.id):L.some(f=>f.id===B.id)?L.map(f=>f.id===B.id?{...keep,id:f.id}:f):B.isNew?[...L,{...keep,id:B.id}]:L},wn)}
+    const nx=B.t==='inc'&&!CORP&&inSetup()?PK().find(k=>k!==B.id&&!(+S.settings?.income?.[k]>0)):null;if(nx){toast('Saved');openBud('inc:'+nx);return}
+    $('#beDlg').close();{const k=(B.t==='pl'?'pl:':B.t==='inc'?'inc:':'fx:')+(B.rm?'':B.id);setTimeout(()=>{const e=[...$$('#v-budget [data-bk]')].find(e=>e.dataset.bk===k);if(e&&(!document.activeElement||document.activeElement===document.body))e.focus({preventScroll:true})},120)}if(wn==='now'){toast(B.rm?'Removed':'Saved');logEntry(B.t==='inc'?`updated ${CORP?'expected revenue':'take-home pay'}`:B.rm?`removed the bill ${B.f.name}`:'updated the budget').catch(()=>{})}}catch(e){btn.disabled=false;er.hidden=false;er.textContent='Could not save. Try again.'}}
+document.addEventListener('click',e=>{const T=e.target,q=s=>T.closest?.(s);let x;if(x=q('#v-budget [data-bk]')){openBud(x.dataset.bk);return}if(q('[data-bex]')||T.id==='beDlg'){$('#beDlg')?.close();return}
+  if(x=q('[data-wn]')){const w=x.dataset.wn;if(q('#beDlg')){BE.when=w;beCalc()}else if(q('#useDlg')){USEW=w;drawUse()}else if(q('#catDlg')){CATW=w;catWhen()}return}
+  if(q('[data-berm]')){BE.rm=true;beCalc();$('#beAmt').closest('label').hidden=true;q('[data-berm]').hidden=true}});
+document.addEventListener('input',e=>{if(e.target.id==='beAmt')beCalc();if(e.target.id==='beAuto')$('#beAutoB').hidden=!e.target.checked;if(e.target.closest?.('#beDlg'))$('#beErr').hidden=true});
+document.addEventListener('submit',e=>{if(e.target.id==='beForm'){e.preventDefault();saveBud()}});
 
-/* ---------- check-in ---------- */
-$('#openCheckin').addEventListener('click',()=>{
-  $('#ckDebts').innerHTML=S.debts.filter(d=>(+d.balance||0)>0||d.group==='attack').sort((a,b)=>(a.order??99)-(b.order??99)).map(d=>`<label>${esc(d.name)}<input type="number" step="any" inputmode="decimal" data-ck-d="${esc(d.id)}" value="${esc(d.balance)}"></label>`).join('');
-  $('#ckGoals').innerHTML=S.goals.filter(g=>g.id!=='retire').map(g=>`<label>${esc(isFhsaGoal(g)?`${goalTitle(g)}: put in so far`:g.id==='house'&&!CORP&&homeParts().fh.length?'Home fund: savings outside FHSAs':g.name)}<input type="number" step="any" inputmode="decimal" data-ck-g="${esc(g.id)}" value="${esc(g.current)}"></label>`).join('');
-  $('#ckNote').value='';$('#checkDlg').showModal();
-});
-$('#ckCancel').addEventListener('click',()=>$('#checkDlg').close());
-$('#checkForm').addEventListener('submit',async e=>{e.preventDefault();
-  let paid=0,saved=0,changes=[],cleared=[];
-  try{
-    for(const i of $$('[data-ck-d]')){const d=S.debts.find(x=>x.id===i.dataset.ckD),v=+i.value;if(!d||isNaN(v)||v===+d.balance)continue;await write('debts/'+d.id,{balance:v},true);paid+=(+d.balance)-v;changes.push(d.name);if(v<=0)cleared.push(d.name)}
-    for(const i of $$('[data-ck-g]')){const g=S.goals.find(x=>x.id===i.dataset.ckG),v=+i.value;if(!g||isNaN(v)||v===+g.current)continue;await write('goals/'+g.id,{current:v},true);saved+=v-(+g.current);changes.push(g.name)}
-    const parts=[];if(paid>0)parts.push('paid down '+$m(paid)+' of debt');if(saved>0)parts.push('saved '+$m(saved));
-    await logEntry('did the weekly check-in'+(parts.length?': '+parts.join(' and '):''),{type:'checkin',note:$('#ckNote').value.trim(),paid,saved});
-    $('#checkDlg').close();
-    if(paid>0||saved>0||cleared.length)confetti();
-    toast(cleared.length?cleared.join(', ')+' paid off!':'Check-in saved. Streak: '+streak()+' weeks');
-  }catch(err){}
-});
+/* ---------- weekly check-in: only what looks out of date, one question at a time ----------
+   A balance is current when a statement, a typed balance, a logged spend or a payment touched it in the last CKDAYS days. */
+const CKDAYS=14,CKMAX=5;let CK=null;
+const isoDay=t=>{const d=new Date(+t);return isNaN(d)?'':`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`};
+function ckItems(){applyEst();const L=[],late=(o,k)=>[k==='g'?(o.checkedAt?isoDay(o.checkedAt):o.updatedAt?isoDay(o.updatedAt):''):o.asOf||o.updated||'',...(o.pending||[]).map(p=>p.date||''),...(k==='d'?(S.payments||[]).filter(p=>p.debtId===o.id).map(p=>p.date||''):[])].filter(d=>/^\d{4}-\d\d-\d\d$/.test(d)&&d<=todayStr()).sort().pop()||'';
+  const add=(k,o,name,q)=>{const d=late(o,k);L.push({k,id:o.id,name,q,was:+(k==='g'?o.current:o.balance)||0,d,age:d?Math.round((Date.parse(todayStr())-Date.parse(d))/864e5):null,est:!!o.pending?.length})};
+  for(const d of [...S.debts].filter(d=>(+d.balance||0)>0).sort((x,y)=>(x.order??99)-(y.order??99)))add('d',d,d.name,`What is left on ${d.name}?`);
+  for(const x of S.accounts||[])add('a',x,x.name,`How much is in ${x.name}?`);
+  for(const g of S.goals)if(g.id!=='retire'&&!isFhsaGoal(g)&&!(S.accounts||[]).some(x=>x.linkGoal===g.id)){const hm=g.id==='house'&&!CORP&&homeParts().fh.length;add('g',g,hm?'Home savings outside FHSAs':g.name,hm?'How much is saved for the home, outside FHSAs?':`How much is saved for ${g.name}?`)}
+  return L}
+const ckStale=L=>L.filter(x=>x.age==null||x.age>=CKDAYS).sort((x,y)=>(y.age??1e6)-(x.age??1e6));
+const ckAge=x=>x.age==null?'Not checked yet':x.age===0?'Updated today':x.age===1?'Updated yesterday':`Updated ${x.age} days ago`;
+function openCheckin(){const L=ckItems(),st=ckStale(L);CK={all:L,st,Q:st.slice(0,CKMAX),i:-1,ans:{},more:false,done:false};drawCk();const d=$('#checkDlg');if(!d.open)d.showModal()}
+function drawCk(){const el=$('#ckBody'),n=CK.Q.length,head=(t,p,back)=>`<div class="row" style="flex-wrap:nowrap">${back?'<button type="button" class="linkbtn" data-ckback>‹ Back</button>':`<span class="small muted">${t}</span>`}${back?`<span class="small muted">${t}</span>`:''}<button type="button" class="linkbtn" data-ckx>${CK.i<0?'Close':'Finish later'}</button></div><div class="ck-p" aria-hidden="true"><i style="width:${p}%"></i></div>`;
+  if(CK.i<0){const rest=CK.all.filter(x=>!CK.Q.includes(x)),wait=CK.st.length-n,rw=(x,b)=>b?`<button type="button" class="fl-r" data-ckpick="${x.k}:${esc(x.id)}"><span><b>${esc(x.name)}</b><span class="small muted">${ckAge(x)}</span></span><span class="fl-v"><span class="num">${esc($m(x.was))}</span> <i aria-hidden="true">›</i></span></button>`:`<div class="fl-r"><span><b>${esc(x.name)}</b><span class="small muted">${ckAge(x)}</span></span><span class="fl-v num">${esc($m(x.was))}</span></div>`;
+    el.innerHTML=head('Weekly check-in',4)+`<h2 id="ckT" tabindex="-1">${n?`${n} thing${n===1?'':'s'} to check`:CK.all.length?'Everything is up to date':'Nothing to check yet'}</h2><p class="small muted" style="margin:0">${n?(wait>0?`The ones that have waited longest. ${wait} more can wait until next time.`:rest.length?`The other ${rest.length} ${rest.length===1?'is':'are'} up to date from your statements and spends.`:'Takes about a minute.'):CK.all.length?'Your statements and spends kept every balance current.':'Add a debt, an account or a goal and it shows here.'}</p>
+     ${n?`<div class="ck-l">${CK.Q.map(x=>rw(x)).join('')}</div><button type="button" class="go" data-ckgo>Start</button><button type="button" class="linkbtn" data-cksame style="display:block;margin:12px auto 0">Nothing changed this week</button>`:CK.all.length?'<button type="button" class="go" data-ckfin style="margin-top:16px">Finish check-in</button>':''}
+     ${rest.length?`<button type="button" class="linkbtn" data-ckmore aria-expanded="${CK.more}" style="display:block;margin:12px auto 0">${CK.more?'Hide':'Show'} the other ${rest.length}</button>${CK.more?`<div class="ck-l">${rest.map(x=>rw(x,1)).join('')}</div>`:''}`:''}`}
+  else if(!CK.done){const x=CK.Q[CK.i],a=CK.ans[x.k+x.id];
+    el.innerHTML=head(`${CK.i+1} of ${n}`,Math.round((CK.i+1)/(n+1)*100),1)+`<h2 id="ckT" tabindex="-1">${esc(x.q)}</h2><p class="small muted" style="margin:0">${x.d?`${x.est?'About':'It was'} ${esc($m(x.was))} ${x.est?'from what you logged, up to':'on'} ${esc(dLong(x.d))}.`:`The app has ${esc($m(x.was))}.`}</p>
+     <form id="ckForm" novalidate><input id="ckAmt" class="money be-a" type="number" step="any" min="0" inputmode="decimal" aria-label="${esc(x.q)}" value="${a??''}" placeholder="${esc(Math.round(x.was*100)/100)}"><p class="small ck-c" id="ckDiff" style="margin:0;min-height:1.4em" aria-live="polite"></p><p class="small" id="ckErr" role="alert" hidden></p><button type="submit" class="go">${CK.i+1<n?'Next':'Finish'}</button><button type="button" class="ghost" data-ckstill>Still ${esc($m(x.was))}</button>${x.k==='g'?'':'<button type="button" class="linkbtn" data-ckup>Upload the statement instead</button>'}</form>`;ckDiff()}
+  else{const A=CK.Q.filter(x=>CK.ans[x.k+x.id]!=null),dn=CK.paid,sv=CK.saved,wk=streak(),H=dn>0&&sv>0?`You paid down ${$m(dn)} and saved ${$m(sv)}`:dn>0?`You paid down ${$m(dn)}`:sv>0?`You saved ${$m(sv)} more`:'You are up to date',oth=!SOLO()&&!CORP?PK().find(k=>k!==S.me):null;
+    el.innerHTML=`<div class="ck-ok" aria-hidden="true">✓</div><h2 id="ckT" tabindex="-1" class="ck-c">${esc(H)}</h2><p class="small muted ck-c" style="margin:0">${CK.clear.length?esc(CK.clear.join(', '))+' paid off! ':''}${wk>1?`${wk} weeks in a row`:'First week of a new streak'}</p>
+     ${A.length?`<div class="ck-l">${A.map(x=>{const v=CK.ans[x.k+x.id];return `<div class="fl-r"><span>${esc(x.name)}</span><span class="${v===x.was?'small muted':'fl-v num'}">${v===x.was?'No change':`${esc($m(x.was))} → ${esc($m(v))}`}</span></div>`}).join('')}</div>`:''}
+     <form id="ckNoteF"><label class="small" style="display:grid;gap:4px;font-weight:600">${oth?`A note for ${esc(pname(oth))} (optional)`:'A note to yourself (optional)'}<textarea id="ckNote" rows="2" placeholder="What went well this week?"></textarea></label><button type="submit" class="go">Done</button></form>`}
+  el.scrollTop=0;$('#ckT')?.focus({preventScroll:true});if(CK.i>=0&&!CK.done&&matchMedia('(pointer:fine)').matches)$('#ckAmt')?.focus()}
+function ckDiff(){const x=CK?.Q[CK.i],v=$('#ckAmt')?.value,o=$('#ckDiff');if(!x||!o)return;const d=v===''||v==null?0:(+v||0)-x.was,good=x.k==='d'?d<0:d>0;o.className='small ck-c '+(Math.abs(d)<.5?'':good?'pos':'neg');o.textContent=Math.abs(d)<.5?'':`${d<0?'Down':'Up'} ${$m(Math.abs(d))}`}
+/* saving the same number again still counts: it says the balance is right today */
+async function ckSave(x,v){const key=x.k+x.id;if(x.k==='g')await write('goals/'+x.id,{...(v!==x.was?{current:v}:{}),checkedAt:Date.now()},true);
+  else if(x.k==='d')await write('debts/'+x.id,{balance:v},true);else{await write('accounts/'+x.id,{balance:v,updated:todayStr()},true);const g=S.accounts.find(y=>y.id===x.id)?.linkGoal;if(g)setTimeout(()=>syncGoalFromAccounts(g),300)}CK.ans[key]=v}
+async function ckNext(v){const x=CK.Q[CK.i],b=$('#ckForm .go');b.disabled=true;try{await ckSave(x,v);if(CK.i+1<CK.Q.length){CK.i++;drawCk()}else await ckFinish()}catch(e){b.disabled=false;const er=$('#ckErr');er.hidden=false;er.textContent='Could not save. Try again.'}}
+async function ckFinish(){let paid=0,saved=0;CK.clear=[];for(const x of CK.Q){const v=CK.ans[x.k+x.id];if(v==null)continue;if(x.k==='d'){paid+=x.was-v;if(v<=0&&x.was>0)CK.clear.push(x.name)}else if(x.k==='g'||S.accounts.find(y=>y.id===x.id&&(y.linkGoal||y.type==='savings')))saved+=v-x.was}
+  CK.paid=Math.round(paid);CK.saved=Math.round(saved);const P=[];if(CK.paid>0)P.push('paid down '+$m(CK.paid)+' of debt');if(CK.saved>0)P.push('saved '+$m(CK.saved));
+  CK.log=Date.now().toString(36)+uid().slice(0,4);const e={at:Date.now(),who:who(),text:'did the weekly check-in'+(P.length?': '+P.join(' and '):''),type:'checkin',note:'',paid:CK.paid,saved:CK.saved};await write('log/'+CK.log,e);if(!S.log.some(l=>l.id===CK.log))S.log=[{id:CK.log,...e},...S.log];
+  CK.done=true;CK.i=Math.max(0,CK.i);if(CK.paid>0||CK.saved>0||CK.clear.length)confetti();setTimeout(()=>{try{snapNW()}catch(e){}},500);drawCk()}
+$('#openCheckin').addEventListener('click',openCheckin);
+document.addEventListener('click',async e=>{const T=e.target,q=s=>T.closest?.(s);if(!CK)return;if(q('[data-ckx]')||T.id==='checkDlg'){$('#checkDlg').close();return}if(!q('#checkDlg'))return;let x;
+  if(q('[data-ckgo]')){CK.i=0;drawCk();return}if(q('[data-ckback]')){CK.i--;drawCk();return}if(q('[data-ckmore]')){CK.more=!CK.more;drawCk();return}
+  if(x=q('[data-ckpick]')){const it=CK.all.find(y=>y.k+':'+y.id===x.dataset.ckpick);CK.Q=[it,...CK.Q.filter(y=>y!==it)];CK.i=0;drawCk();return}
+  if(q('[data-ckstill]')){ckNext(CK.Q[CK.i].was);return}if(q('[data-ckup]')){$('#checkDlg').close();location.hash='#import';return}
+  if(x=q('[data-cksame],[data-ckfin]')){x.disabled=true;try{for(const y of CK.Q)await ckSave(y,y.was);await ckFinish()}catch(err){x.disabled=false;toast('Could not save. Try again')}}});
+document.addEventListener('input',e=>{if(e.target.id==='ckAmt'){ckDiff();$('#ckErr').hidden=true}});
+document.addEventListener('submit',async e=>{if(e.target.id==='ckForm'){e.preventDefault();const s=$('#ckAmt').value,v=+s,x=CK.Q[CK.i];if(s===''||isNaN(v)||(v<0&&x.k!=='a')){const er=$('#ckErr');er.hidden=false;er.textContent=`Type the amount, or tap Still ${$m(x.was)}.`;return}ckNext(v)}
+  if(e.target.id==='ckNoteF'){e.preventDefault();const n=$('#ckNote').value.trim();$('#checkDlg').close();if(n&&CK?.log)try{await write('log/'+CK.log,{note:n},true)}catch(x){}}});
 
 /* ---------- import ---------- */
 let PV=[];
@@ -1573,30 +1616,33 @@ $('#chatForm').addEventListener('submit',async e=>{e.preventDefault();const q=$(
   catch(err){Object.assign(chatMsgs[chatMsgs.length-1],{content:warrenSays(err),err:true,retry:canRetry(err)})}
   drawChat()});
 /* ---------- one category: its name and monthly limit ---------- */
-let CATED=null;
-function openCat(c){CATED=c;let d=$('#catDlg');if(!d){d=document.createElement('dialog');d.id='catDlg';d.className='sheet';d.setAttribute('aria-labelledby','cdT');document.body.append(d)}
-  const lock=CATLOCK.has(c),lim=FLEX.has(c)&&!NODBL.has(c)&&spMonth===curMonth(),L=(spMonth===curMonth()?S.settings:budgetFor(spMonth))?.catBudgets?.[c],T=monthTx(spMonth).filter(t=>t.cat===c),v=T.filter(t=>!needsReview(t)).reduce((a,t)=>a+(+t.amt||0),0),n=T.length,nm=catName(c),own=nm!==c;
+let CATED=null,CATIN='',CATW='now';
+/* where='budget': limit and name. From Spending it shows the spends and the limit; names are changed in Budget setup. */
+function openCat(c,where=''){CATED=c;CATIN=where;CATW='now';const bud=where==='budget',mk=bud?curMonth():spMonth;let d=$('#catDlg');if(!d){d=document.createElement('dialog');d.id='catDlg';d.className='sheet';d.setAttribute('aria-labelledby','cdT');document.body.append(d)}
+  const lock=CATLOCK.has(c),lim=FLEX.has(c)&&!NODBL.has(c)&&mk===curMonth(),L=(mk===curMonth()?S.settings:budgetFor(mk))?.catBudgets?.[c],T=monthTx(mk).filter(t=>t.cat===c),v=T.filter(t=>!needsReview(t)).reduce((a,t)=>a+(+t.amt||0),0),n=T.length,nm=catName(c),own=nm!==c,av=lim?txStats().avg[c]||0:0,u=av?Math.ceil(av/10)*10:0,name=bud&&!lock;
   d.innerHTML=`<div class="dlg"><div class="row" style="flex-wrap:nowrap"><h2 id="cdT" style="min-width:0;overflow-wrap:anywhere">${esc(nm)}</h2><button type="button" class="linkbtn" data-cdx>Close</button></div>
-   <p class="small muted" style="margin:2px 0 0">${esc($m(v))}${L>0?` of ${esc($m(L))}`:''} in ${esc(mLabel(spMonth))}${own?` · was ${esc(c)}`:''}</p>
-   ${lock?'<p style="margin:14px 0 0">The app counts on this category for its math, so its name stays the same.</p>':`<form id="catForm"><label>Name<span class="cd-n"><input id="cdName" maxlength="24" autocomplete="off" value="${esc(nm)}" aria-describedby="cdHelp cdErr"><small id="cdCnt" aria-hidden="true"></small></span></label>
-   <p class="small muted" id="cdHelp" style="margin:-4px 0 0">${CORP||SOLO()?'':'Changes for both of you. '}Past spends, the limit and reports keep up. Statements still sort into it.${CORP?' HST and tax rules stay the same.':''}</p><p class="small" id="cdErr" role="alert" hidden></p>
-   ${lim?`<label>Monthly limit<input id="cdLim" class="money" type="number" step="any" min="0" inputmode="decimal" value="${L??''}" placeholder="No limit"></label>`:''}
-   <button type="submit" class="pri">Save</button></form>`}
-   <div class="row dd-f">${n?`<button type="button" class="linkbtn" data-cdsee>See the ${n===1?'spend':n+' spends'}</button>`:'<span></span>'}${own&&!lock?'<button type="button" class="linkbtn" data-cdorig>Use original name</button>':''}</div></div>`;
-  catCount();if(!d.open)d.showModal();$('#cdT').tabIndex=-1;$('#cdT').focus()}
+   <p class="small muted" style="margin:2px 0 0">${esc($m(v))}${L>0?` of ${esc($m(L))}`:''} in ${esc(mLabel(mk))}${own?` · was ${esc(c)}`:''}</p>
+   ${lim||name?`<form id="catForm">${lim?`<label>Monthly limit<input id="cdLim" class="money" type="number" step="any" min="0" inputmode="decimal" value="${L??''}" placeholder="No limit"></label><div class="ad-chs">${u?`<button type="button" class="ad-ch" data-cdset="${u}">Usual, ${esc($m(u))}</button>`:''}${+L>0?'<button type="button" class="ad-ch" data-cdset="">No limit</button>':''}</div><div id="cdWhen"></div>`:''}
+   ${name?`<label>Name<span class="cd-n"><input id="cdName" maxlength="24" autocomplete="off" value="${esc(nm)}" aria-describedby="cdHelp cdErr"><small id="cdCnt" aria-hidden="true"></small></span></label>
+   <p class="small muted" id="cdHelp" style="margin:-4px 0 0">${CORP||SOLO()?'':'Changes for both of you. '}Past spends, the limit and reports keep up. Statements still sort into it.${CORP?' HST and tax rules stay the same.':''}</p>`:''}<p class="small" id="cdErr" role="alert" hidden></p>
+   <button type="submit" class="pri">Save</button></form>`:''}${lock?'<p style="margin:14px 0 0">The app counts on this category for its math, so its name stays the same.</p>':''}
+   <div class="row dd-f">${n?`<button type="button" class="linkbtn" data-cdsee>See the ${n===1?'spend':n+' spends'}</button>`:'<span></span>'}${name&&own?'<button type="button" class="linkbtn" data-cdorig>Use original name</button>':!bud&&!lock?'<button type="button" class="linkbtn" data-cdren>Rename in Budget setup</button>':''}</div></div>`;
+  catCount();catWhen();if(!d.open)d.showModal();$('#cdT').tabIndex=-1;$('#cdT').focus()}
+function catWhen(){const w=$('#cdWhen'),i=$('#cdLim');if(w)w.innerHTML=(+i.value||0)!==(+S.settings?.catBudgets?.[CATED]||0)?whenHTML(CATW):''}
 function catCount(){const i=$('#cdName'),c=$('#cdCnt');if(i&&c)c.textContent=`${i.value.length} of 24`}
 /* why a name can't be used, or '' */
 function catNameProblem(c,n){if(!n)return 'Give it a name.';const l=n.toLowerCase();if(l===c.toLowerCase())return '';const o=[...new Set(CATS)].find(x=>x!==c&&(x.toLowerCase()===l||catName(x).toLowerCase()===l));return !o?'':catName(o).toLowerCase()===l?`You already have a category called ${catName(o)}.`:`${o} is the original name of ${catName(o)}. Pick another so they don't get mixed up.`}
 async function renameCat(c,n){const prev=catName(c),val=n===c?'':n;if(prev===n)return true;const next={...(S.settings?.catNames||{}),[c]:val},back={...(S.settings?.catNames||{}),[c]:prev===c?'':prev};
   try{await write('app/settings',{catNames:next},true);logEntry(`renamed ${prev} to ${n}`).catch(()=>{});offerUndo(`Renamed to ${n}`,()=>write('app/settings',{catNames:back},true));return true}catch(e){return false}}
-document.addEventListener('input',e=>{if(e.target.id==='cdName'){catCount();$('#cdErr').hidden=true}});
-document.addEventListener('submit',async e=>{if(e.target.id!=='catForm')return;e.preventDefault();const c=CATED,n=$('#cdName').value.replace(/\s+/g,' ').trim(),bad=catNameProblem(c,n),li=$('#cdLim');
+document.addEventListener('input',e=>{if(e.target.id==='cdName'){catCount();$('#cdErr').hidden=true}if(e.target.id==='cdLim')catWhen()});
+document.addEventListener('submit',async e=>{if(e.target.id!=='catForm')return;e.preventDefault();const c=CATED,nI=$('#cdName'),n=nI?nI.value.replace(/\s+/g,' ').trim():catName(c),bad=nI?catNameProblem(c,n):'',li=$('#cdLim'),wn=inSetup()?'now':CATW;
   if(bad){const x=$('#cdErr');x.textContent=bad;x.hidden=false;$('#cdName').focus();return}
-  const cb={...(S.settings?.catBudgets||{})},old=+cb[c]||0,nv=li?+li.value||0:old;$('#catDlg').close();if(!await renameCat(c,n))return;
-  if(li&&nv!==old){if(nv>0)cb[c]=nv;else delete cb[c];try{const w=await saveBudgetChange({catBudgets:cb});if(w==='now')toast('Limit saved')}catch(x){}}});
+  const old=+S.settings?.catBudgets?.[c]||0,nv=li?Math.max(0,+li.value||0):old;$('#catDlg').close();if(!await renameCat(c,n))return;
+  if(li&&nv!==old)try{await budgetOp('catBudgets',o=>{o={...(o||{})};if(nv>0)o[c]=nv;else delete o[c];return o},wn);if(wn==='now')toast(nv>0?'Limit saved':'Limit removed')}catch(x){}});
 document.addEventListener('click',e=>{const T=e.target,o=T.closest?.('[data-catopen]');if(o){openCat(o.dataset.catopen);return}if(T.id==='catDlg'||T.closest?.('[data-cdx]')){$('#catDlg')?.close();return}
+  {const s=T.closest?.('[data-cdset]');if(s){$('#cdLim').value=s.dataset.cdset;catWhen();return}}if(T.closest?.('[data-cdren]')){const c=CATED;$('#catDlg').close();goTo('#budget','#limCard',()=>openCat(c,'budget'));return}
   if(T.closest?.('[data-cdorig]')){$('#catDlg').close();renameCat(CATED,CATED);return}
-  if(T.closest?.('[data-cdsee]')){$('#catDlg').close();$('#txSearch').value=catName(CATED);renderSpending();const d=$('#txTable').closest('details'),st=d?.closest('.vstack');if(st&&!st.classList.contains('vs-list')&&!st.classList.contains('vs-off'))vsGo(st,d,'pick');if(d){d.open=true;if(st)vsLayout(st);setTimeout(()=>d.scrollIntoView({behavior:'smooth',block:'start'}),60)}}});
+  if(T.closest?.('[data-cdsee]')){$('#catDlg').close();if(location.hash!=='#spending'){spMonth=curMonth();const ms=$('#monthSel');if(ms)ms.value=spMonth;location.hash='#spending'}$('#txSearch').value=catName(CATED);renderSpending();const d=$('#txTable').closest('details'),st=d?.closest('.vstack');if(st&&!st.classList.contains('vs-list')&&!st.classList.contains('vs-off'))vsGo(st,d,'pick');if(d){d.open=true;if(st)vsLayout(st);setTimeout(()=>d.scrollIntoView({behavior:'smooth',block:'start'}),60)}}});
 /* Today's "See all" on category limits always opens Spending on the current month */
 for(const q of ['#watchAll','#watchLine'])$(q)?.addEventListener('click',()=>{spMonth=curMonth();const ms=$('#monthSel');if(ms)ms.value=spMonth});
 $('#monthSel').addEventListener('change',e=>{spMonth=e.target.value;renderSpending();try{accSums()}catch(err){}const st=$('#v-spending .vstack');if(st)vsLayout(st)});
@@ -4803,15 +4849,25 @@ $('#sugOut').addEventListener('click',async e=>{
   try{const w=await saveBudgetChange(a,{incomeEstimated:false});if(!w)return;const nx=w==='next';{const ch=[];a.fixed.forEach(f=>{const o=(prev.fixed||[]).find(x=>x.name===f.name);ch.push({label:'Bill: '+f.name,from:o?+o.amount:null,to:+f.amount})});a.plan.forEach(p=>{const o=(prev.plan||[]).find(x=>x.id===p.id);ch.push({label:p.name+' / month',from:o?+o.amount:0,to:+p.amount})});Object.entries(a.catBudgets).forEach(([c,v])=>ch.push({label:'Spending limit: '+catName(c),from:prev.catBudgets?.[c]??null,to:v}));notify(nx?'Suggested budget scheduled for '+monthStartLabel(nextMonthKey()):'Budget updated from the suggestion',nx?'This month stays as it is. These changes start next month.':'Applied the suggested budget. Bills, goal transfers and category limits below.',ch,'budget')}SUG=null;$('#sugOut').hidden=true;confetti();if(nx){renderBudget();return}toast('New budget applied');logEntry('applied a suggested budget');
     if(typeof offerUndo==='function')offerUndo('Budget updated',()=>write('app/settings',prev,true));renderBudget()}catch(err){}
 });
-function renderCats(){
-  const st=S.settings||{},cb=st.catBudgets||{},s=txStats(),k=todayStr().slice(0,7),spent={};
-  spendTx(k).forEach(t=>{spent[t.cat]=(spent[t.cat]||0)+(+t.amt||0)});
-  $('#catList').innerHTML=FLEXCATS.map(c=>`<div class="catrow"><span class="sw" style="background:${CCOL[c]}"></span><span>${esc(catName(c))}<div class="small muted">${s.avg[c]?'avg '+esc($m(s.avg[c]))+'/mo · ':''}this month ${esc($m(spent[c]||0))}</div></span><input type="number" step="any" inputmode="decimal" data-cb="${esc(c)}" value="${cb[c]??''}" placeholder="No limit" aria-label="${esc(c)} limit"></div>`).join('');
-  catLeftPill();
-}
-function catLeftPill(){const b=budgetNums(),tot=$$('[data-cb]').reduce((a,i)=>a+(+i.value||0),0),left=b.afterReq-tot;$('#catLeft').textContent=`Limits ${$m(tot)}/mo · leaves ${left<0?'−':''}${$m(Math.abs(left))} for goal transfers`;$('#catLeft').className='pill '+(left<0?'p-r':left<b.plan?'p-y':'p-g')}
-$('#catList').addEventListener('input',catLeftPill);
-$('#saveCats').addEventListener('click',async e=>{e.currentTarget.blur();return saveAllBudget();const cb={};$$('[data-cb]').forEach(i=>{if(i.value!=='')cb[i.dataset.cb]=+i.value||0});try{const w=await saveBudgetChange({catBudgets:cb});if(!w)return;if(w==='now')toast('Limits saved');logEntry('updated category limits')}catch(e){}});
+let CATMORE=false;
+function renderCats(){const el=$('#catList');if(!el)return;const cb=S.settings?.catBudgets||{},s=txStats(),k=curMonth(),spent={};spendTx(k).forEach(t=>{spent[t.cat]=(spent[t.cat]||0)+(+t.amt||0)});
+  const us=c=>s.avg[c]?`usually ${esc($m(s.avg[c]))}`:'',on=FLEXCATS.filter(c=>+cb[c]>0),off=FLEXCATS.filter(c=>!(+cb[c]>0)).sort((x,y)=>(s.avg[y]||0)-(s.avg[x]||0)),show=CATMORE?off:off.slice(0,on.length?3:6),oth=[...new Set(CATS)].filter(c=>!FLEXCATS.includes(c)&&!CATLOCK.has(c)&&!NODBL.has(c));
+  el.innerHTML=on.map(c=>{const v=spent[c]||0,L=+cb[c],p=v/L;return `<button type="button" class="fl-r lm" data-cb="${esc(c)}"><span class="lm-t"><span><span class="dot-c" style="background:${CCOL[c]}"></span><b>${esc(catName(c))}</b></span><span class="fl-v"><span class="num">${esc($m(L))}</span> <i aria-hidden="true">›</i></span></span><span class="lm-b"><i style="width:${Math.min(100,Math.max(0,p*100)).toFixed(1)}%;background:${p>1?'#ff5d73':p>.8?'#ffb703':'#3fbf5f'}"></i></span><span class="small muted">${esc($m(v))} so far${p>1?`, ${esc($m(v-L))} over`:''}${us(c)?' · '+us(c):''}</span></button>`}).join('')
+   +(off.length?`<h3 class="fl-h">${on.length?'No limit yet':'Set a limit'}</h3>${show.map(c=>`<button type="button" class="fl-r" data-cb="${esc(c)}"><span><span class="dot-c" style="background:${CCOL[c]}"></span>${esc(catName(c))}${us(c)?` <span class="muted" style="font-size:var(--fm,13px)">${us(c)}</span>`:''}</span><span class="fl-g">Set</span></button>`).join('')}${off.length>show.length||CATMORE?`<button type="button" class="fl-r" data-catmore><span class="fl-g">${CATMORE?'Show fewer':`${off.length-show.length} more`}</span></button>`:''}`:'')
+   +(oth.length?`<details class="acc fl-m" data-acck="catoth" ${openAcc.has('catoth')?'open':''}><summary><span>Rename other categories</span>${CHEV}</summary><div>${oth.map(c=>`<button type="button" class="fl-r" data-cb="${esc(c)}"><span>${esc(catName(c))}</span><span class="fl-g">Rename</span></button>`).join('')}</div></details>`:'');
+  const cand=usualList(s),u=$('#catUse');u.innerHTML=cand.length?`<div style="margin-top:12px"><button type="button" class="go" id="catUsual" style="width:100%">Use my usual spending</button><p class="small muted" style="margin:6px 0 0">Fills in ${cand.length===1?'the one without a limit':`the ${cand.length} without a limit`}. You check it before it saves.</p></div>`:!s.count?'<p class="small muted" style="margin:10px 0 0">Add a statement and the app can fill these in from what you usually spend.</p>':'';
+  catLeftPill()}
+function catLeftPill(){const e=$('#catLeft');if(!e)return;const b=budgetNums(),left=b.afterReq-b.limits;e.textContent=`Limits ${$m(b.limits)}/mo · leaves ${left<0?'−':''}${$m(Math.abs(left))} for goal transfers`;e.className='pill '+(left<0?'p-r':left<b.plan?'p-y':'p-g')}
+/* what someone usually spends, rounded up to the next $10, for categories with no limit */
+function usualList(s=txStats()){const cb=S.settings?.catBudgets||{};return FLEXCATS.filter(c=>!NODBL.has(c)&&!(+cb[c]>0)&&s.avg[c]>=5).map(c=>({c,avg:s.avg[c],v:Math.ceil(s.avg[c]/10)*10})).sort((x,y)=>y.v-x.v)}
+let USE=null,USEW='now';
+function openUse(){if(S.canWrite===false){toast('You have view-only access');return}USE=usualList().map(x=>({...x,on:true}));USEW='now';if(!USE.length)return;drawUse();const d=$('#useDlg');if(!d.open)d.showModal()}
+function drawUse(){const d=sheetDlg('useDlg','usT'),s=txStats(),on=USE.filter(x=>x.on),cb={...(S.settings?.catBudgets||{}),...Object.fromEntries(on.map(x=>[x.c,x.v]))},n0=previewNums({}),n1=previewNums({catBudgets:cb}),f=x=>(x<0?'−':'')+$m(Math.abs(x)),sc=d.querySelector('.dlg')?.scrollTop||0;
+  d.innerHTML=`<div class="dlg"><div class="row" style="flex-wrap:nowrap"><h2 id="usT">Limits from your usual spending</h2><button type="button" class="linkbtn" data-usx>Close</button></div><p class="small muted" style="margin:2px 0 8px">${s.partial?'Based on this month so far':`Your average over ${s.months.length===1?'one month':s.months.length+' months'}`}, rounded up. Untick any you don't want.</p>
+  <form id="useForm"><div>${USE.map((x,i)=>`<label class="us-r"><input type="checkbox" data-usi="${i}" ${x.on?'checked':''}><span>${esc(catName(x.c))}<span class="small muted" style="display:block">usually ${esc($m(x.avg))}</span></span><b class="num">${esc($m(x.v))}</b></label>`).join('')}</div>${whenHTML(USEW)}<div class="ad-box"><b>After you save</b><div class="row"><span>Spending each month</span><span>${esc(f(n0.flexBudget))} → <b>${esc(f(n1.flexBudget))}</b></span></div>${n1.useLimits?`<div class="row"><span>${n1.goalGap<0?'More planned than comes in':'Not assigned yet'}</span><b>${esc($m(Math.abs(n1.goalGap)))}</b></div>`:''}</div><button type="submit" class="go" ${on.length?'':'disabled'}>${on.length?`Save ${on.length} limit${on.length===1?'':'s'}`:'Tick at least one'}</button></form></div>`;d.querySelector('.dlg').scrollTop=sc}
+document.addEventListener('click',e=>{const q=s=>e.target.closest?.(s);let x;if(q('#catUsual')){openUse();return}if(q('[data-usx]')||e.target.id==='useDlg'){$('#useDlg')?.close();return}if(q('[data-catmore]')){CATMORE=!CATMORE;renderCats();return}if(x=q('#catList [data-cb]'))openCat(x.dataset.cb,'budget')});
+document.addEventListener('change',e=>{const i=e.target.dataset?.usi;if(i!=null&&USE){USE[+i].on=e.target.checked;drawUse();$(`[data-usi="${i}"]`)?.focus()}});
+document.addEventListener('submit',async e=>{if(e.target.id!=='useForm')return;e.preventDefault();const L=USE.filter(x=>x.on),b=$('#useForm .go');b.disabled=true;try{await budgetOp('catBudgets',o=>({...(o||{}),...Object.fromEntries(L.map(x=>[x.c,x.v]))}),inSetup()?'now':USEW);$('#useDlg').close();if(USEW==='now')toast(`${L.length} limit${L.length===1?'':'s'} saved`);logEntry('updated category limits').catch(()=>{})}catch(x){b.disabled=false;toast('Could not save. Try again')}});
 function limitBar(c,v,k){const L=(k?budgetFor(k):S.settings)?.catBudgets?.[c];if(!L)return'';const p=v/L;return `<div class="lim"><div class="meter"><i style="width:${Math.min(100,p*100).toFixed(1)}%;background:${p>1?'#ff5d73':p>.8?'#ffb703':'#3fbf5f'}"></i></div><div class="small muted">${esc($m(v))} of ${esc($m(L))}${p>1?' · over by '+esc($m(v-L)):' · '+esc($m(L-v))+' left'}</div></div>`}
 function renderWatch(){
   const cb=S.settings?.catBudgets||{},k=todayStr().slice(0,7),spent={};spendTx(k).forEach(t=>{spent[t.cat]=(spent[t.cat]||0)+(+t.amt||0)});
@@ -5198,7 +5254,7 @@ function renderFirstDay(){try{renderStartCard()}catch(e){console.warn(e)}const s
   const tl=$('#trackLine');if(tl){tl.hidden=!su;if(su)tl.innerHTML=`Tracking: ${esc(TRACKS[tr][1])} · <button type="button" class="gs-go" data-trackopen>Change</button>`}}
 document.addEventListener('click',e=>{const t=e.target.closest?.('[data-gs],[data-gx],[data-bill],[data-billclose],#billsSave,[data-limclose],#limitsSave,[data-track],[data-trackopen],[data-trackclose],#logBigBtn');if(!t)return;
   const gs=t.dataset.gs,gx=t.dataset.gx;
-  if(gs==='pay')return goTo('#budget','#incPeople',x=>x.querySelector('input')?.focus());
+  if(gs==='pay')return goTo('#budget','#incPeople',()=>openBud('inc:'+(CORP?corpRevKey():PK().find(k=>!(+S.settings?.income?.[k]>0))||PK()[0])));
   if(gs==='bills')return openBills();if(gs==='debts')return openDebtDialog(null);if(gs==='nodebts')return setupSet({noDebts:true});if(gs==='limits')return openLimits();
   if(gx==='stmt')return void(location.hash='#import');if(gx==='invite')return goTo('#budget','#hhCard');if(gx==='goal')return goTo('#plan','#goals');
   if(gx==='corp')return goTo('#budget','#pplCard',()=>{renderPeopleCard(true);const a=$('#coAdd');if(a)a.open=true});if(gx==='share')return goTo('#invest','#esopCard');
@@ -5617,8 +5673,7 @@ const CORP_TEXT=[['#v-budget > p.muted','Expected monthly revenue and fixed busi
 let corpTextDone=false;
 const CORP_STEPS=[['Gather every bank and card statement','For each overdue year.'],['Bring the books up to date','Sort income and expenses for each year.'],['Accountant prepares financial statements','One set per year.'],['File any overdue HST returns','If the corporation is registered.'],['File each overdue T2, oldest first','Plus any provincial annual return.'],['Issue T4/T5 slips','For any salary or dividends the corporation paid.'],['Pay, or set up a payment plan with CRA','Pay what you can as each assessment arrives.'],['Keep everything for 6 years','Statements, receipts, returns and the minute book.']];
 function applyCorpText(){if(!CORP||corpTextDone)return;corpTextDone=true;for(const [sel,t] of CORP_TEXT){const e=$(sel);if(!e)continue;if(e.children.length&&e.firstChild?.nodeType===3)e.firstChild.textContent=t+' ';else if(!e.children.length)e.textContent=t}
-  const inc=$('#v-budget details summary span');if(inc)inc.textContent='Expected revenue & fixed costs';
-  $$('#v-budget h3').forEach(h=>{if(h.textContent==='Fixed bills')h.textContent='Fixed business costs'});$('#addFixed')&&($('#addFixed').textContent='Add a cost');
+  
   $$('#v-budget p.small.muted').forEach(p=>{if(/Set aside first/.test(p.textContent))p.textContent='Set aside from profit each month, after costs and tax.'});
   {const l=$('#ladderCard>summary>span');if(l)l.textContent="Where the corporation's money goes next";const a=$('[data-sf="inv-profile"]>summary');if(a)a.textContent="The corporation's investor profile";const b=$('[data-sf="inv-buckets"]>summary');if(b)b.textContent='Each bucket gets its own strategy';
    const bl=document.querySelector('#v-settings a[href="#budget"] .small');if(bl)bl.textContent='Expected revenue, costs and category limits';const sl=$('#slipsCard>summary>span');if(sl)sl.textContent='Corporate documents';const ss=$('#slipsCard>summary .acc-s');if(ss)ss.textContent='T2, financial statements, HST and more';const sh=$('#slipExpected')?.previousElementSibling;if(sh)sh.textContent='Documents you should have';
@@ -6052,7 +6107,7 @@ document.addEventListener('click',async e=>{const a=e.target.closest('[data-rapp
   const ready=k=>{got.add(k);if(need.every(n=>got.has(n))&&!S.loaded){S.loaded=true;clearTimeout(timer);if(S.canWrite)status('');if(CORP)corpSetup().catch(()=>{});else if(!S.settings)status('Your plan hasn\'t been set up yet.');route()}else if(S.loaded)render()};
   const err=e=>{if(e?.code==='revoked')status('Access to this page changed.');else status('Lost connection to your data. Reload to try again.')};
   db.doc('app/esopwho').onSnapshot(d=>{S.esopwho=d.exists?d.data():{};if(S.loaded&&/^#(invest|research)$/.test(location.hash))renderEsop()},()=>{});
-  db.doc('app/settings').onSnapshot(s=>{const keep=budgetDirty&&!budgetSaving&&S.settings?{income:S.settings.income,fixed:S.settings.fixed,plan:S.settings.plan}:null;S.settings=s.exists?JSON.parse(JSON.stringify(s.data())):null;if(keep&&S.settings)Object.assign(S.settings,keep);S.savedSettings=s.exists?JSON.parse(JSON.stringify(s.data())):null;if(!document.activeElement?.closest?.('#v-budget,#v-settings')||!S.loaded)ready('settings');else renderMath()},err);
+  db.doc('app/settings').onSnapshot(s=>{S.settings=s.exists?JSON.parse(JSON.stringify(s.data())):null;S.savedSettings=s.exists?JSON.parse(JSON.stringify(s.data())):null;if(!document.activeElement?.closest?.('#v-settings')||!S.loaded)ready('settings');else renderMath()},err);
   db.doc('app/coach').onSnapshot(s=>{S.coach=s.exists?s.data():null;if(S.loaded)render()},()=>{});
   const col=(name,key,q)=>(q||db.collection(name)).onSnapshot(s=>{S[key]=s.docs.map(d=>({id:d.id,...d.data()}));ready(name)},err);
   db.collection('holdings').onSnapshot(s=>{S.holdings=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
