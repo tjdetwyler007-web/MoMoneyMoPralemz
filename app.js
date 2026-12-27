@@ -241,7 +241,38 @@ const SUBV={retirement:'plan'};
 /* which tab stays lit on each screen (Wealth holds accounts, investments and research) */
 const HTAB={todo:'today',best:'today',budget:'spending',retirement:'plan',accounts:'wealth',invest:'wealth',research:'wealth'};
 const MOREV=new Set(['coach','news','import','insurance']);
-function route(){placePages();buildHomeNav();let v=VIEWS.includes(location.hash.slice(1))?location.hash.slice(1):'today';if(CORP&&SUBV[v])v=SUBV[v];$$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));const tab=HTAB[v]||v;$$('#nav a,#nav #moreBtn').forEach(a=>a.classList.toggle('on',a.dataset.v===tab));$$('#morePanel a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));closeMore();render()}
+/* Where you have been. Every screen you open is one numbered step, kept with its scroll position, so "back" (the link on the page and
+   the phone's own back button) returns to the screen you came from, at the place you left it. */
+const PNAME={today:'Today',plan:'Plan',accounts:'Accounts',spending:'Spending',invest:'Investments',taxes:'Taxes',import:'Statements',news:'News',coach:'Warren',budget:'Budget setup',insurance:'Insurance',todo:'To do',retirement:'Retirement',research:'Research',wealth:'Wealth',settings:'Settings',best:'Best next dollar',wins:'Wins'};
+const PUP={todo:'today',best:'today',wins:'today',retirement:'plan',accounts:'wealth',invest:'wealth',research:'wealth',budget:'spending',coach:'today',news:'today',import:'today',insurance:'today',settings:'today',taxes:'today'};
+const ROOTS=new Set(['today','spending','plan','wealth']);
+let TR=(()=>{try{return JSON.parse(sessionStorage.getItem('omp-trail')||'[]')||[]}catch(e){return []}})(),TN=-1,byTab=false,navHold=false;
+const trSave=()=>{try{sessionStorage.setItem('omp-trail',JSON.stringify(TR))}catch(e){}};
+const pageOf=()=>{let v=location.hash.slice(1);v=VIEWS.includes(v)?v:'today';return CORP&&SUBV[v]?SUBV[v]:v};
+try{history.scrollRestoration='manual'}catch(e){}
+const jumpY=y=>window.scrollTo({top:y,behavior:'instant'});
+let yT=0;function restoreY(y){clearTimeout(yT);jumpY(y);let k=0;const again=()=>{if(k++>14||Math.abs(scrollY-y)<3)return;jumpY(y);yT=setTimeout(again,120)};if(y>0)yT=setTimeout(again,60)}
+for(const ev of ['wheel','touchstart','keydown'])addEventListener(ev,()=>clearTimeout(yT),{passive:true});
+addEventListener('scroll',()=>{if(TN>=0&&TR[TN]&&TR[TN].v===pageOf())TR[TN].y=Math.round(scrollY)},{passive:true});addEventListener('pagehide',trSave);
+/* a step we have not numbered yet is a new one; a numbered one means back or forward */
+function trailStep(v){const n=history.state?.n;if(Number.isInteger(n)&&TR[n]){const same=n===TN;TN=n;if(TR[n].v!==v)TR[n]={...TR[n],v,y:0};return same?null:TR[n].y||0}
+  const old=TR[TN<0?TR.length-1:TN];TN=(TN<0?TR.length-1:TN)+1;TR=TR.slice(0,TN);
+  TR[TN]={v,y:0,p:PROFILE,tab:v==='retirement'?(old&&old.p===PROFILE&&old.tab==='wealth'?'wealth':'plan'):HTAB[v]||v,root:byTab};history.replaceState({...(history.state||{}),n:TN},'');trSave();return 0}
+const cameFrom=()=>{const p=TR[TN-1];return p&&p.p===PROFILE&&!(TR[TN]||{}).root?p:null};
+function drawBack(v){const s=$('#v-'+v);if(!s)return;let b=s.querySelector('.backlink');const p=cameFrom(),to=p&&p.v!==v?p.v:ROOTS.has(v)||(TR[TN]||{}).root?'':PUP[v]&&(CORP&&SUBV[PUP[v]]||PUP[v]);
+  if(!to){if(b)b.hidden=true;return}if(!b){b=document.createElement('a');b.className='backlink';s.prepend(b)}b.hidden=false;b.href='#'+to;b.textContent='‹ '+PNAME[to];b.setAttribute('aria-label','Back to '+PNAME[to]);b.dataset.trail=p&&p.v===to?'1':''}
+/* go somewhere without adding a step: the two halves of Spending, and pages a planned corporation does not have */
+function navSwap(v){const i=TN;history.replaceState(i>=0?{n:i}:null,'','#'+v);if(TR[i])TR[i]={...TR[i],v,y:0,tab:HTAB[v]||v};TN=-2;route()}
+document.addEventListener('click',e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey)return;const t=e.target,b=t.closest?.('.backlink');if(b){if(b.dataset.trail){e.preventDefault();history.back()}return}
+  const seg=t.closest?.('#v-spending>.seg a,#v-budget>.seg a,.view>nav.seg a[href="#spending"],.view>nav.seg a[href="#budget"]');if(seg&&/^#(spending|budget)$/.test(seg.getAttribute('href'))){e.preventDefault();const v=seg.getAttribute('href').slice(1);if(v!==pageOf())navSwap(v);return}
+  const n=t.closest?.('#nav a[href^="#"]');if(n){if(n.getAttribute('href')==='#'+pageOf()){e.preventDefault();window.scrollTo({top:0,behavior:'smooth'});return}byTab=true;setTimeout(()=>byTab=false,400)}});
+/* the phone's back button: closes an open sheet or menu first; across profiles it returns to the profile you were in */
+addEventListener('popstate',()=>{const n=history.state?.n,back=Number.isInteger(n)&&TR[n]&&TN>=0;if(navHold)return;
+  if(back&&n!==TN){const D=[...document.querySelectorAll('dialog[open]')],menu=$('#morePanel')&&!$('#morePanel').hidden;if(D.length||menu){navHold=true;const d=n-TN;if(menu)closeMore();const top=D.at(-1);if(top&&top.dispatchEvent(new Event('cancel',{cancelable:true}))&&top.open)top.close();history.go(-d);setTimeout(()=>navHold=false,350);return}
+    if(TR[n].p&&TR[n].p!==PROFILE){navHold=true;trSave();try{localStorage.setItem('omp-profile',TR[n].p)}catch(e){}location.reload()}}});
+function route(){if(navHold)return;placePages();buildHomeNav();const v=pageOf(),re=TN===-2;let y;if(re){TN=history.state?.n??-1;y=0}else y=trailStep(v);byTab=false;
+  $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));const tab=(TR[TN]||{}).tab||HTAB[v]||v;$$('#nav a,#nav #moreBtn').forEach(a=>{const on=a.dataset.v===tab;a.classList.toggle('on',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});$$('#morePanel a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
+  closeMore();drawBack(v);render();if(y!=null)restoreY(y)}
 /* ---------- which pages to show ----------
    Household pages start from the setup answers ("What applies to you?"). A page always shows once it holds data, and any page can be
    switched on or off under Budget setup → Pages. Households set up before these questions existed keep every page. */
@@ -488,7 +519,7 @@ function render(){
   try{applyPages()}catch(e){console.warn(e)}
   renderLevel();try{renderDataCard()}catch(e){}try{renderProfileUI();syncStanding()}catch(e){console.warn(e)}try{sendRuleBase()}catch(e){}setTimeout(()=>{try{applyWFold();applySubfolds();buildJump();vsAll()}catch(e){console.warn(e)}},0);
   let v=(location.hash.slice(1))||'today';if(CORP&&SUBV[v])v=SUBV[v];
-  if(LITE&&!['today','plan'].includes(v)){location.hash='#today';return}
+  if(LITE&&!['today','plan'].includes(v)){navSwap('today');return}
   if(v==='today'||!VIEWS.includes(v)) {renderToday();if(CORP)try{renderCorpToday()}catch(e){console.warn(e)}}
   else if(v==='plan') {renderPlan();try{if(CORP){renderOpps();renderCorpFlow();renderCorpRoad()}else{renderRetire();const rl=$('#retLine');if(rl)rl.textContent=$('#sumRet')?.textContent||''}}catch(e){console.warn(e)}try{renderRules()}catch(e){console.warn(e)}}
   else if(v==='retirement'&&!CORP) {try{renderRetire()}catch(e){console.warn(e)}}
@@ -2975,18 +3006,18 @@ function renderWealth(){const el=$('#wealthBody');if(!el)return;const eq=CORP?co
   const ch=base?Math.round(n.nw-(+base.nw||0)):null,neg=v=>(v<0?'−':'')+$m(Math.abs(v)),NW=eq?eq.eq:n.nw,NL=CORP?'Corp equity':'Net worth',pts=P.slice(-180).filter(p=>p.id!==todayStr()).map(p=>[p.id,+p.nw||0]).concat([[todayStr(),n.nw]]);
   let spark='';if(has&&pts.length>2){const v=pts.map(p=>p[1]),mx=Math.max(...v),mn=Math.min(...v),t0=+new Date(pts[0][0]),t1=+new Date(pts.at(-1)[0]),r=(mx-mn)||1;spark=`<svg viewBox="0 0 320 52" preserveAspectRatio="none" role="img" aria-label="Net worth from ${esc(D(pts[0][0]))} to today"><path d="${pts.map(([d,y],i)=>`${i?'L':'M'}${(3+(+new Date(d)-t0)/((t1-t0)||1)*314).toFixed(1)},${(46-(y-mn)/r*40).toFixed(1)}`).join('')}" fill="none" stroke="#c5fa54" stroke-width="3" vector-effect="non-scaling-stroke" stroke-linecap="round" stroke-linejoin="round"/></svg><div class="w-x"><span>${esc(D(pts[0][0]))}</span><span>Today</span></div>`}
   const ic=idleCash(),buf=cashBuffer(),nd=S.debts.filter(d=>(+d.balance||0)>0).length;
-  const card=(h,t,v,s)=>`<a class="card w-c" href="${h}"><span class="w-t"><b>${t}</b><i aria-hidden="true">›</i></span><span class="num w-v">${v}</span><small>${s}</small></a>`,add=(t,s,id,l)=>`<div class="card w-c"><span class="w-t"><b>${t}</b></span><small>${s}</small><button type="button" class="ghost" data-wadd="${id}">${l}</button></div>`;
+  const card=(h,t,v,s,go)=>`<a class="card w-c" href="${h}" ${go?`data-wgo="${go}"`:''}><span class="w-t"><b>${t}</b><i aria-hidden="true">›</i></span><span class="num w-v">${v}</span><small>${s}</small></a>`,add=(t,s,id,l)=>`<div class="card w-c"><span class="w-t"><b>${t}</b></span><small>${s}</small><button type="button" class="ghost" data-wadd="${id}">${l}</button></div>`;
   el.innerHTML=`<div class="w-head">${!has?`<div>${NL}</div><div class="w-big">—</div><p>Add an account, an investment or a debt to see where ${CORP?'the corporation stands':'you stand'}.</p>`:ch==null?`<div>${NL}</div><div class="w-big">${esc(neg(NW))}</div><p>${CORP?'What the corporation owns minus what it owes':'What you own minus what you owe'}. The monthly change shows after a week.</p>`:
     `<div>${ch>0?'Up':ch<0?'Down':'No change'} ${base.id<ms?'this month':'since '+esc(D(base.id))}</div><div class="w-big${ch>0?' up':''}">${ch>0?'+':ch<0?'−':''}${esc($m(Math.abs(ch)))}</div><p>${NL}: <b>${esc(neg(NW))}</b>. Adding an account or a debt changes this too.</p>`}${spark}</div>
    <div class="w-grid">${S.accounts.length?card('#accounts','Cash',esc($m(n.cash)),`${S.accounts.length} account${S.accounts.length===1?'':'s'} · ${ic.excess>100?`${esc($m(ic.excess))} above your ${esc($m(buf))} buffer`:`${esc($m(buf))} buffer`}`):add('Cash',CORP?'The corporation\'s bank accounts':'Your bank accounts and savings','acctAdd','Add an account')}
    ${n.inv||S.holdings.length||S.esop.length?card('#invest','Investments',esc($m(n.inv)),`${S.holdings.length} holding${S.holdings.length===1?'':'s'}${n.unvested?` · ${esc($m(n.unvested))} more in shares not yours yet`:''}`):add('Investments',CORP?'Investments held inside the corporation':'A TFSA, RRSP, FHSA or shares from work','hAdd','Add an investment')}
-   ${n.pen||n.dbYr?card('#retirement','Pension',esc(n.pen?$m(n.pen):$m(n.dbYr)+' a year'),n.pen?(n.dbYr?`plus a promised ${esc($m(n.dbYr))} a year`:'counted in your net worth'):'promised at retirement, not counted in net worth'):''}
-   ${nd?card('#plan',CORP?'What it owes':'What you owe',esc($m(n.debt)),`${nd} debt${nd===1?'':'s'} · opens your payoff plan`):add(CORP?'What it owes':'What you owe',CORP?'CRA, loans and cards':'Cards, loans and lines of credit','acctAddDebt','Add a debt')}
-   ${CORP?(()=>{const s=eq.sh;return card('#accounts','Shareholder loan',esc($m(s.youOwe||s.owedToYou||0)),s.youOwe?'you owe the corporation':s.owedToYou?'the corporation owes you':'nothing owing either way')})():''}</div>
+   ${n.pen||n.dbYr?card('#retirement','Pension',esc(n.pen?$m(n.pen):$m(n.dbYr)+' a year'),n.pen?(n.dbYr?`plus a promised ${esc($m(n.dbYr))} a year`:'counted in your net worth'):'promised at retirement, not counted in net worth','[data-acck=retpen]'):''}
+   ${nd?card('#plan',CORP?'What it owes':'What you owe',esc($m(n.debt)),`${nd} debt${nd===1?'':'s'} · opens your payoff plan`,'#debtCards'):add(CORP?'What it owes':'What you owe',CORP?'CRA, loans and cards':'Cards, loans and lines of credit','acctAddDebt','Add a debt')}
+   ${CORP?(()=>{const s=eq.sh;return card('#accounts','Shareholder loan',esc($m(s.youOwe||s.owedToYou||0)),s.youOwe?'you owe the corporation':s.owedToYou?'the corporation owes you':'nothing owing either way','#corpSHL')})():''}</div>
    ${has?`<div class="w-add"><span class="small muted">Add</span>${S.accounts.length?'<button type="button" class="linkbtn" data-wadd="acctAdd">Account</button>':''}${n.inv||S.holdings.length?'<button type="button" class="linkbtn" data-wadd="hAdd">Investment</button>':''}${nd?'<button type="button" class="linkbtn" data-wadd="acctAddDebt">Debt</button>':''}</div>`:''}
    <a class="card linkrow" href="#research"><span><b>Research</b><span class="small muted">Check a stock or fund, ${CORP?'the investor profile':'your investor profile'}, top investors</span></span><span aria-hidden="true">›</span></a>`;
   setTimeout(snapNW,300)}
-document.addEventListener('click',e=>{const b=e.target.closest?.('[data-wadd]');if(!b)return;const id=b.dataset.wadd;if(id==='hAdd')goTo('#invest','#holdCard',()=>setTimeout(()=>$('#hAdd')?.click(),50));else $('#'+id)?.click()});
+document.addEventListener('click',e=>{const g=e.target.closest?.('[data-wgo]');if(g){e.preventDefault();goTo(g.getAttribute('href'),g.dataset.wgo);return}const b=e.target.closest?.('[data-wadd]');if(!b)return;const id=b.dataset.wadd;if(id==='hAdd')goTo('#invest','#holdCard',()=>setTimeout(()=>$('#hAdd')?.click(),50));else $('#'+id)?.click()});
 function renderNWCard(){const n=netWorth();const e=$('#nwToday');if(!e)return;e.textContent=(n.nw<0?'−':'')+$m(Math.abs(n.nw));$('#nwTodaySub').textContent=`${$m(n.cash)} cash + ${$m(n.inv)} invested${n.pen?' + '+$m(n.pen)+' pensions':''} − ${$m(n.debt)} debt${n.unvested?` · plus ${$m(n.unvested)} unvested shares not counted yet`:''}`;nwChart($('#nwSpark'),true);nwro.observe($('#nwSpark'))}
 /* account linked to a goal keeps the goal current */
 async function syncGoalFromAccounts(goalId){if(!goalId)return;const g=S.goals.find(x=>x.id===goalId);if(!g)return;const sum=S.accounts.filter(a=>a.linkGoal===goalId).reduce((s,a)=>s+(+a.balance||0),0);if(Math.round(sum)!==Math.round(+g.current||0)){try{await write('goals/'+goalId,{current:Math.round(sum*100)/100},true)}catch(e){}}}
@@ -5211,7 +5242,9 @@ const PROF_KINDS={consulting:{label:'Consulting or services company (CCPC)',icon
 /* corporations are whatever app/profiles lists (each has a name and an owner); ids are opaque storage keys */
 const CORPIDS=()=>Object.entries(S.profiles||{}).filter(([id,m])=>id!=='home'&&m&&typeof m==='object'&&m.name&&!m.removed).map(([id])=>id);
 const profMeta=id=>{if(id==='home')return {name:'Household',icon:'🏠'};const m=(S.profiles||{})[id]||{};return {kind:'consulting',status:'inactive',yearEnd:'12-31',hst:'none',...m,owner:m.owner||A1,name:m.name||'Corporation',icon:(PROF_KINDS[m.kind]||PROF_KINDS.consulting).icon}};
-function switchProfile(id){if(id===PROFILE)return;if(id!=='home'&&!CORPIDS().includes(id))return;try{localStorage.setItem('omp-profile',id)}catch(e){}location.hash='#today';location.reload()}
+function switchProfile(id){if(id===PROFILE)return;if(id!=='home'&&!CORPIDS().includes(id))return;let to='today';try{if(PROFILE==='home')sessionStorage.setItem('omp-homeat',pageOf());else if(id==='home')to=sessionStorage.getItem('omp-homeat')||'today';localStorage.setItem('omp-profile',id)}catch(e){}
+  /* back to the household returns to the page you left it on; opening a corporation starts at its Today */
+  trSave();navHold=true;history.pushState(null,'','#'+to);location.reload()}
 const CORP_DEFAULTS=id=>({income:{revenue:0},corp:true,
   fixed:[['Accounting & bookkeeping',0],['Software & subscriptions',0],['Phone & internet (business share)',0],['Insurance (liability / professional)',0],['Bank fees',0]].map(([name,amount])=>({id:uid(),name,amount})),
   plan:[{id:'attack',name:'Extra to CRA & business debt',amount:0},{id:'emergency',name:'Operating reserve',amount:0},{id:'house',name:'Opportunity fund',amount:0},{id:'invest',name:'Corporate investing',amount:0}],
@@ -5322,7 +5355,7 @@ function renderProfileUI(){const P=profMeta(PROFILE);document.body.classList.tog
   strip.hidden=!CORP;if(CORP&&S.profilesLoaded&&!CORPIDS().includes(PROFILE)){switchProfile('home');return}if(CORP)strip.innerHTML=`<span>${P.icon} <b>${esc(P.name)}</b> <span class="muted small">${esc({inactive:'inactive',planned:'planned'+(P.startYear?' for '+P.startYear:''),active:'active'}[P.status]||'')}</span></span><button type="button" class="ghost" data-prof="home" style="min-height:30px;padding:2px 12px">🏠 Back to Household</button>`;
   let box=$('#profSwitch');if(!box){box=document.createElement('div');box.id='profSwitch';$('#morePanel')?.prepend(box)}
   box.innerHTML=CORPIDS().length||CORP?`<b class="ps-h">Switch to</b>`+['home',...CORPIDS()].map(id=>{const m=profMeta(id),on=id===PROFILE,inf=CORPINFO[id],sub=id==='home'?(CORP?'Your shared money':PK().map(pname).join(' and ')):[{inactive:'Inactive',planned:'Planned',active:'Active'}[m.status]||'Not set up',inf?'cash '+$m(inf.cash):'',inf?.cra?'owes CRA '+$m(inf.cra):''].filter(Boolean).join(' · ');return `<button type="button" data-prof="${esc(id)}" class="ps${on?' on':''}"${on?' aria-current="true"':''}><span class="ps-i">${m.icon}</span><span><b>${esc(m.name)}</b><small>${esc(sub)}</small></span><span class="ps-g">${on?'✓':'Open'}</span></button>`}).join('')+(S.canWrite&&!CORP?`<button type="button" id="corpAddOpen" class="linkbtn">+ Add a corporation</button>`:''):(S.canWrite?`<button type="button" id="corpAddOpen" class="linkbtn">+ Add a corporation</button>`:'');
-  document.title=CORP?`${P.name} · CTRL + Fin`:'CTRL + Fin';
+  document.title=`${PNAME[pageOf()]} · ${CORP?P.name:'CTRL + Fin'}`;
   const rc=$('#retCard');if(rc)rc.hidden=CORP;const oc=$('#oppCard');if(oc)oc.hidden=!CORP;const ct=$('#corpToday');if(ct)ct.hidden=!CORP;const cx=$('#corpTax');if(cx)cx.hidden=!CORP;const cp=$('#corpPassive');if(cp)cp.hidden=!CORP;
   if(CORP){taxWho='Corporation';const tw=$('#taxWho');if(tw)tw.hidden=true}}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-prof]');if(b){e.preventDefault();if(b.dataset.prof===PROFILE)closeMore();switchProfile(b.dataset.prof)}});
@@ -5545,7 +5578,7 @@ const perMo=v=>$m(v)+'/mo';
 function renderOpps(){const el=$('#oppBody');if(!el||!CORP)return;const pr=oppPrefs(),L=(S.opps||[]).filter(o=>!o.hidden).map(o=>({...o,_s:oppScore(o,pr),_e:oppEntry(o)}));
   const by={best:(a,b)=>(b.star-a.star)||(b._s.score-a._s.score),profit:(a,b)=>(+b.profitTypical||-1)-(+a.profitTypical||-1),capital:(a,b)=>(+a.capitalLow||0)-(+b.capitalLow||0),effort:(a,b)=>(+a.hoursPerWeek||0)-(+b.hoursPerWeek||0),soonest:(a,b)=>a._e.ym<b._e.ym?-1:a._e.ym>b._e.ym?1:b._s.score-a._s.score}[oppSort]||((a,b)=>b._s.score-a._s.score);L.sort(by);
   const missing=L.filter(o=>!hasEarn(o)).length;
-  {const top=[...L].sort((a,b)=>(b.star-a.star)||(b._s.score-a._s.score))[0],oc=$('#oppCard');if(oc)oc.dataset.vskv=JSON.stringify(top?[[String(top.name||'Idea'),'top-ranked idea'],[(+top.profitTypical)?$m(+top.profitTypical)+'/yr':'—','estimated yearly profit']]:[])}
+  {const top=[...L].sort((a,b)=>(b.star-a.star)||(b._s.score-a._s.score))[0],oc=$('#oppCard');if(oc)oc.dataset.vskv=JSON.stringify(top?[[String(top.name||'Idea'),'top-ranked idea'],[(+top.profitTypical)?$m(+top.profitTypical)+'/mo':'—','typical monthly profit']]:[])}
   $('#sumOpp').textContent=L.length?`${L.length} ideas · ${L.filter(o=>o.star).length} shortlisted`:'ranked by money, effort, risk, payback, fit and profit';
   const st=S.standing;
   const card=(o,i)=>{const sc=o._s.score,col=sc>=70?'#3fbf5f':sc>=50?'#ffb703':'#ff5d73',pp=o._s.payback,at=hasEarn(o)?oppAfterTax(o):null,open=oppOpen.has(o.id);
@@ -5719,7 +5752,7 @@ function renderCorpMiles(){const el=$('#corpMiles');if(!el||!CORP||LITE)return;c
 document.addEventListener('change',e=>{const b=e.target.dataset?.book;if(!b)return;const k=e.target.dataset.bk;write('books/'+k,{[b]:e.target.checked},true).catch(()=>{})});
 /* Today */
 function renderCorpToday(){const el=$('#corpToday');if(!el||!CORP)return;const P=profMeta(PROFILE);
-  if(LITE){const R=corpRoadmap();el.innerHTML=`<div class="row"><h3 style="margin:0">${P.icon} ${esc(P.name)}</h3><span class="pill">planned for ~${esc(String(P.startYear||new Date().getFullYear()+1))}</span></div><p class="small muted" style="margin:6px 0 10px">Nothing to run yet. This is the plan for when the corporation starts. More pages switch on when it is set up (change its status in the Household profile, under Settings → People and corporations).</p><div class="steps">${roadHTML(R)}</div><p class="small" style="margin:10px 0 0"><a href="#plan">Business ideas for later →</a></p>`;return}
+  if(LITE){const R=corpRoadmap();el.innerHTML=`<div class="row"><h3 style="margin:0">${P.icon} ${esc(P.name)}</h3><span class="pill">planned for ~${esc(String(P.startYear||new Date().getFullYear()+1))}</span></div><p class="small muted" style="margin:6px 0 10px">Nothing to run yet. This is the plan for when the corporation starts. More pages switch on when it is set up (change its status in the Household profile, under Settings → People and corporations).</p><div class="steps">${roadHTML(R)}</div><p class="small" style="margin:10px 0 0"><a href="#plan" data-wgo="#oppCard">Business ideas for later →</a></p>`;return}
   const n=netWorth(),cra=S.debts.filter(d=>d.kind==='tax').reduce((a,d)=>a+(+d.balance||0),0),rw=corpRunway(),m=corpMonth(),eq=corpEquity(),sg=v=>(v<0?'−':'')+$m(Math.abs(v)),mo=rw.months;
   el.innerHTML=`<div class="lbl" style="font-weight:700;font-size:var(--fs,14px)">Cash in the corporation</div><div class="w-big">${S.accounts.length?$m(n.cash):'—'}</div>
    <p style="margin:2px 0 0">${!S.accounts.length?'<a href="#accounts">Add the corporate bank account</a> to see this.':mo==null?'<a href="#budget">Add monthly costs</a> to see how long it lasts.':`Covers ${mo>=99?'more than 8 years':mo>=24?`about ${Math.round(mo/12)} years`:`about ${Math.max(0,Math.round(mo))} month${Math.round(mo)===1?'':'s'}`} of costs at ${$m(rw.costs)} a month.`}${cra?` <b>${$m(cra)} is owed to CRA.</b>`:''}</p>
@@ -6274,7 +6307,7 @@ document.addEventListener('click',async e=>{const a=e.target.closest('[data-rapp
   RAWDB.doc('app/profiles').onSnapshot(s=>{S.profiles=s.exists?s.data():{};S.profilesLoaded=true;
     try{for(const id of CORPIDS())localStorage.setItem('omp-profmeta-'+id,JSON.stringify({status:profMeta(id).status}))}catch(e){}
     watchCorps();
-    if(CORP&&CORPIDS().includes(PROFILE)){const l=profMeta(PROFILE).status==='planned';if(l!==LITE){LITE=l;if(LITE&&!['today','plan'].includes((location.hash||'#today').slice(1)))location.hash='#today'}}
+    if(CORP&&CORPIDS().includes(PROFILE)){const l=profMeta(PROFILE).status==='planned';if(l!==LITE){LITE=l;if(LITE&&!['today','plan'].includes((location.hash||'#today').slice(1)))navSwap('today')}}
     if(S.loaded)render()},()=>{S.profilesLoaded=true});
   RAWDB.doc('app/people').onSnapshot(s=>{S.people=s.exists?s.data():null;S.peopleLoaded=true;fillPeopleUI();if(S.loaded){render();syncPeopleDoc()}},()=>{S.peopleLoaded=true});
   RAWDB.doc('app/standing').onSnapshot(s=>{S.standing=s.exists?s.data():null;if(S.loaded&&CORP)render()},()=>{});

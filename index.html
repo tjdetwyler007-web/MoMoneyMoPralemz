@@ -861,7 +861,7 @@ label:has(>input[type=checkbox]),label:has(>input[type=radio]){display:flex;alig
 /* the big Log a spend button opens the form, so the closed row isn't shown twice */
 #logBig:not([hidden]) ~ details:has(#quickAdd):not([open]){display:none}
 /* pages that hold sections moved out of Plan, Invest and Today */
-.backlink{display:inline-flex;align-items:center;min-height:44px;font-weight:700;font-size:var(--fs,14px);color:light-dark(#527900,#c5fa54);text-decoration:none}
+.backlink[hidden]{display:none!important}.backlink{display:inline-flex;align-items:center;min-height:44px;font-weight:700;font-size:var(--fs,14px);color:light-dark(#527900,#c5fa54);text-decoration:none}
 .pagelist{display:grid;gap:14px;margin-top:14px}.pagelist>*{margin:0!important}.pagelist.bare>details{background:none;border:0;box-shadow:none;padding:0}
 .pagelist>.pg-open>summary{pointer-events:none;padding-bottom:0!important}.pagelist>.pg-open>summary :is(.chev,.acc-s){display:none}.pagelist.bare>.pg-open>summary{display:none}.pagelist.bare>.pg-open>.acc-b{padding:0}
 .eng-more>summary{cursor:pointer;min-height:44px;display:flex;align-items:center;justify-content:space-between;font-weight:700;font-size:var(--fs,14px);margin-top:8px}.eng-more>summary::-webkit-details-marker{display:none}
@@ -919,7 +919,7 @@ dialog.sheet .dlg{display:block}dialog.sheet h2{font-size:var(--fe,20px);margin:
 body.corp :is(#corpToday,#corpPassive,#corpPL,#corpTax,#corpSHL){margin-bottom:14px}body.corp #v-taxes>.row{margin-bottom:12px}:is(#corpPL,#corpPL2,#corpTax,#corpPassive,.esop-top) .kv{display:flex!important;flex-direction:row!important;justify-content:space-between;gap:12px;align-items:baseline;padding:4px 0}:is(#corpPL,#corpTax) .kv b{white-space:nowrap}
 .esop-plans{margin-top:12px}#wMore{display:block;margin:8px auto 0;min-height:44px;font-weight:700}
 body.nowarren :is(#taxBtns,#invWarren,#wReports,#askBtn,#insWarren,#pvAI,[data-askabout],[data-sgask],[data-nwarren],#morePanel a[data-v=coach],#sugGo){display:none!important}
-/* ---------- 2026-12-26d: holdings and Check an investment ---------- */
+/* ---------- 2026-12-27a: holdings and Check an investment ---------- */
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.ck-row{display:flex!important;align-items:center;padding:0!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:none!important;margin:0!important}.ck-row .fl-r{border-top:0!important;padding-left:0!important;flex:1;min-width:0}
 .inv-g{display:flex;flex-direction:column;gap:16px}.inv-g>*,.inv-l>*{min-width:0;margin:0!important}.inv-l{display:contents}#invOverview{order:1!important}.inv-g>div:not(.inv-l){order:2!important}#mixCard{order:3!important}@media(min-width:1000px){.inv-g{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);align-items:start}.inv-l{display:grid;gap:16px;align-content:start}}#gTiles .ghost,#chkOut .ad-2 .ghost,#hvDlg .ghost{border:1px solid light-dark(#8a9184,#5d6458)!important}#chkClose{white-space:nowrap;width:auto!important;flex:none}
 .gb-r{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:var(--fb,15px)}.gb-r b{white-space:nowrap}.fl .pos,.hgroup .pos,.hv-l .pos{color:light-dark(#1f7a38,#5fd17f)}.fl .neg,.hgroup .neg{color:light-dark(#b3122f,#ff8a98)}
@@ -1311,7 +1311,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 
 <!-- IMPORT -->
 <section class="view" id="v-import">
-  <h2>Add statements</h2>
+  <h2>Statements and documents</h2>
   <div class="card" id="newDebtOffer" hidden style="border:2px solid var(--blue)"></div>
   <p class="muted" style="margin-top:0">CSV exports work best. PDF statements and screenshots work too: Warren reads them.</p>
   <div class="card">
@@ -1521,7 +1521,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each person signs in with their own login and sees the same household numbers. Every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-26d</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-27a</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:var(--fe,20px);color:var(--blue)"></b> <span class="muted" id="hhCodeNote"></span> <button type="button" class="lbtn" id="hhNewCode">New code</button></p>
     <div id="hhMembers" style="margin:0 0 12px"></div>
@@ -1661,9 +1661,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-26d"></script>
-<script src="shim.js?v=2026-12-26d"></script>
-<script src="app.js?v=2026-12-26d"></script>
+<script src="config.js?v=2026-12-27a"></script>
+<script src="shim.js?v=2026-12-27a"></script>
+<script src="app.js?v=2026-12-27a"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>
