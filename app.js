@@ -166,7 +166,8 @@ function fillPeopleUI(){for(const el of $$('select[data-people]')){const ex=(el.
   for(const el of $$('[data-both]')){if(!el.dataset.bothOrig)el.dataset.bothOrig=el.textContent;el.textContent=SOLO()?el.dataset.both:el.dataset.bothOrig}}
 
 /* ---------- who ---------- */
-function applyMe(){if(!(S.people?.list?.length||(CORP?(S.standing||S.membersLoaded):S.settings)))return;const m=S.members?.[S.uid];if(m&&isPerson(m.name)){setWho(m.name);document.body.classList.add('signedme');const w=$('.who');if(w)w.innerHTML=`<button type="button" class="on me" id="meChip" aria-haspopup="true" aria-expanded="false" aria-label="Menu. Signed in as ${esc(pname(m.name))}">👤 ${esc(pname(m.name))} <span aria-hidden="true">▾</span></button>`;const mw=$('#menuWho');if(mw)mw.innerHTML=`Signed in as <b>${esc(pname(m.name))}</b>`;const sw=$('#meWho');if(sw)sw.textContent=pname(m.name)}
+const inits=n=>{n=String(n||'').trim();if(n.length<=3)return n;const w=n.split(/\s+/);return ((w[0][0]||'')+(w[1]?w[1][0]:'')).toUpperCase()};
+function applyMe(){if(!(S.people?.list?.length||(CORP?(S.standing||S.membersLoaded):S.settings)))return;const m=S.members?.[S.uid];if(m&&isPerson(m.name)){setWho(m.name);document.body.classList.add('signedme');const w=$('.who');if(w)w.innerHTML=`<button type="button" class="on me" id="meChip" aria-haspopup="true" aria-expanded="false" aria-label="Menu. Signed in as ${esc(pname(m.name))}">${esc(inits(pname(m.name)))}</button>`;const mw=$('#menuWho');if(mw)mw.innerHTML=`Signed in as <b>${esc(pname(m.name))}</b>`;const sw=$('#meWho');if(sw)sw.textContent=pname(m.name)}
   else if(S.membersLoaded&&S.uid&&!$('#whoDlg')?.open)openWhoDlg()}
 function openWhoDlg(){const d=$('#whoDlg');if(!d)return;{const g=$('#whoDlg .iamgrid');if(g)g.innerHTML=PPL().map(p=>`<button type="button" class="go" data-iam="${esc(p.key)}" style="min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center">I'm ${esc(p.name)}<small style="font-weight:500;opacity:.85"></small></button>`).join('')}const taken=Object.entries(S.members||{}).filter(([u])=>u!==S.uid).map(([,v])=>v.name);
   $$('#whoDlg [data-iam]').forEach(b=>{const t=taken.includes(b.dataset.iam);b.querySelector('small').textContent=t?'already linked to another login':''});
@@ -212,7 +213,7 @@ let NAVD=false;function buildHomeNav(){if(NAVD)return;NAVD=true;const n=$('#nav'
   const pan=$('#morePanel');if(pan){const dim=document.createElement('div');dim.id='menuDim';dim.hidden=true;pan.before(dim);pan.querySelector('a[data-v="taxes"]').style.display='';
     const q=v=>pan.querySelector(`a[data-v="${v}"]`),im=q('import'),gear=pan.querySelector('[data-pages]');im.lastChild.textContent='Statements and documents';gear.removeAttribute('data-pages');gear.href='#settings';gear.dataset.v='settings';gear.lastChild.textContent='Settings';q('coach').lastChild.textContent='Ask Warren';
     {const w=q('news').cloneNode(true);w.href='#wins';w.dataset.v='wins';w.innerHTML='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4h8v6a4 4 0 0 1-8 0zM8 6H4v1a4 4 0 0 0 4 4M16 6h4v1a4 4 0 0 1-4 4M12 14v4M8 21h8"/></svg>Wins and badges';if(!CORP)pan.append(w)}
-    pan.append(...['coach','taxes','insurance','news','import',...(CORP?[]:['wins']),'settings'].map(q));const f=document.createElement('div');f.id='menuFoot';f.innerHTML='<span id="menuWho"></span><button type="button" class="linkbtn" id="menuOut">Sign out</button>';pan.append(f);
+    q('coach').remove();pan.append(...['taxes','insurance','news','import',...(CORP?[]:['wins']),'settings'].map(q));const f=document.createElement('div');f.id='menuFoot';f.innerHTML='<span id="menuWho"></span><button type="button" class="linkbtn" id="menuOut">Sign out</button>';pan.append(f);
     $('#menuOut').addEventListener('click',()=>$('#signOut')?.click())}
   /* the spend form lives in a sheet that opens from anywhere */
   const form=$('#quickAdd'),old=form?.closest('details');if(form){const L=id=>$('#'+id).closest('label'),d=document.createElement('dialog');d.id='spendDlg';d.className='sheet';
@@ -276,7 +277,7 @@ document.addEventListener('click',e=>{if(e.defaultPrevented||e.button||e.metaKey
   const n=t.closest?.('#nav a[href^="#"]');if(n){if(n.getAttribute('href')==='#'+pageOf()){e.preventDefault();window.scrollTo({top:0,behavior:'smooth'});return}byTab=true;setTimeout(()=>byTab=false,400)}});
 /* the phone's back button: closes an open sheet or menu first; across profiles it returns to the profile you were in */
 addEventListener('popstate',()=>{const n=history.state?.n,back=Number.isInteger(n)&&TR[n]&&TN>=0;if(navHold)return;
-  if(back&&n!==TN){const D=[...document.querySelectorAll('dialog[open]')],menu=$('#morePanel')&&!$('#morePanel').hidden;if(D.length||menu){navHold=true;const d=n-TN;if(menu)closeMore();const top=D.at(-1);if(top&&top.dispatchEvent(new Event('cancel',{cancelable:true}))&&top.open)top.close();history.go(-d);setTimeout(()=>navHold=false,350);return}
+  if(back&&n!==TN){const D=[...document.querySelectorAll('dialog[open]')],menu=!!openPanel();if(D.length||menu){navHold=true;const d=n-TN;if(menu)closeMore();const top=D.at(-1);if(top&&top.dispatchEvent(new Event('cancel',{cancelable:true}))&&top.open)top.close();history.go(-d);setTimeout(()=>navHold=false,350);return}
     if(TR[n].p&&TR[n].p!==PROFILE){navHold=true;trSave();try{localStorage.setItem('omp-profile',TR[n].p)}catch(e){}location.reload()}}});
 function route(){if(navHold)return;placePages();buildHomeNav();const v=pageOf(),re=TN===-2;let y;if(re){TN=history.state?.n??-1;y=0}else y=trailStep(v);byTab=false;
   $$('.view').forEach(e=>e.classList.toggle('on',e.id==='v-'+v));const tab=(TR[TN]||{}).tab||HTAB[v]||v;$$('#nav a,#nav #moreBtn').forEach(a=>{const on=a.dataset.v===tab;a.classList.toggle('on',on);on?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current')});$$('#morePanel a').forEach(a=>a.classList.toggle('on',a.dataset.v===v));
@@ -305,11 +306,12 @@ function renderPagesCard(){const el=$('#pagesBody');if(!el||CORP)return;const X=
 document.addEventListener('click',async e=>{if(e.target.closest?.('#warrenSw')){const off=!S.settings?.warrenOff;if(off&&!confirm('Turn Warren off for everyone in your household? You can turn him back on any time.'))return;try{await write('app/settings',{warrenOff:off},true);setTimeout(()=>location.reload(),300)}catch(x){}return}
   const b=e.target.closest?.('[data-pgt]');if(b&&!b.disabled){const k=b.dataset.pgt,pages={...(S.settings?.pages||{}),[k]:!pageOn(k)};S.settings={...S.settings,pages};applyPages();try{await write('app/settings',{pages},true);toast(`${PAGES[k].t} is ${pages[k]?'on':'off'}`)}catch(x){}return}
   if(e.target.closest?.('[data-pages]')){e.preventDefault();closeMore();goTo('#settings','#pagesCard')}});
-const menuBtns=()=>$$('#moreBtn,#meChip');
-function closeMore(){const p=document.getElementById('morePanel');if(p&&!p.hidden){p.hidden=true;menuBtns().forEach(b=>b.setAttribute('aria-expanded','false'));const d=$('#menuDim');if(d)d.hidden=true}}
-document.addEventListener('click',e=>{const mb=e.target.closest('#moreBtn,#meChip');if(mb){const p=document.getElementById('morePanel');p.hidden=!p.hidden;mb.setAttribute('aria-expanded',String(!p.hidden));const d=$('#menuDim');if(d)d.hidden=p.hidden;if(!p.hidden)p.scrollTop=0;return}
-  if(!e.target.closest('#morePanel'))closeMore()});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#morePanel')&&!$('#morePanel').hidden){closeMore();($('#meChip')||$('#moreBtn'))?.focus()}});
+const PANELS=[['#morePanel','#moreBtn,#meChip'],['#profSwitch','#swBtn']],openPanel=()=>PANELS.find(([p])=>$(p)&&!$(p).hidden);
+function closeMore(){const o=openPanel();if(!o)return;$(o[0]).hidden=true;$$(o[1]).forEach(b=>b.setAttribute('aria-expanded','false'));const d=$('#menuDim');if(d)d.hidden=true}
+document.addEventListener('click',e=>{const w=PANELS.find(([,b])=>e.target.closest(b));if(w){const p=$(w[0]),was=!p||!p.hidden;closeMore();if(was)return;p.hidden=false;e.target.closest(w[1]).setAttribute('aria-expanded','true');const d=$('#menuDim');if(d)d.hidden=false;p.scrollTop=0;
+    if(w[0]==='#profSwitch'){const r=$('#swBtn').getBoundingClientRect();p.style.setProperty('--x',Math.max(8,r.left-12)+'px');p.style.setProperty('--y',r.bottom+8+'px');p.querySelector('.ps.on')?.focus({preventScroll:true})}return}
+  if(!e.target.closest('#morePanel,#profSwitch'))closeMore()});
+document.addEventListener('keydown',e=>{const o=e.key==='Escape'&&openPanel();if(o){closeMore();$(o[1])?.focus()}});
 addEventListener('hashchange',route);
 
 /* ---------- money math ---------- */
@@ -546,7 +548,7 @@ function render(){
   else if(v==='wealth') renderWealth();
   else if(v==='accounts') {renderAccounts();if(CORP)try{renderCorpSHL()}catch(e){console.warn(e)}}
   else if(v==='budget') {renderBudget();if(CORP)try{renderCorpPL()}catch(e){console.warn(e)}}
-  if(!CORP)renderCorpsHome().catch(e=>console.warn(e));accSums();renderBell();if(!acctSeeded)seedAccounts();
+  renderCorpsHome().catch(e=>console.warn(e));accSums();renderBell();if(!acctSeeded)seedAccounts();
 }
 const TRAIL=[[18,196],[110,168],[70,140],[170,118],[130,92],[230,74],[195,52],[290,34],[318,22]];
 function mountain(pct){
@@ -5406,11 +5408,19 @@ document.addEventListener('click',e=>{const t=e.target.closest?.('button');if(!t
   else if(t.id==='wpCancel')$('#wipeDlg').close();else if(t.id==='wpGo')runWipe()});
 document.addEventListener('input',e=>{if(e.target.id==='wpType')$('#wpGo').disabled=e.target.value.trim().toUpperCase()!=='DELETE'});
 document.addEventListener('toggle',e=>{if(e.target.id==='dataCard'&&e.target.open)renderDataCard()},true);
+const SWI={home:'<path d="M3 11l9-7 9 7v9H3z"/><path d="M9.5 20v-6h5v6"/>',consulting:'<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V4h6v3M3 13h18"/>',mpc:'<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M12 8v8M8 12h8"/>',prof:'<path d="M12 4v16M8 20h8M5 7h14M5 7l-3 7h6zM19 7l-3 7h6z"/>',other:'<path d="M4 21V9l8-5 8 5v12zM9 21v-6h6v6"/>',ok:'<path d="M5 12l5 5 9-10"/>',go:'<path d="M9 6l6 6-6 6"/>'};
+const swIcon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${SWI[k]||SWI.consulting}</svg>`;
+/* one useful thing under each name: money owed to the CRA first, then what is due, then cash, then where it stands */
+function swLine(id,m){if(id==='home'){const L=(S.people?.list||[]).map(x=>x.name).filter(Boolean),K=PK().map(pname);return L.length>K.length?L.join(' and '):CORP&&K.length<2?'Your shared money':K.join(' and ')}const f=CORPINFO[id];if(f?.cra)return 'Owes CRA '+$m(f.cra);
+  if(m.status==='planned')return m.startYear?'Starts around '+m.startYear:'Planned';
+  if(f?.due)return f.due;if(f?.cash)return $m(f.cash)+' in accounts';return m.status==='active'?'Nothing due soon':'Inactive'}
 function renderProfileUI(){const P=profMeta(PROFILE);document.body.classList.toggle('corp',CORP);document.body.classList.toggle('lite',LITE);applyCorpText();
-  let strip=$('#profStrip');if(!strip){strip=document.createElement('div');strip.id='profStrip';document.querySelector('header')?.after(strip)}
-  strip.hidden=!CORP;if(CORP&&S.profilesLoaded&&!CORPIDS().includes(PROFILE)){switchProfile('home');return}if(CORP)strip.innerHTML=`<span><b>${esc(P.name)}</b>${P.status==='active'?'':` <span class="muted">${esc({inactive:'inactive',planned:'planned'+(P.startYear?' for '+P.startYear:'')}[P.status]||'')}</span>`}</span><button type="button" class="linkbtn" data-prof="home" aria-label="Back to the household">‹ Household</button>`;
-  let box=$('#profSwitch');if(!box){box=document.createElement('div');box.id='profSwitch';$('#morePanel')?.prepend(box)}
-  box.innerHTML=CORPIDS().length||CORP?`<b class="ps-h">Switch to</b>`+['home',...CORPIDS()].map(id=>{const m=profMeta(id),on=id===PROFILE,inf=CORPINFO[id],sub=id==='home'?(CORP?'Your shared money':PK().map(pname).join(' and ')):[{inactive:'Inactive',planned:'Planned',active:'Active'}[m.status]||'Not set up',inf?'cash '+$m(inf.cash):'',inf?.cra?'owes CRA '+$m(inf.cra):''].filter(Boolean).join(' · ');return `<button type="button" data-prof="${esc(id)}" class="ps${on?' on':''}"${on?' aria-current="true"':''}><span class="ps-i">${m.icon}</span><span><b>${esc(m.name)}</b><small>${esc(sub)}</small></span><span class="ps-g">${on?'✓':'Open'}</span></button>`}).join('')+(S.canWrite&&!CORP?`<button type="button" id="corpAddOpen" class="linkbtn">+ Add a corporation</button>`:''):(S.canWrite?`<button type="button" id="corpAddOpen" class="linkbtn">+ Add a corporation</button>`:'');
+  if(CORP&&S.profilesLoaded&&!CORPIDS().includes(PROFILE)){switchProfile('home');return}
+  const many=!!(CORPIDS().length||CORP),sb=$('#swBtn');document.body.classList.toggle('hasco',many);
+  if(sb){sb.hidden=!many;sb.querySelector('b').textContent=P.name;sb.setAttribute('aria-label',`${P.name}. Switch between the household and corporations`)}
+  let box=$('#profSwitch');if(!box){box=document.createElement('div');box.id='profSwitch';box.hidden=true;box.setAttribute('role','group');box.setAttribute('aria-label','Whose money?');const mp=$('#morePanel');mp?mp.after(box):document.body.append(box)}
+  box.innerHTML=many?`<h2>Whose money?</h2><div class="ps-l">`+['home',...CORPIDS()].map(id=>{const m=profMeta(id),on=id===PROFILE;return `<button type="button" data-prof="${esc(id)}" class="ps${on?' on':''}"${on?' aria-current="true"':''}><span class="ps-i">${swIcon(id==='home'?'home':m.kind)}</span><span><b>${esc(m.name)}</b><small>${esc(swLine(id,m))}</small></span><span class="ps-g">${swIcon(on?'ok':'go')}</span></button>`}).join('')+`</div>`+(S.canWrite?`<button type="button" id="corpAddOpen" class="linkbtn">+ Add a corporation</button>`:''):'';
+  if(!CORP&&S.profilesLoaded){let add=false;try{add=sessionStorage.getItem('omp-addco');sessionStorage.removeItem('omp-addco')}catch(e){}if(add)setTimeout(addCorp,400)}
   document.title=`${PNAME[pageOf()]} · ${CORP?P.name:'CTRL + Fin'}`;
   const rc=$('#retCard');if(rc)rc.hidden=CORP;const oc=$('#oppCard');if(oc)oc.hidden=!CORP;const ct=$('#corpToday');if(ct)ct.hidden=!CORP;const cx=$('#corpTax');if(cx)cx.hidden=!CORP;const cp=$('#corpPassive');if(cp)cp.hidden=!CORP;
   if(CORP){taxWho='Corporation';const tw=$('#taxWho');if(tw)tw.hidden=true}}
@@ -5519,7 +5529,8 @@ document.addEventListener('click',async e=>{const t=e.target.closest?.('button')
   if(t.id==='pplAdd')return openPerson('');if(t.id==='coAdd')return openCoEd('');if(t.closest('#pplBody')&&t.dataset.pp)return openPerson(t.dataset.pp);if(t.closest('#pplBody')&&t.dataset.co)return openCoEd(t.dataset.co);
   if(t.dataset.coremove){const id=t.dataset.coremove,m=profMeta(id);if(!confirm(`Remove ${m.name} from the app? Its data stays saved (delete it from inside the corporation under Your data). You can't undo this from the app.`))return;
     const prof={...(S.profiles||{}),[id]:{...((S.profiles||{})[id]||{}),removed:true}};try{await RAWDB.doc('app/profiles').set(prof);S.profiles=prof;closeFs();renderPeopleCard(true);renderProfileUI();toast(`Removed ${m.name}`)}catch(err){toast('Could not save. Try again.')}return}
-  if(t.id==='corpAddOpen'){closeMore();location.hash='#settings';setTimeout(()=>{const c=$('#pplCard');if(c){c.open=true;renderPeopleCard();c.scrollIntoView({behavior:'smooth',block:'start'})}openCoEd('')},300)}});
+  if(t.id==='corpAddOpen'){closeMore();if(CORP){try{sessionStorage.setItem('omp-addco','1')}catch(e){}switchProfile('home')}else addCorp()}});
+function addCorp(){location.hash='#settings';setTimeout(()=>{const c=$('#pplCard');if(c){c.open=true;renderPeopleCard();c.scrollIntoView({behavior:'smooth',block:'start'})}openCoEd('')},300)}
 document.addEventListener('toggle',e=>{if(e.target.id==='pplCard'&&e.target.open)renderPeopleCard()},true);
 
 /* ---------- household standing, shared with the corporations (used for "when to start" a business) ---------- */
@@ -5556,14 +5567,18 @@ function corpPassive(){const inv=portfolio(),val=inv.value+inv.unvested,est=Math
 
 /* ---------- Today: corporate snapshot (corp) / your corporations (household) ---------- */
 let corpsT=0,corpSig='',CORPDUE=[],CORPINFO={};
-async function renderCorpsHome(){if(CORP||!RAWDB||!CORPIDS().length)return;if(Date.now()-corpsT<4000)return;corpsT=Date.now();
+async function renderCorpsHome(){if(!RAWDB||!CORPIDS().length)return;if(Date.now()-corpsT<4000)return;corpsT=Date.now();
   const read=async p=>{try{const s=await RAWDB.collection(p).get();return s.docs.map(d=>({id:d.id,...d.data()}))}catch(e){return[]}};
-  const rowsInfo=[];for(const id of CORPIDS()){const m=profMeta(id),acc=await read(`p/${id}/accounts`),debts=await read(`p/${id}/debts`),pay=await read(`p/${id}/payouts`),opps=await read(`p/${id}/opps`);
-    const y=String(new Date().getFullYear()),cash=acc.reduce((a,x)=>a+(+x.balance||0),0),cra=debts.filter(d=>d.kind==='tax').reduce((a,d)=>a+(+d.balance||0),0),sal=pay.filter(p=>p.type==='salary'&&String(p.date).startsWith(y)).reduce((a,p)=>a+(+p.amount||0),0),div=pay.filter(p=>p.type==='dividend'&&String(p.date).startsWith(y)).reduce((a,p)=>a+(+p.amount||0),0);rowsInfo.push({id,cra,cash,paid:sal+div,ideas:opps.filter(o=>o.star).length})}
+  const rowsInfo=[];for(const id of CORPIDS()){const m=profMeta(id),acc=await read(`p/${id}/accounts`),debts=await read(`p/${id}/debts`),pay=await read(`p/${id}/payouts`),opps=await read(`p/${id}/opps`),tasks=await read(`p/${id}/tasks`);
+    const y=String(new Date().getFullYear()),cash=acc.reduce((a,x)=>a+(+x.balance||0),0),cra=debts.filter(d=>d.kind==='tax').reduce((a,d)=>a+(+d.balance||0),0),sal=pay.filter(p=>p.type==='salary'&&String(p.date).startsWith(y)).reduce((a,p)=>a+(+p.amount||0),0),div=pay.filter(p=>p.type==='dividend'&&String(p.date).startsWith(y)).reduce((a,p)=>a+(+p.amount||0),0);
+    /* next thing due in the next 30 days: a filing date, or a to-do with a date */
+    const T=tasks.filter(t=>!t.done&&/^\d{4}-\d{2}-\d{2}$/.test(t.due||'')&&dDiff(t.due)<=30).sort((x,z)=>x.due<z.due?-1:1),dl=m.status==='planned'?null:corpDeadlines(m).find(x=>x.days<=30&&!/Year-end/.test(x.text)),
+      due=T.length&&(!dl||dDiff(T[0].due)<=dl.days)?(dDiff(T[0].due)<0?`${T.filter(t=>dDiff(t.due)<0).length} to-do${T.filter(t=>dDiff(t.due)<0).length===1?'':'s'} overdue`:`${T.length} to-do${T.length===1?'':'s'}, next ${dShort(T[0].due)}`):dl?`${dl.text.replace(/ \(.*\)$/,'').replace(/^File the T2 corporate return$/,'T2 return').replace(/^Pay any corporate tax owing$/,'Corporate tax').replace(/^Give T4\/T5 slips.*$/,'T4 and T5 slips')} due ${dl.date.replace(/, \d{4}$/,'')}`:'';
+    rowsInfo.push({id,cra,cash,due,paid:sal+div,ideas:opps.filter(o=>o.star).length})}
   /* deadlines in the next 30 days, or money owed to CRA, become To do rows; the rest is behind the name button */
   const need=[];for(const id of CORPIDS()){const m=profMeta(id);if(m.status==='planned')continue;const d=corpDeadlines(m).find(x=>x.days<=30&&!/Year-end/.test(x.text));if(d)need.push({id,name:m.name,txt:d.text.replace(/ \(.*\)$/,''),when:`due ${d.date}`,days:d.days})}
   for(const r of rowsInfo)if(r.cra>0)need.push({id:r.id,name:profMeta(r.id).name,txt:`Owes CRA ${$m(r.cra)}`,when:'pay it before interest adds up',days:0});
-  const sig=JSON.stringify([need,rowsInfo]);if(sig===corpSig)return;corpSig=sig;CORPDUE=need;CORPINFO=Object.fromEntries(rowsInfo.map(r=>[r.id,r]));renderProfileUI();if($('.view.on')?.id==='v-today'||$('.view.on')?.id==='v-todo')renderTodo()}
+  const sig=JSON.stringify([need,rowsInfo]);if(sig===corpSig)return;corpSig=sig;if(!CORP)CORPDUE=need;CORPINFO=Object.fromEntries(rowsInfo.map(r=>[r.id,r]));renderProfileUI();if(!CORP&&($('.view.on')?.id==='v-today'||$('.view.on')?.id==='v-todo'))renderTodo()}
 
 /* ---------- Taxes (corp): deadlines, pay yourself, salary vs dividends ---------- */
 /* Settings (corp): status, year-end, HST and name */
