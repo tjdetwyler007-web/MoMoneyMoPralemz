@@ -915,7 +915,7 @@ dialog.sheet .dlg{display:block}dialog.sheet h2{font-size:var(--fe,20px);margin:
 body.corp :is(#corpToday,#corpPassive,#corpPL,#corpTax,#corpSHL){margin-bottom:14px}body.corp #v-taxes>.row{margin-bottom:12px}:is(#corpPL,#corpPL2,#corpTax,#corpPassive,.esop-top) .kv{display:flex!important;flex-direction:row!important;justify-content:space-between;gap:12px;align-items:baseline;padding:4px 0}:is(#corpPL,#corpTax) .kv b{white-space:nowrap}
 .esop-plans{margin-top:12px}#wMore{display:block;margin:8px auto 0;min-height:44px;font-weight:700}
 body.nowarren :is(#taxBtns,#invWarren,#wReports,#askBtn,#insWarren,#pvAI,[data-askabout],[data-sgask],[data-nwarren],#morePanel a[data-v=coach],#sugGo){display:none!important}
-/* ---------- 2026-12-27b: holdings and Check an investment ---------- */
+/* ---------- 2026-12-27c: holdings and Check an investment ---------- */
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.ck-row{display:flex!important;align-items:center;padding:0!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:none!important;margin:0!important}.ck-row .fl-r{border-top:0!important;padding-left:0!important;flex:1;min-width:0}
 .inv-g{display:flex;flex-direction:column;gap:16px}.inv-g>*,.inv-l>*{min-width:0;margin:0!important}.inv-l{display:contents}#invOverview{order:1!important}.inv-g>div:not(.inv-l){order:2!important}#mixCard{order:3!important}@media(min-width:1000px){.inv-g{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);align-items:start}.inv-l{display:grid;gap:16px;align-content:start}}#gTiles .ghost,#chkOut .ad-2 .ghost,#hvDlg .ghost{border:1px solid light-dark(#8a9184,#5d6458)!important}#chkClose{white-space:nowrap;width:auto!important;flex:none}
 .gb-r{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:var(--fb,15px)}.gb-r b{white-space:nowrap}.fl .pos,.hgroup .pos,.hv-l .pos{color:light-dark(#1f7a38,#5fd17f)}.fl .neg,.hgroup .neg{color:light-dark(#b3122f,#ff8a98)}
@@ -952,6 +952,7 @@ body.corp #corpPL{margin-top:12px}.view>.backlink{display:flex;width:fit-content
 .id-act{margin-top:14px}.id-act>:only-child{grid-column:1/-1}.id-foot{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;margin-top:10px}.id-foot .be-rm,#ideasBody .be-rm,#ideaBody .be-rm{color:light-dark(#b3122f,#ff8a98)!important}
 .id-t{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:8px}.id-t th,.id-t td{padding:9px 4px;font-size:var(--fs,14px);vertical-align:middle;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.id-t tbody tr{border-top:1px solid var(--line)}.id-t th:first-child{text-align:left;font-weight:400;color:var(--mut);width:32%;padding-left:0}.id-t td{font-weight:700}.id-t thead th{font-weight:700;color:var(--ink);vertical-align:bottom}.id-t thead a{color:inherit}.id-t select{width:100%;min-width:0;font-size:var(--fm,13px)}.id-t .tot td{font-size:var(--fl,18px)}
 .id-st{cursor:pointer;justify-content:flex-start!important}.id-st input{flex:none;width:22px!important;height:22px!important;min-height:0!important}.id-st.dn span{color:var(--mut);text-decoration:line-through}
+.fs-ml{display:grid;gap:14px;padding:8px 0 4px}.fs-mo{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.fs-mo[open]>summary [data-mun]:after{display:inline-block;transform:rotate(90deg)}
 .fs-mu>summary{display:flex!important;justify-content:space-between;align-items:center;min-height:44px;cursor:pointer}.fs-mg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 12px;margin-top:6px}.fs-mg .us-r{padding:6px 0;min-height:44px;font-size:var(--fs,14px);border:0!important}
 .cbar{display:flex;gap:3px;height:14px;margin:12px 0 8px}.cbar i{border-radius:4px;min-width:3px}.cs-d{color:var(--mut)!important}.dlt{flex:none!important;width:52px;text-align:center;background:var(--soft);border-radius:10px;padding:5px 0;font-size:var(--fx,12px);line-height:1.2}.dlt b{display:block;font-size:var(--fl,18px)}.dl-t{flex:1 1 0;min-width:0}.dl-t .small{display:block}.dl-h{padding:12px 16px 8px}.pl-t{background:var(--soft)!important}.pl-t b:last-child{font-size:var(--fl,18px)}
 body.corp #corpSHL{margin-top:14px}body.corp #corpToday.fl h2{line-height:1.2}@media(min-width:900px){body.corp #cwCard,body.corp #corpSHL,body.corp #v-wealth .linkrow,body.corp #v-ideas>*,body.corp #v-idea>*,body.corp #v-compare>*{max-width:760px}}
@@ -1254,11 +1255,11 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <div class="vstack" data-vs="accounts" role="region" aria-label="Accounts">
   <details class="card acc"><summary><span>Your accounts</span><span class="acc-s" id="sumAcctList"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b"><div class="row" style="justify-content:flex-end;margin-top:-6px"><button type="button" class="editBtn" data-edit="acctList" aria-pressed="false">Edit</button></div><div id="acctList"></div>
-    <p class="small muted" style="margin:10px 0 0">Balances update when you upload a statement for the account, or type a new number any time. An account marked as your emergency or home fund keeps that goal up to date automatically.</p></div></details>
+    <p class="small muted" style="margin:10px 0 0">Balances update when you upload a statement for the account, or type a new number any time. <span class="hh">An account marked as your emergency or home fund keeps that goal up to date automatically.</span><span class="co">An account marked as the operating reserve or opportunity fund keeps that goal up to date automatically.</span></p></div></details>
   <details class="card acc"><summary><span>Net worth over time</span><span class="acc-s">saved once a day</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b"><div class="fig" style="min-height:220px"><svg id="nwChart" aria-label="Net worth over time"></svg></div></div></details>
   <details class="card acc"><summary><span>Cash buffer</span><span class="acc-s" id="sumBuf"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
-    <div class="acc-b"><p class="small" style="margin-top:0">How much you always keep in chequing for bills and surprises. Anything above it in a no-interest account is flagged as idle. Leave blank to use one month of bills and minimum payments.</p>
+    <div class="acc-b"><p class="small" style="margin-top:0"><span class="hh">How much you always keep in chequing for bills and surprises. Anything above it in a no-interest account is flagged as idle. Leave blank to use one month of bills and minimum payments.</span><span class="co">How much always stays in the business account for costs and payroll. Anything above it that earns no interest is flagged as idle. Leave blank to use one month of costs.</span></p>
     <label style="max-width:240px">Buffer $<input type="number" step="any" inputmode="decimal" id="bufIn"></label></div></details>
   </div>
 </section>
@@ -1303,7 +1304,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <h3 style="font-size:var(--fb,16px);margin:20px 0 4px" id="taxPapers">CRA papers and files by year <span class="small muted" id="sumTaxDocs"></span></h3>
     <p class="small muted" style="margin:0 0 10px">Add notices of assessment, statements of account and letters. These are the same files as <a href="#import">Your documents</a>, so deleting here deletes there too.</p>
     <div class="form">
-      <label>Whose<select id="tdWho" data-people="Corporation"></select></label>
+      <label class="hh">Whose<select id="tdWho" data-people="Corporation"></select></label>
       <label>Tax year<select id="tdYear"></select></label>
       <label>What is it<select id="tdType"></select></label>
       <label style="display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;cursor:pointer;border:1px solid var(--line);font-weight:700;background:var(--soft);color:var(--ink);position:relative">Add a CRA paper<input type="file" id="tdIn" multiple accept=".pdf,image/*" style="position:absolute;width:1px;height:1px;opacity:0"></label>
@@ -1429,7 +1430,8 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <div id="chkOut"></div>
     <h4 style="margin:18px 0 6px" id="chkPast">Your past checks</h4><div id="chkList"></div><div id="chkClearRow" class="row" style="margin-top:8px" hidden><span class="small muted">Checking the same one again replaces its old check.</span><button type="button" class="linkbtn be-rm" id="chkClear">Clear all</button></div>
     <details style="margin-top:16px" id="chkHow"><summary class="small"><b>How this works</b></summary><div class="small" style="margin-top:6px">
-      <p><b>1. Does it fit your plan?</b> High-interest debt first · emergency fund · timeline (no stocks for house money) · best account · your risk quiz · one stock ≤ 5% of investments · all single stocks ≤ 10% · your employer's shares (incl. share plans) ≤ 10% · extra bank exposure.</p>
+      <p class="hh"><b>1. Does it fit your plan?</b> High-interest debt first · emergency fund · timeline (no stocks for house money) · best account · your risk quiz · one stock ≤ 5% of investments · all single stocks ≤ 10% · your employer's shares (incl. share plans) ≤ 10% · extra bank exposure.</p>
+      <p class="co"><b>1. Does it fit the corporation?</b> CRA and high-interest debt first · operating reserve · when the money is needed (no stocks for tax money or the reserve) · the corporation’s risk quiz · one stock ≤ 5% of investments · all single stocks ≤ 10% · investment income under $50,000 a year.</p>
       <p><b>2. ETFs and funds:</b> fee ≤ 0.25% ✅, 0.25–0.75% ⚠️, over 0.75% ❌ · size over $500M · tracks its index within 0.5%/yr · 100+ holdings, not a sector bet · overlap with what you own · leveraged/inverse always ❌.</p>
       <p><b>3. Stocks (5 years):</b> revenue and earnings growth · return on equity over 10% · free cash flow positive and backing up profits · debt and interest cover · P/E vs its own 5-yr average · dividend payout under 70% · share count not ballooning · red flags in filings (late filings, restatements, auditor changes, going-concern doubts).</p>
       <p><b>4. Price history</b> is only a reality check: it can flag extreme drops but never adds points.</p>
@@ -1477,7 +1479,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <div id="newsList"></div>
   <div class="row nfoot"><span class="small muted"><span id="newsAt"></span> <button type="button" class="linkbtn" id="newsGo">Refresh</button></span><button type="button" class="linkbtn" id="newsFollowBtn">What I follow</button></div>
   <details class="card acc" id="newsInt" style="margin-top:14px"><summary><span>What I follow</span><span class="acc-s" id="sumNewsInt">extra stocks and topics to follow</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
-    <p class="small muted" style="margin:0 0 8px">Your holdings, your ESOP and anything you've checked in the scorecard are followed automatically. Add more here.</p>
+    <p class="small muted" style="margin:0 0 8px"><span class="hh">Your holdings, your ESOP and anything you've checked in the scorecard are followed automatically.</span><span class="co">The corporation's holdings, what you've checked and your shortlisted ideas are followed automatically, along with small-business tax and HST.</span> Add more here.</p>
     <div id="newsTags"></div>
   </div></details>
 <details style="margin-top:14px"><summary class="small"><b>Where these stories come from</b></summary><p class="small muted">Bank of Canada, CRA, Finance Canada, Global News, MoneySense, Canadian Mortgage Trends, Better Dwelling, STOREYS, Advisor.ca, Motley Fool Canada and Yahoo Finance. Each story is checked first, so you only see ones you can read in full for free. Education, not financial or tax advice.</p></details>
@@ -1537,7 +1539,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each person signs in with their own login and sees the same household numbers. Every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-27b</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-27c</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:var(--fe,20px);color:var(--blue)"></b> <span class="muted" id="hhCodeNote"></span> <button type="button" class="lbtn" id="hhNewCode">New code</button></p>
     <div id="hhMembers" style="margin:0 0 12px"></div>
@@ -1596,7 +1598,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <div class="form"><label>Amount paid $<input type="number" step="any" inputmode="decimal" min="0" id="payAmt" required></label><label>Date<input type="date" id="payDate"></label><label>Note<input id="payNote" placeholder="optional"></label><label>Paid from<select id="payFrom"><option value="">Not tracked here</option></select></label></div>
   <label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="payReduce" style="width:20px;min-height:0"> Lower the balance by this amount</label>
   <p class="small muted" id="payHint" style="margin:0"></p>
-  <label style="display:flex;gap:8px;align-items:flex-start;font-weight:500;color:var(--ink)"><input type="checkbox" id="payFromSpend" style="width:20px;min-height:0;margin-top:2px"> <span>This came out of everyday spending money<br><span class="small muted">Tick this for payments above your plan, paid from everyday money. It lowers this month's spending budget and today's amount. Leave it unticked for minimum payments and your plan's extra, which are already set aside.</span></span></label>
+  <label class="hh" style="display:flex;gap:8px;align-items:flex-start;font-weight:500;color:var(--ink)"><input type="checkbox" id="payFromSpend" style="width:20px;min-height:0;margin-top:2px"> <span>This came out of everyday spending money<br><span class="small muted">Tick this for payments above your plan, paid from everyday money. It lowers this month's spending budget and today's amount. Leave it unticked for minimum payments and your plan's extra, which are already set aside.</span></span></label>
   <div class="row"><button type="button" class="ghost" id="payCancel">Cancel</button><button class="go" type="submit">Save payment</button></div></form></dialog>
 <dialog id="acctDlg"><form class="dlg" id="acctForm">
   <h2 style="font-size:var(--fh,26px)" id="afTitle">Add an account</h2>
@@ -1634,7 +1636,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="row" style="margin-top:12px"><span style="flex:1"></span><button type="button" class="ghost" id="tfCancel">Cancel</button><button type="button" class="go" id="tfSave">Save</button></div></form></dialog>
 <dialog id="tdSendDlg"><div class="dlg"><h2 style="font-size:var(--fh,22px)" id="tdSendTitle">Send to accountant</h2><div id="tdSendBody"></div>
 <div class="row" style="margin-top:12px"><button type="button" class="ghost" id="tdClose">Close</button><span class="chips"><button type="button" class="ghost" id="tdCopy">Copy list</button><button type="button" class="go" id="tdAll">Download all</button></span></div></div></dialog>
-<dialog id="hUpDlg" class="sheet" aria-labelledby="huT"><div class="dlg"><div class="row" style="flex-wrap:nowrap"><h2 id="huT">Upload a statement</h2><button type="button" class="linkbtn" data-hux>Close</button></div><p class="small muted" style="margin:2px 0 12px">From your bank, broker or share plan. We fill in what you own, and you check it before it saves.</p>
+<dialog id="hUpDlg" class="sheet" aria-labelledby="huT"><div class="dlg"><div class="row" style="flex-wrap:nowrap"><h2 id="huT">Upload a statement</h2><button type="button" class="linkbtn" data-hux>Close</button></div><p class="small muted" style="margin:2px 0 12px"><span class="hh">From your bank, broker or share plan. We fill in what you own, and you check it before it saves.</span><span class="co">From the corporation’s bank or broker. We fill in what it owns, and you check it before it saves.</span></p>
 <label class="hh" id="huWho" style="display:grid;gap:4px;font-weight:600;font-size:var(--fs,14px);margin-bottom:12px">Whose statement<select id="hImpWho" data-people=""></select></label><label class="btn pri" style="cursor:pointer;display:flex;justify-content:center;width:100%;box-sizing:border-box">Choose a PDF, CSV or photo<input type="file" id="hImpIn" accept=".pdf,.csv,.txt,image/*" multiple hidden></label></div></dialog>
 <dialog id="holdDlg"><form class="dlg" onsubmit="return false"><h2 style="font-size:var(--fh,24px)" id="holdTitle">Edit holding</h2>
   <div class="form hold-form">
@@ -1677,9 +1679,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-27b"></script>
-<script src="shim.js?v=2026-12-27b"></script>
-<script src="app.js?v=2026-12-27b"></script>
+<script src="config.js?v=2026-12-27c"></script>
+<script src="shim.js?v=2026-12-27c"></script>
+<script src="app.js?v=2026-12-27c"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>
