@@ -361,7 +361,6 @@ body{padding-bottom:env(safe-area-inset-bottom)}
 .sugbox button{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;width:100%;text-align:left;background:transparent;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:8px 12px;min-height:0;color:var(--ink);font-weight:500}
 .sugbox button span:last-child{grid-column:1/-1}.sugbox button:hover{background:var(--soft)}
 .fhelp{margin:4px 0 8px;padding:8px 10px;border-radius:10px;background:var(--soft);line-height:1.5}
-details.opp>summary.opp-s{list-style:none;display:flex;align-items:center;gap:8px;cursor:pointer}details.opp>summary.opp-s::-webkit-details-marker{display:none}details.opp>summary .chev{flex:none;transition:transform .2s;opacity:.6}details.opp[open]>summary .chev{transform:rotate(180deg)}
 details.ofold>summary{cursor:pointer}details.ofold[open] .ofold-pre{display:none}.ofold-pre{margin-top:2px;line-height:1.45}
 body.corp .hh{display:none!important}body:not(.corp) .co{display:none!important}
 body.lite #v-today>*:not(#corpToday){display:none!important}body.lite #v-plan>*:not(.litekeep):not(.vstack):not(.vs-ctl),body.lite #v-plan .vstack>*:not(.litekeep){display:none!important}
@@ -370,9 +369,6 @@ body.lite #nav a:not([data-v="today"]):not([data-v="plan"]){display:none!importa
 .ck{display:flex;gap:8px;align-items:flex-start;padding:6px 0;border-top:1px solid var(--line)}.ck input{width:18px;min-height:0;margin-top:2px;flex:none}
 .ctiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}@media(min-width:700px){.ctiles{grid-template-columns:repeat(3,minmax(0,1fr))}}.ctiles .tile .v{font-size:var(--fe,21px)!important}
 .step .yr{white-space:normal;line-height:1.15}
-#oppBody .seg{display:flex;flex-wrap:wrap;border-radius:16px;max-width:100%}#oppBody .seg a{padding:7px 12px;font-size:var(--fm,13px)}
-#oppBody .oppForm{grid-template-columns:repeat(auto-fit,minmax(220px,1fr))}#oppBody .oppForm label{font-size:var(--fs,14px)}
-details.opp .fhelp{background:var(--card);border:1px solid var(--line)}details.opp>div,details.opp>details{margin-left:0}
 table.esopt .pp{display:none}
 .wchat input{font:500 15px Inter,system-ui,sans-serif}.wchat .wc-msgs{max-height:420px;overflow:auto;display:grid;gap:8px;margin-bottom:8px}.wchat .msg{max-width:100%}
 .dc-cols{display:grid;grid-template-columns:1fr 1fr;gap:12px}.dc-cols.one{grid-template-columns:1fr!important}.dc-cols.one>.dc-col{display:block!important}.dc-cols.one>.dc-col>.row:first-child,.dc-cols.one>.dc-col>h4:first-child{display:none}.dc-col{min-width:0}.dc-h{margin:10px 0 2px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
@@ -919,7 +915,7 @@ dialog.sheet .dlg{display:block}dialog.sheet h2{font-size:var(--fe,20px);margin:
 body.corp :is(#corpToday,#corpPassive,#corpPL,#corpTax,#corpSHL){margin-bottom:14px}body.corp #v-taxes>.row{margin-bottom:12px}:is(#corpPL,#corpPL2,#corpTax,#corpPassive,.esop-top) .kv{display:flex!important;flex-direction:row!important;justify-content:space-between;gap:12px;align-items:baseline;padding:4px 0}:is(#corpPL,#corpTax) .kv b{white-space:nowrap}
 .esop-plans{margin-top:12px}#wMore{display:block;margin:8px auto 0;min-height:44px;font-weight:700}
 body.nowarren :is(#taxBtns,#invWarren,#wReports,#askBtn,#insWarren,#pvAI,[data-askabout],[data-sgask],[data-nwarren],#morePanel a[data-v=coach],#sugGo){display:none!important}
-/* ---------- 2026-12-27a: holdings and Check an investment ---------- */
+/* ---------- 2026-12-27b: holdings and Check an investment ---------- */
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.ck-row{display:flex!important;align-items:center;padding:0!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:none!important;margin:0!important}.ck-row .fl-r{border-top:0!important;padding-left:0!important;flex:1;min-width:0}
 .inv-g{display:flex;flex-direction:column;gap:16px}.inv-g>*,.inv-l>*{min-width:0;margin:0!important}.inv-l{display:contents}#invOverview{order:1!important}.inv-g>div:not(.inv-l){order:2!important}#mixCard{order:3!important}@media(min-width:1000px){.inv-g{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);align-items:start}.inv-l{display:grid;gap:16px;align-content:start}}#gTiles .ghost,#chkOut .ad-2 .ghost,#hvDlg .ghost{border:1px solid light-dark(#8a9184,#5d6458)!important}#chkClose{white-space:nowrap;width:auto!important;flex:none}
 .gb-r{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:var(--fb,15px)}.gb-r b{white-space:nowrap}.fl .pos,.hgroup .pos,.hv-l .pos{color:light-dark(#1f7a38,#5fd17f)}.fl .neg,.hgroup .neg{color:light-dark(#b3122f,#ff8a98)}
@@ -944,6 +940,22 @@ body.nowarren :is(#taxBtns,#invWarren,#wReports,#askBtn,#insWarren,#pvAI,[data-a
 .fl-r{display:flex!important;justify-content:space-between!important;align-items:center;gap:12px;width:100%;box-sizing:border-box;min-height:52px;padding:10px 16px!important;background:none!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;color:var(--ink)!important;text-align:left;font-weight:400;font-size:var(--fb,15px);text-decoration:none}.fl-r>span:first-child{min-width:0;flex:1 1 0;overflow-wrap:anywhere;white-space:normal}.fl-r b{font-weight:700}.fl-r .small{display:block}.fl-v{flex:none;font-weight:700;white-space:nowrap}.fl-v i,.fl-g{font-style:normal;color:light-dark(#426300,#c5fa54)!important;font-weight:700}
 button.fl-r:hover{background:var(--soft)!important}.fl-bar{display:flex;gap:3px;height:10px;margin:10px 0 8px}.fl-bar i{display:block;border-radius:4px;min-width:3px}.fl-k{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:var(--fm,13px);color:var(--mut)}.fl-k i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}
 .fl-m{border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:none!important;margin:0!important}.fl-m>summary{display:flex!important;justify-content:space-between!important;align-items:center;padding:12px 16px!important;font-size:var(--fb,15px)}.fl-w{margin:0 16px 12px;padding:10px 12px;border-radius:12px;background:var(--soft);font-size:var(--fs,14px)}
+body.corp #corpPL{margin-top:12px}.view>.backlink{display:flex;width:fit-content}
+:root .today-grid>.card#todoCard.fl.fl{padding:0!important}:is(#corpSHL,#corpTax,#corpToday) .ad-2 button.ghost.ghost.ghost{border:1px solid light-dark(#8a9184,#5d6458)!important}.fl .w-add{justify-content:flex-start!important;margin:0!important}#ideaBody>.card+.card{margin-top:14px}.fs-mu>summary [data-mun]:after{content:' ›';color:light-dark(#426300,#c5fa54);font-weight:700}
+#profStrip{padding:0 14px!important;min-height:44px;font-size:var(--fm,13px)!important}#profStrip .linkbtn{min-height:44px}
+.fit{flex:none;white-space:nowrap}
+.pos{color:light-dark(#1f7a38,#5fd17f)!important}.neg{color:light-dark(#b3122f,#ff8a98)!important}
+.id-pref{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:8px 14px;border:1px solid var(--line);border-radius:14px;margin:0 0 12px;font-size:var(--fs,14px)}.id-pref .small{display:block}.id-seg{display:grid!important;grid-template-columns:1fr 1fr;margin:0 0 12px;max-width:none!important}.id-seg button{min-height:44px;border:0!important;box-shadow:none!important}.id-seg button:not(.on){background:none!important;color:var(--ink)!important}.id-seg button.on{background:#c5fa54!important;color:#141614!important}.id-seg button:disabled{opacity:.55}
+.id-sort{display:flex!important;align-items:center;justify-content:flex-end;gap:8px;margin:0 0 10px;font-weight:400}.id-sort select{width:auto!important;min-height:44px}.id-top{display:block;padding:14px 16px;color:var(--ink);text-decoration:none}.id-n{display:block;font-size:var(--fg,19px);line-height:1.3;margin:4px 0 2px}.id-3{margin-top:12px!important;padding-top:0!important;border-top:0!important}.id-s .id-3{margin-top:0!important}.id-3 b{font-size:var(--fl,18px)!important;overflow-wrap:anywhere}
+.id-btn{display:flex!important;align-items:center;justify-content:center;width:100%;box-sizing:border-box;min-height:48px;margin-top:12px;text-decoration:none;text-align:center;white-space:normal}.id-how{margin-top:12px!important}.id-plan{margin:0 0 12px!important}.id-h{margin:0 0 12px;overflow-wrap:anywhere}.id-s{border-top:1px solid var(--line)}.id-b{padding:0 16px 14px}.id-b p{margin:0 0 8px}.id-b ul,.id-b ol{margin:4px 0 8px 20px;padding:0}.fl-m[open]>summary .fl-v i{display:inline-block;transform:rotate(90deg)}
+.id-rg{position:relative;height:10px;border-radius:9px;margin:34px 0 8px;background:linear-gradient(90deg,light-dark(#f3b8c0,#6b1d2c),light-dark(#f5dc9a,#5c4a12) 40%,light-dark(#a9dcb5,#2a5a35))}.id-rg i{position:absolute;left:var(--p);top:-6px;width:4px;height:22px;margin-left:-2px;border-radius:3px;background:light-dark(#141614,#c5fa54)}.id-rg b{position:absolute;left:var(--p);top:-32px;transform:translateX(-50%);white-space:nowrap}
+.id-act{margin-top:14px}.id-act>:only-child{grid-column:1/-1}.id-foot{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 18px;margin-top:10px}.id-foot .be-rm,#ideasBody .be-rm,#ideaBody .be-rm{color:light-dark(#b3122f,#ff8a98)!important}
+.id-t{width:100%;border-collapse:collapse;table-layout:fixed;margin-top:8px}.id-t th,.id-t td{padding:9px 4px;font-size:var(--fs,14px);vertical-align:middle;text-align:right;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.id-t tbody tr{border-top:1px solid var(--line)}.id-t th:first-child{text-align:left;font-weight:400;color:var(--mut);width:32%;padding-left:0}.id-t td{font-weight:700}.id-t thead th{font-weight:700;color:var(--ink);vertical-align:bottom}.id-t thead a{color:inherit}.id-t select{width:100%;min-width:0;font-size:var(--fm,13px)}.id-t .tot td{font-size:var(--fl,18px)}
+.id-st{cursor:pointer;justify-content:flex-start!important}.id-st input{flex:none;width:22px!important;height:22px!important;min-height:0!important}.id-st.dn span{color:var(--mut);text-decoration:line-through}
+.fs-mu>summary{display:flex!important;justify-content:space-between;align-items:center;min-height:44px;cursor:pointer}.fs-mg{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:0 12px;margin-top:6px}.fs-mg .us-r{padding:6px 0;min-height:44px;font-size:var(--fs,14px);border:0!important}
+.cbar{display:flex;gap:3px;height:14px;margin:12px 0 8px}.cbar i{border-radius:4px;min-width:3px}.cs-d{color:var(--mut)!important}.dlt{flex:none!important;width:52px;text-align:center;background:var(--soft);border-radius:10px;padding:5px 0;font-size:var(--fx,12px);line-height:1.2}.dlt b{display:block;font-size:var(--fl,18px)}.dl-t{flex:1 1 0;min-width:0}.dl-t .small{display:block}.dl-h{padding:12px 16px 8px}.pl-t{background:var(--soft)!important}.pl-t b:last-child{font-size:var(--fl,18px)}
+body.corp #corpSHL{margin-top:14px}body.corp #corpToday.fl h2{line-height:1.2}@media(min-width:900px){body.corp #cwCard,body.corp #corpSHL,body.corp #v-wealth .linkrow,body.corp #v-ideas>*,body.corp #v-idea>*,body.corp #v-compare>*{max-width:760px}}
+:root:not([data-txt]) .today-grid>.card.fl.fl{padding:0!important}@media(max-width:899px){body.corp .today-grid>#todoCard{order:1}body.corp .today-grid>#engLine{order:2}body.corp .today-grid>#todayMore{order:3}}
 .dot-c{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:9px;vertical-align:-1px}.lm{display:block!important}.lm .lm-t{display:flex;justify-content:space-between;gap:12px}.lm .lm-b{display:block;height:6px;border-radius:9px;background:light-dark(#e3e6de,#2c302b);overflow:hidden;margin:8px 0 5px}.lm .lm-b i{display:block;height:100%}
 #beDlg form,#useDlg form{display:grid;gap:12px;margin-top:10px}#beDlg label:not(.be-s),#catDlg label{display:grid;gap:4px;font-weight:600;font-size:var(--fs,14px)}#beDlg .be-a.be-a,#ckBody .be-a.be-a{font-size:30px!important;font-weight:800;text-align:center;min-height:64px!important}.be-s{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;font-size:var(--fs,14px)}.be-s input{width:24px;height:24px;min-height:0!important;flex:none}.be-rm{color:light-dark(#b3122f,#ff8a98)!important;justify-self:center}
 .wn{display:grid;gap:8px}.wn .ad-chs{gap:8px}#useDlg .us-r{color:var(--ink)}.us-r{display:flex;align-items:center;gap:12px;min-height:48px;border-top:1px solid var(--line);font-size:var(--fb,15px)}.us-r input{width:22px;height:22px;min-height:0!important;flex:none}.us-r span:nth-child(2){flex:1;min-width:0}
@@ -1131,6 +1143,11 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <div class="card" id="engCard" hidden></div>
 </section>
 
+<!-- BUSINESS IDEAS (corporations) -->
+<section class="view" id="v-ideas"><a class="backlink" href="#plan">‹ Plan</a><h2 style="margin:0 0 12px">Business ideas</h2><div id="ideasBody"></div></section>
+<section class="view" id="v-idea"><a class="backlink" href="#ideas">‹ Business ideas</a><div id="ideaBody"></div></section>
+<section class="view" id="v-compare"><a class="backlink" href="#ideas">‹ Business ideas</a><div id="compareBody"></div></section>
+
 <!-- WINS -->
 <section class="view" id="v-wins"><h2 style="margin:0 0 12px">Wins and badges</h2><div id="winsHost"></div></section>
 
@@ -1178,7 +1195,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <div class="hh" id="planHead"></div>
   <div class="grid g4" id="planTiles" hidden style="display:none"></div>
   <div class="vstack" data-vs="plan" role="region" aria-label="Debts and goals">
-  <details class="card acc litekeep" id="oppCard" hidden data-acck="opps"><summary><span>🚀 Business opportunities</span><span class="acc-s" id="sumOpp">ranked by capital, effort and timing</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="oppBody"></div></div></details>
+  <details class="card acc litekeep" id="oppCard" hidden data-acck="opps"><summary><span>Business ideas</span><span class="acc-s" id="sumOpp">ideas that fit your money and time</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"></div></details>
   <details class="card acc"><summary><span>Debts</span><span class="acc-s" id="debtSum"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b"><div class="row" style="justify-content:flex-end;margin-top:-6px"><button type="button" class="editBtn" data-edit="debtCards" aria-pressed="false">Edit</button></div><div id="debtCards"></div></div></details>
   <details class="card acc co" id="corpFlowCard" data-acck="corpflow"><summary><span>Where spare money goes</span><span class="acc-s" id="sumFlow">CRA → reserve → opportunity</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="corpFlow"></div></div></details>
@@ -1254,9 +1271,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc" id="autoCard" hidden><summary><span>Auto-charges</span><span class="acc-s" id="acSum"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div id="acBody"></div></details>
   <div class="card" id="dupCard" hidden style="border:2px solid var(--sun)"></div>
   <div class="card hh" id="spendTips" hidden></div>
-  <div class="grid g3" id="spStats" style="margin:8px 0 16px"></div>
+  <div class="grid g3 hh" id="spStats" style="margin:8px 0 16px"></div>
   <div class="card co" id="corpPL"></div>
-  <div class="card"><h3>Where it went</h3><div class="donutWrap"><svg class="donut" viewBox="0 0 200 200" id="donut"></svg><div class="leg" id="cats"></div></div></div>
+  <div class="card hh"><h3>Where it went</h3><div class="donutWrap"><svg class="donut" viewBox="0 0 200 200" id="donut"></svg><div class="leg" id="cats"></div></div></div>
   <div class="vstack" data-vs="spending" role="region" aria-label="Spending details">
   <details class="card acc" id="subsCard"><summary><span>🔁 Subscriptions</span><span class="acc-s" id="sumSubs">reviewed from your statements</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="subsBody"></div></div></details>
   <details class="card acc"><summary><span>Top merchants</span><span class="acc-s" id="sumMerch"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div class="list" id="merch"></div><p class="small muted" id="trackLine" style="margin:10px 0 0;text-align:center" hidden></p></div></details>
@@ -1504,7 +1521,6 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <h2>Budget setup</h2>
   <p class="muted" style="margin-top:0">These numbers drive your daily amount. Tap anything to change it.</p>
   <div class="card" id="pendingCard" hidden style="border:2px dashed var(--blue)"></div>
-  <div class="card co" id="corpPL2"></div>
   <div class="card fl" id="budCard"><div id="budTop"></div><div id="incPeople"></div><div id="fixedList"></div><div id="planList"></div>
     <details class="acc fl-m" data-acck="budmath"><summary><span>How this is worked out</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><p class="small muted" style="margin-top:0" id="planAvail"></p><table id="mathTable" class="hh"></table><p class="small hh" id="mathNote" style="margin:8px 0 0"></p></div></details></div>
   <details class="card acc" id="limCard"><summary><span>Category limits</span><span class="acc-s" id="sumCats"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b" style="padding-left:0;padding-right:0">
@@ -1521,7 +1537,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each person signs in with their own login and sees the same household numbers. Every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-27a</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-27b</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:var(--fe,20px);color:var(--blue)"></b> <span class="muted" id="hhCodeNote"></span> <button type="button" class="lbtn" id="hhNewCode">New code</button></p>
     <div id="hhMembers" style="margin:0 0 12px"></div>
@@ -1661,9 +1677,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-27a"></script>
-<script src="shim.js?v=2026-12-27a"></script>
-<script src="app.js?v=2026-12-27a"></script>
+<script src="config.js?v=2026-12-27b"></script>
+<script src="shim.js?v=2026-12-27b"></script>
+<script src="app.js?v=2026-12-27b"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>
