@@ -74,7 +74,17 @@ try{S.me=localStorage.getItem('omp-who')}catch(e){}
 let db=null,user=null,sample=null,RAWDB=null;
 
 /* ---------- toast & confetti ---------- */
-const toast=t=>{const e=$('#toast');e.textContent=t;e.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove('on'),2800)};
+/* the bar at the bottom: stays long enough to read, can carry one action, sits above any open sheet. A failed save stays until you act */
+let TACT=null,TSTICK=null;
+const top1=e=>{try{if(e.showPopover){if(e.matches(':popover-open'))e.hidePopover();e.showPopover()}}catch(x){}};
+const toastOff=()=>{const e=$('#toast');e.classList.remove('on','bad');TACT=null;TSTICK=null;setTimeout(()=>{if(!e.classList.contains('on'))try{e.hidePopover?.()}catch(x){}},320)};
+function toast(t,ms,act){const e=$('#toast'),m=String(t).replace(/^[^\p{L}\p{N}$+−-]+/u,'');if(TSTICK&&/could ?n[o']t save|could not save|saving is/i.test(m))return;const bad=/^(could ?n[o']t|could not|we couldn't|that didn't|saving is|not saved)/i.test(m);
+  $('#toastT').textContent=m;const b=$('#toastB');b.hidden=!act;b.textContent=act?.label||'';TACT=act?.fn||null;TSTICK=act?.stick?act:null;e.classList.toggle('bad',bad);e.classList.toggle('up',!!$('#undo')?.classList.contains('on'));top1(e);e.classList.add('on');clearTimeout(toast.t);
+  if(!act?.stick)toast.t=setTimeout(toastOff,Math.max(+ms||0,act?5000:3500,Math.min(8000,1500+m.length*55),bad?6000:0))}
+document.addEventListener('click',async e=>{if(!e.target.closest?.('#toastB'))return;const f=TACT;toastOff();if(f)try{await f()}catch(x){}});
+/* a save that failed: keep saying so, and offer the same save again when that is safe */
+function saveFailed(path,data,merge){if(/^(log|inbox|nwhist|budgets)\//.test(path))return;const again=/^app\//.test(path)?!!merge:!/^txns\//.test(path);
+  toast(navigator.onLine===false?'Not saved. You’re offline':'Not saved. Something went wrong',0,{stick:1,path,label:again?'Try again':'OK',fn:again?async()=>{await write(path,data,merge);toast('Saved')}:()=>{}})}
 function confetti(){
   if(matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const c=$('#confetti'),x=c.getContext('2d');c.width=innerWidth;c.height=innerHeight;
@@ -532,7 +542,7 @@ const medal=(c)=>`<svg viewBox="0 0 48 48"><path d="M16 4h6l2 10-6 2zM32 4h-6l-2
 function render(){
   if(!S.loaded) return;
   applyEst();fillPayPickers();fillPeopleUI();syncPeopleDoc();try{renderFirstDay()}catch(e){console.warn(e)}if(!document.body.classList.contains('signedme')&&S.membersLoaded&&!$('#whoDlg')?.open)applyMe();try{renderPeopleCard()}catch(e){}
-  applyPendingIfDue();syncBudgetSnap();quarterReminder();runAutoCharges();runAutoPays();penMove();setTimeout(penReread,4000);setTimeout(esopTimingReread,6000);setTimeout(esopCheckReminder,3000);autoTickTasks();taskReminders();esopAutoLog();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
+  applyPendingIfDue();setTimeout(autoPrices,1500);syncBudgetSnap();runAutoCharges();runAutoPays();penMove();setTimeout(penReread,4000);setTimeout(esopTimingReread,6000);autoTickTasks();esopAutoLog();if((location.hash||'')==='#import'){renderDocs();renderDocChecklist()}if((location.hash||'')==='#invest')renderChecks();
   try{applyPages()}catch(e){console.warn(e)}
   renderLevel();try{renderDataCard()}catch(e){}try{renderProfileUI();syncStanding()}catch(e){console.warn(e)}try{sendRuleBase()}catch(e){}setTimeout(()=>{try{applyWFold();applySubfolds();buildJump();vsAll()}catch(e){console.warn(e)}},0);
   const v=pageOf();
@@ -847,7 +857,7 @@ let autoT=null;
 function autoTickTasks(){clearTimeout(autoT);autoT=setTimeout(async()=>{if(!S.loaded||!S.canWrite||!db)return;const ticked=[];
   for(const t of S.tasks||[]){if(t.done||t.autoSkip)continue;const c=taskCheck(t);if(!c?.done)continue;
     try{await write('tasks/'+t.id,{done:true,doneBy:'the app (from your uploads)',doneAt:Date.now(),autoDone:true,autoNote:c.note},true);ticked.push({t,c})}catch(e){}}
-  if(ticked.length){confetti();notify(`✅ Ticked off ${ticked.length} task${ticked.length===1?'':'s'} from your uploads`,'The app checked your uploaded documents and these tasks are now complete. Untick any that aren\'t really done; it won\'t tick them again.',ticked.map(x=>({label:x.t.title,from:'to do',to:x.c.note,fmt:'text'})),'tasks')}},1200)}
+  if(ticked.length){confetti();notify(`${ticked.length} to-do${ticked.length===1?'':'s'} ticked off from your uploads`,'Untick any that aren’t really done. The app won’t tick them again.',ticked.map(x=>({label:x.t.title,from:null,to:x.c.note,fmt:'text'})),'tasks',{app:1})}},1200)}
 
 /* ---------- Checklist tasks: tick with the box, tap the text to edit; who, due date, phase, notes, order ---------- */
 const taskDays=t=>t.due?Math.round((Date.parse(t.due)-Date.parse(todayStr()))/864e5):null;
@@ -869,10 +879,6 @@ async function saveTask(){const t=taskEditing,f=$('#taskForm');if(!t)return;cons
 async function moveTask(id,dir){const t=S.tasks.find(x=>x.id===id);if(!t)return;const grp=S.tasks.filter(x=>x.done===t.done&&(x.phase||9)===(t.phase||9)).sort((a,b)=>((a.order||0)-(b.order||0))||(a.title<b.title?-1:1));
   const i=grp.findIndex(x=>x.id===id),j=dir==='up'?i-1:i+1;if(j<0||j>=grp.length){toast(dir==='up'?'Already first in its phase':'Already last in its phase');return}
   [grp[i],grp[j]]=[grp[j],grp[i]];try{await Promise.all(grp.map((x,k)=>(x.order||0)===(k+1)*10?null:write('tasks/'+x.id,{order:(k+1)*10},true)))}catch(e){}}
-let taskRemT=null;
-function taskReminders(){clearTimeout(taskRemT);taskRemT=setTimeout(async()=>{if(!S.loaded||!S.canWrite||!db)return;
-  for(const t of S.tasks||[]){const d=taskDays(t);if(t.done||d==null||d>0||t.remindedFor===t.due)continue;
-    try{await write('tasks/'+t.id,{remindedFor:t.due},true);notify(d<0?`⏰ Overdue: ${t.title}`:`⏰ Due today: ${t.title}`,`${t.who&&t.who!=='Both'?pname(t.who)+"'s task. ":''}It was due ${t.due}. Tick it off under To do, or change the date.`,[],'tasks')}catch(e){}}},1500)}
 document.addEventListener('click',e=>{const ed=e.target.closest('[data-tedit]');if(ed&&!e.target.closest('input')){e.preventDefault();const t=S.tasks.find(x=>x.id===ed.dataset.tedit);if(t)openTask(t);return}
   const mv=e.target.closest('[data-tmv]');if(mv){e.preventDefault();moveTask(mv.dataset.tid,mv.dataset.tmv);return}
   if(e.target.closest('#tfCancel')){$('#taskDlg').close();return}
@@ -1134,11 +1140,11 @@ async function write(path,data,merge){
   if(!db){toast('Saving is unavailable right now');throw new Error('no db')}
   /* remember who changed what (items only; settings-style docs are left untouched) */
   if(data&&typeof data==='object'&&!Array.isArray(data)&&/^(debts|accounts|goals|tasks|holdings|policies|files|opps|revenue|shloans|payouts|checks|esop|slips|contribs)\/[^/]+$/.test(path))data={...data,updatedBy:who(),updatedAt:Date.now()};
-  try{const r=db.doc(path);if(merge){try{await r.update(data)}catch(e){if(/does not exist/i.test(e?.message||''))await r.set(data);else throw e}}else await r.set(data)}
+  const budBefore=path==='app/settings'&&merge&&['income','fixed','plan','catBudgets'].some(k=>k in data)?S.savedSettings||S.settings:null;
+  try{const r=db.doc(path);if(merge){try{await r.update(data)}catch(e){if(/does not exist/i.test(e?.message||''))await r.set(data);else throw e}}else await r.set(data);if(TSTICK?.path===path)toastOff();if(budBefore)budWatch(clone(budBefore),data)}
   catch(e){
     if(e?.code==='invalid_argument'&&!merge){S.canWrite=false;status('You have view-only access. Ask the owner to share it with you as an Editor to make changes.')}
-    else if(e?.code==='quota_exceeded') toast('We couldn\'t save that. Try again later.');
-    else toast('Could not save. Try again.');
+    else saveFailed(path,data,merge);
     throw e;
   }
 }
@@ -1173,12 +1179,13 @@ $('#quickAdd').addEventListener('submit',async e=>{e.preventDefault();const amt=
   if(date>todayStr()){toast("That date is in the future. Pick today or earlier.");return}
   const pw=$('#qaPay')?.value||'other';try{localStorage.setItem(PW_LS(),pw)}catch(e){}
   const t={id:'m'+uid(),date,desc:$('#qaDesc').value.trim()||$('#qaCat').value,amt,cat:$('#qaCat').value,acct:offBooks(pw)?(pw==='cash'?'Quick entry · Cash':'Quick entry'):'Quick entry · '+pwName(pw),pw,at:Date.now(),who:who(),manual:true};
-  let items=[...monthTx(k),t];
-  {/* logging a bill yourself replaces its expected auto-charge */const ac=items.find(x=>x.auto&&x!==t&&!offBooks(pw)&&x.pw===pw&&acNear(amt,x.amt,acTol(x.bill))&&acDays(x.date,date)<=AC_DAYS);if(ac){items=items.filter(x=>x!==ac);t.bill=ac.bill;acLearn(ac.bill,amt)}}
+  let items=[...monthTx(k),t],acWas=null;
+  {/* logging a bill yourself replaces its expected auto-charge */const ac=items.find(x=>x.auto&&x!==t&&!offBooks(pw)&&x.pw===pw&&acNear(amt,x.amt,acTol(x.bill))&&acDays(x.date,date)<=AC_DAYS);if(ac){acWas=ac;items=items.filter(x=>x!==ac);t.bill=ac.bill;acLearn(ac.bill,amt)}}
   try{await write('txns/'+k,{items});$('#qaAmt').value='';$('#qaDesc').value='';descOld='';if(!again)qaDateReset();
     if(sheet){if(again){$('#qaCat').selectedIndex=-1;drawCats();const m=$('#spMsg');m.hidden=false;m.textContent=`Saved: ${t.desc}, ${$c(amt)}`;$('#qaAmt').focus()}else sheet.close()}const w=balWarn(pw),bmsg=balMsg(pw,t);
-    if(w){/* the toast shows every time; the inbox gets one per card or account per day */const wk='omp-balwarn-'+pw+'-'+todayStr();let seen=false;try{seen=!!localStorage.getItem(wk);localStorage.setItem(wk,'1')}catch(e){}
-      if(!seen)notify(w,`After logging ${$m(amt)} (${t.desc}). Estimated from your last statement plus what you've logged since.`,[],'budget');toast(w)}else toast(date!==todayStr()?`Added for ${new Date(date+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`+bmsg:'Added. '+$m(budgetNums().todayLeft)+' left today'+bmsg,5000)}catch(err){}});
+    /* a warning that needs attention also stays at the top of Today */
+    const undo={label:'Undo',fn:async()=>{const L=monthTx(k).filter(x=>x.id!==t.id);await write('txns/'+k,{items:acWas&&!L.some(x=>x.id===acWas.id)?[...L,acWas]:L});toast('Removed')}},day=date!==todayStr()?` for ${new Date(date+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'})}`:'';
+    toast(w?w:`${$c(amt).replace('.00','')} added to ${catName(t.cat)}${day}. ${day?'':$m(budgetNums().todayLeft)+' left today'}${bmsg}`,w?7000:5000,undo)}catch(err){}});
 /* what logging did to the card or account it was paid with */
 function balMsg(pw,t){if(offBooks(pw))return pw==='cash'?'':' · not added to a balance (paid with Other)';try{applyEst()}catch(e){}
   const [k,id]=[pw[0],pw.slice(2)],o=k==='d'?S.debts.find(d=>d.id===id):S.accounts.find(a=>a.id===id);if(!o)return'';
@@ -1634,7 +1641,7 @@ async function applyUpdates(mi){const m=chatMsgs[mi];if(!m?.rows)return;const se
       else if(k.startsWith('transfer:')){const p=fields.plan.find(x=>x.id===k.slice(9));if(p)p.amount=v}
       else if(k.startsWith('limit:')){if(v==null)delete fields.catBudgets[k.slice(6)];else fields.catBudgets[k.slice(6)]=v}
       log.push({label:r.label,from:r.now,to:r.after,fmt:'text'})}
-    const prev=pickBudget(st),w=await saveBudgetChange(fields);if(!w){toast('Budget changes not applied');log.length=0}else undo.push(()=>write('app/settings',w==='now'?prev:{pending:null},true))}
+    const prev=pickBudget(st),w=await budQuiet(()=>saveBudgetChange(fields));if(!w){toast('Budget changes not applied');log.length=0}else undo.push(()=>write('app/settings',w==='now'?prev:{pending:null},true))}
   const ret=sel.filter(r=>r.a.type==='retire.one');
   if(ret.length){const prev=S.settings?.retire||null,nx={...retCfg()};for(const r of ret){nx[r.a.k]=r.a.v;log.push({label:r.label,from:r.now,to:r.after,fmt:'text'})}
     try{await write('app/settings',{retire:nx},true);undo.push(()=>write('app/settings',{retire:prev},true))}catch(e){toast('Retirement changes not saved')}}
@@ -1650,7 +1657,7 @@ async function applyUpdates(mi){const m=chatMsgs[mi];if(!m?.rows)return;const se
     case 'contribution.add':{const id=uid();await write('contribs/'+id,{date:a.date||todayStr(),account:a.account,kind:a.kind==='withdrawal'?'withdrawal':'deposit',amount:num(a.amount)||0,note:'Logged by Warren from chat',who:who()});undo.push(()=>db.doc('contribs/'+id).delete());break}
     case 'plan.choose':{const sx=STRATS.find(x=>x.key===a.key),am=strategyAmounts(sx);const names={attack:'Extra to '+ccr(),emergency:'Emergency fund top-up',house:'Home fund / FHSA',invest:'Investing (TFSA / RRSP / FHSA)'};
       let plan=[...(S.settings.plan||[])];for(const k of Object.keys(names))if(!plan.some(p=>p.id===k))plan.push({id:k,name:names[k],amount:0});plan=plan.map(p=>names[p.id]?{...p,amount:am[p.id]}:p);
-      const prev=pickBudget(S.settings),w=await saveBudgetChange({plan},{strategy:{key:sx.key,method:curMethod(),at:Date.now()}});if(w)undo.push(()=>write('app/settings',w==='now'?prev:{pending:null},true));else continue;break}
+      const prev=pickBudget(S.settings),w=await budQuiet(()=>saveBudgetChange({plan},{strategy:{key:sx.key,method:curMethod(),at:Date.now()}}));if(w)undo.push(()=>write('app/settings',w==='now'?prev:{pending:null},true));else continue;break}
     case 'task.one':{const t=S.tasks.find(x=>x.id===a.id);const prev=t?.[a.k]??'';await write('tasks/'+a.id,{[a.k]:a.v,...(a.k==='due'?{remindedFor:''}:{})},true);undo.push(()=>write('tasks/'+a.id,{[a.k]:prev},true));break}
     case 'task.add':{const id=uid();await write('tasks/'+id,{title:String(a.title).slice(0,120),done:false,phase:9,order:Date.now(),...(isPerson(a.who)||a.who==='Both'?{who:a.who}:{}),...(/^\d{4}-\d{2}-\d{2}$/.test(a.due||'')?{due:a.due}:{})});undo.push(()=>db.doc('tasks/'+id).delete());break}
     case 'task.done':{const t=findBy(S.tasks,a.id,a.title);await write('tasks/'+t.id,{done:true,doneBy:pname(who())+' (via Warren)',doneAt:Date.now()},true);undo.push(()=>write('tasks/'+t.id,{done:false,doneBy:'',doneAt:0},true));break}
@@ -1658,7 +1665,7 @@ async function applyUpdates(mi){const m=chatMsgs[mi];if(!m?.rows)return;const se
     default:continue}
     if(a.type!=='budget.one')log.push({label:r.label,from:r.now,to:r.after,fmt:'text'})}catch(err){toast('One update failed: '+r.label)}}
   if(!log.length)return;
-  m.updState='applied';drawChat();notify('Tracker updated from a chat with Warren',`${pname(who())} approved ${log.length} update${log.length===1?'':'s'}.`,log,'warren');logEntry(`applied ${log.length} update${log.length===1?'':'s'} suggested by Warren`);
+  m.updState='applied';drawChat();notify(`approved ${log.length} change${log.length===1?'':'s'} from Warren`,'',log,'warren',{verb:1});logEntry(`applied ${log.length} update${log.length===1?'':'s'} suggested by Warren`);
   offerUndo(`${log.length} update${log.length===1?'':'s'} applied`,async()=>{for(const u of undo.reverse())await u();m.updState=null;drawChat()})}
 document.addEventListener('click',e=>{const ap=e.target.closest('[data-wuapply]');if(ap){ap.disabled=true;applyUpdates(+ap.dataset.wuapply).finally(()=>{ap.disabled=false});return}
   const no=e.target.closest('[data-wuno]');if(no){const m=chatMsgs[+no.dataset.wuno];if(m){m.updState='dismissed';drawChat()}}});
@@ -1726,7 +1733,7 @@ let NEWDEBT=null;
 function showNewDebtOffer(){const el=$('#newDebtOffer');if(!el)return;if(!NEWDEBT){el.hidden=true;el.innerHTML='';return}const n=NEWDEBT;el.hidden=false;
   el.innerHTML=`<div class="row"><div><b>Add "${esc(n.name)}" as a new debt?</b><div class="small muted">From the statement: ${$m(n.balance)}${n.rate?' at '+n.rate+'%':''}${n.payment?', minimum '+$m(n.payment):''}. You can check everything before saving.</div></div><span class="chips"><button type="button" class="go" id="ndAdd">Review &amp; add</button><button type="button" class="ghost" id="ndNo">Not mine</button></span></div>`}
 document.addEventListener('click',e=>{if(e.target.closest('#acctAddDebt')){openDebtDialog(null);return}
-  if(e.target.closest('#ndNo')){NEWDEBT=null;showNewDebtOffer();return}
+  if(e.target.closest('#ndNo')){dropFound(NEWDEBT?.name);NEWDEBT=null;showNewDebtOffer();return}
   if(e.target.closest('#ndAdd')&&NEWDEBT){const n=NEWDEBT;NEWDEBT=null;showNewDebtOffer();if(CORP){openCorpDebt(null,n);return}openDebtDialog(null);const f=$('#debtForm');f.dfName.value=n.name;f.dfCat.value=n.cat;f.dfBal.value=n.balance;f.dfRate.value=n.rate;f.dfPay.value=n.payment;f.dfLimit.value=n.limit}});
 /* ref = the account or card picked when uploading ('a:id' / 'd:id'). It wins over guessing from names, so two similar
    cards (e.g. a TD Visa each) never get each other's balance. */
@@ -1735,13 +1742,13 @@ function proposeFromStatement(acct,ref){
   const picked=String(ref||'')[0],pa=picked==='a'?linkObj(ref):null,pd=picked==='d'?linkObj(ref):null;
   const guessA=()=>pa||(pd?null:matchAcct(acct+' '+(sm.accountName||''))),guessD=()=>pd||(pa?null:matchDebt(acct+' '+(sm.accountName||'')));
   if(pa||(!pd&&(/chequing|checking|savings/i.test(sm.accountType||'')||(!guessD()&&guessA())))){const a=guessA();
-    if(!a){notify(`Statement read: ${sm.accountName||acct}`,`Closing balance ${$m(sm.closingBalance)}. Add this account under Accounts to track it.`,[],'import');return}
+    if(!a){saveFound({t:'a',name:String(sm.accountName||acct||'New account').slice(0,60),balance:+sm.closingBalance||0,kind:sm.accountType||''});toast('New account found. It’s in your To do',6000);return}
     const items=[];if(sm.closingBalance!=null&&+sm.closingBalance!==+a.balance)items.push({path:'accounts/'+a.id,field:'balance',label:a.name+': balance (statement '+(sm.statementDate||'')+')',from:+a.balance,to:+sm.closingBalance});if(+sm.interestRate>0&&+sm.interestRate!==+a.rate)items.push({path:'accounts/'+a.id,field:'rate',label:a.name+': interest rate',from:a.rate,to:+sm.interestRate,fmt:'pct'});
     if(items.length)propose(`Update ${a.name} from its statement?`,'The statement shows newer figures than the app.',items,'import',()=>{write('accounts/'+a.id,{updated:sm.statementDate||todayStr(),...stmtStamp(sm)},true).catch(()=>{});if(a.linkGoal)setTimeout(()=>syncGoalFromAccounts(a.linkGoal),400)});return}
   const d=guessD();if(!d){const nm=String(sm.accountName||acct||'New card').slice(0,60);
     if(+sm.closingBalance>0){NEWDEBT={name:nm,cat:/line of credit|\bloc\b/i.test(nm)?'loc':/student|osap/i.test(nm)?'student':/car|auto|vehicle/i.test(nm)?'vehicle':/loan/i.test(nm)?'other':'card',balance:+sm.closingBalance,rate:+sm.interestRate||'',payment:+sm.minimumPayment||'',limit:+sm.creditLimit||''};
-      notify(`New card or loan found: ${nm}`,`Closing balance ${$m(sm.closingBalance)}${sm.minimumPayment?', minimum '+$m(sm.minimumPayment):''}${sm.interestRate?', rate '+sm.interestRate+'%':''}. It isn't in your debts yet: tap "Review & add" on the Add statements page.`,[],'import');showNewDebtOffer();return}
-    notify(`Statement read: ${nm}`,`Closing balance ${$m(sm.closingBalance)}. No matching debt found.`,[],'import');return}
+      saveFound({t:'d',...NEWDEBT});showNewDebtOffer();return}
+return}
   const items=[];const P='debts/'+d.id;
   if(+sm.closingBalance>=0&&sm.closingBalance!==''&&sm.closingBalance!=null&&+sm.closingBalance!==+d.balance)items.push({path:P,field:'balance',label:d.name+': balance (statement '+(sm.statementDate||'')+')',from:+d.balance,to:+sm.closingBalance});
   if(+sm.interestRate>0&&+sm.interestRate!==+d.rate)items.push({path:P,field:'rate',label:d.name+': interest rate',from:d.rate,to:+sm.interestRate,fmt:'pct'});
@@ -1954,7 +1961,7 @@ function renderPortfolio(){
   const asOf=S.holdings.map(h=>h.priceAsOf).filter(Boolean).sort().pop();
   /* one total, then where it came from. Holdings with no cost and nothing logged can't be split, so they get their own line. */
   const unk=S.holdings.filter(h=>!h.sold&&!holdPlan(h)&&!isCashH(h)&&!(hCost(h)>0)&&!P.acct[String(h.account||'').replace(/\s*\(unvested\)/i,'')]?.logged).reduce((t,h)=>t+hVal(h),0),tot=P.value+P.unvested,mkt=tot-unk-P.contributed-P.matched,sg=v=>Math.round(v)===0?'$0':sgn(Math.round(v)),cl=v=>Math.round(v)>0?'pos':Math.round(v)<0?'neg':'';
-  $('#gTiles').innerHTML=`<div class="fl-p"><div class="small muted">${CORP?'The corporation’s investments':'Your investments'}</div><div class="fl-n num">${esc($m(tot))}</div>${tot>0?`<div class="small mk-l" style="font-weight:600">${[[P.day,'today'],[mktSince(7,P),'this week'],[mktSince(30,P),'this month']].filter(x=>x[0]!=null).map(([v,l])=>`<span class="${cl(v)}">${esc(sg(v))} ${l}</span>`).join(', ')}</div>
+  $('#gTiles').innerHTML=`<div class="fl-p"><div class="small muted">${CORP?'The corporation’s investments':'Your investments'}</div><div class="fl-n num">${esc($m(tot))}</div>${tot>0?`<div class="small mk-l" style="font-weight:600">${[[S.holdings.some(h=>hDay(h))?P.day:null,pxWord()],[mktSince(7,P),'this week'],[mktSince(30,P),'this month']].filter(x=>x[0]!=null).map(([v,l])=>`<span class="${cl(v)}">${esc(sg(v))} ${l}</span>`).join(', ')}</div>
    <div style="margin-top:10px"><div class="gb-r"><span>${CORP?'Put in':'You put in'}</span><b class="num">${esc($m(P.contributed))}</b></div>${P.matched>0?`<div class="gb-r"><span>Your employer added${P.penMatched>0&&P.planMatched>0?`<span class="small muted" style="display:block">${esc($m(P.planMatched))} share plans + ${esc($m(P.penMatched))} pensions</span>`:''}</span><b class="num pos">${esc(sg(P.matched))}</b></div>`:''}<div class="gb-r"><span>The market</span><b class="num ${cl(mkt)}">${esc(sg(mkt))}</b></div>${unk>0?`<div class="gb-r"><span>Not split yet <span class="small muted" style="display:block">Add what you paid to split it</span></span><b class="num">${esc($m(unk))}</b></div>`:''}</div>${P.unvested>0?`<p class="small muted" style="margin:4px 0 0">${esc($m(P.unvested))} of this is locked until it vests.</p>`:''}`:`<p class="small muted" style="margin:6px 0 0">Add money or upload a statement, and this shows what you put in and what the market did.</p>`}
    ${S.canWrite===false?'':`<div class="ad-2" style="margin-top:14px"><button type="button" class="go" data-addany>+ Add money</button><button type="button" class="ghost" data-hup>Upload statement</button></div>`}</div>`;
   growthChart();gro.observe($('#gChart'));
@@ -1973,7 +1980,8 @@ function renderPortfolio(){
   // contributions
   const cs=[...S.contribs].sort((a,b)=>a.date<b.date?1:-1);
   $('#cList').innerHTML=cs.length?cs.slice(0,SHOWALL.has('contribs')?100:5).map(c=>`<button type="button" class="crow" data-en="${esc(c.id)}" aria-label="Open ${esc(CKIND[c.kind]||c.kind)}, ${esc(c.account)}, ${esc(c.date)}"><span class="cr-t"><b>${esc(c.account)}</b><span class="small muted">${esc(dLong(c.date))} · ${esc(CKIND[c.kind]||c.kind)}${c.auto?', automatic':''}${c.note&&!c.auto?' · '+esc(c.note):''}</span></span><b class="num${c.kind==='withdrawal'?' neg':''}">${c.kind==='withdrawal'?'−':''}${esc($c(c.amount))}</b></button>`).join('')+showAllBtn('contribs',5,Math.min(cs.length,100),'entries'):'<p class="muted small">Nothing yet. Tap Add money when you put money into an investment account.</p>';
-  autoPrices();if(autoTried&&!priceBusy)snapValue();
+  {const e=$('#pxWhen'),at=+S.invest?.priceAt||0;if(e)e.textContent=`${at?`Checked ${isoDay(at)===todayStr()?'today':dShort(isoDay(at))} at ${new Date(at).toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'})}. `:''}Prices update by themselves every 30 minutes while the market is open, then once after it closes. They can be 15 minutes behind.`}
+  if(autoTried&&!priceBusy)snapValue();
 }
 /* what it is made of: one bar and how much is in stocks, against the person's target */
 function renderMix(p){const el=$('#mixCard');if(!el)return;const by={},emp=new Set((S.esop||[]).map(e=>String(e.ticker||'').toUpperCase()).filter(Boolean));let tot=0;for(const h of S.holdings){const v=hVal(h);if(!(v>0))continue;tot+=v;const t=String(h.ticker||'').toUpperCase(),k=emp.has(t)?t+' shares':clsOf(h);by[k]=(by[k]||0)+v}
@@ -1993,15 +2001,35 @@ async function updatePrices(auto){
   try{
     if(window.OMP?.prices){const r=await window.OMP.prices(list.map(h=>({ticker:h.ticker,market:h.market||'TSX'})));
       if(r.usdcad&&Math.abs(r.usdcad-fxRate())>.0001)await write('app/invest',{...S.invest,usdcad:r.usdcad});
-      for(const h of list){const q=r.quotes?.[String(h.ticker).toUpperCase()];if(q){chg.push({label:`${h.ticker} (${h.account})`,from:+h.price||null,to:+q.price});await write('holdings/'+h.id,{price:+q.price,prevClose:q.prevClose??null,currency:q.currency||'',priceAsOf:q.asOf||todayStr()},true);n++}else missing.push(h)}}
+      for(const h of list){const q=r.quotes?.[String(h.ticker).toUpperCase()];if(q){chg.push({label:`${h.ticker} (${h.account})`,from:+h.price||null,to:+q.price});/* the older price service sent a "previous close" from about a week back; only trust one that names its day */
+        const d={price:+q.price,prevClose:q.prevDate?q.prevClose??null:null,currency:q.currency||'',priceAsOf:q.asOf||todayStr()};if(Object.keys(d).some(k=>(h[k]??null)!==d[k]))await write('holdings/'+h.id,d,true);n++}else missing.push(h)}
+      if(n)await write('app/invest',{...S.invest,priceAt:Date.now()});}
     else missing=list;
     if(missing.length&&!auto&&sample){const res=await sample.json(`Look up the latest market price for each ticker (TSX unless marked US). Return ONLY JSON like {"XEQT":{"price":34.12,"currency":"CAD","asOf":"YYYY-MM-DD"}}. Tickers: ${missing.map(h=>h.ticker+(h.market==='US'?' (US)':'')).join(', ')}`,{web:true,maxSearches:Math.min(8,missing.length+2)});
-      for(const h of missing){const q=res?.[h.ticker];if(q&&+q.price>0){await write('holdings/'+h.id,{price:+q.price,currency:q.currency||'',priceAsOf:q.asOf||todayStr()},true);n++}}}
-    if(!auto){toast(n?`Updated ${n} price${n===1?'':'s'}: ${[...new Set(list.map(h=>h.ticker))].join(', ')}`:'No prices found. Check the tickers and market');if(chg.length)notify('Prices updated',`Latest delayed market prices for ${[...new Set(chg.map(c=>c.label.split(' ')[0]))].join(', ')}${window.OMP?.prices?' and the US-dollar rate':''}. Values and growth now use these.`,chg,'prices')}
+      for(const h of missing){const q=res?.[h.ticker];if(q&&+q.price>0){await write('holdings/'+h.id,{price:+q.price,prevClose:null,currency:q.currency||'',priceAsOf:q.asOf||todayStr()},true);n++}}}
+    if(!auto){toast(n?`Updated ${n} price${n===1?'':'s'}: ${[...new Set(list.map(h=>h.ticker))].join(', ')}`:'No prices found. Check the tickers and market');}
+    /* one line a day, only if someone asked for it */
+    if(auto&&chg.length&&pxDay()&&mktTime().since(pxDay())&&!S.inbox.some(x=>x.id==='px-'+pxDay())&&Object.values(S.settings?.tell||{}).some(t=>t?.prices))setTimeout(()=>{const P=portfolio(),v=Math.round(P.day||0),mv=S.holdings.filter(h=>+h.units>0&&+h.prevClose>0).map(h=>({t:h.ticker,p:(+h.price/+h.prevClose-1)*100})).filter((x,i,L)=>L.findIndex(y=>y.t===x.t)===i).sort((x,y)=>Math.abs(y.p)-Math.abs(x.p)).slice(0,2);notify(v?`Investments ${v>0?'up':'down'} ${$m(Math.abs(v))} ${pxWord()}`:`Investments about the same ${pxWord()}`,mv.map(x=>`${x.t} ${x.p>=0?'+':'−'}${Math.abs(x.p).toFixed(1)}%`).join(', ')+(mv.length?'.':''),[],'prices',{app:1,id:'px-'+pxDay()})},700)
   }catch(e){if(!auto)toast('Price update failed. Try again later')}
   priceBusy=false;b.disabled=false;b.textContent='Update prices';setTimeout(snapValue,500);
 }
-function autoPrices(){if(autoTried||!S.holdings.length)return;autoTried=true;const stale=S.holdings.some(h=>h.ticker&&h.cls!=='Cash / GIC / HISA'&&h.priceAsOf!==todayStr());if(stale&&window.OMP?.prices)updatePrices(true);else snapValue()}
+/* Prices refresh by themselves, on any page: when the app opens, every 30 minutes while the market is open, and once after it closes.
+   The stamp (S.invest.priceAt) is shared, so two people with the app open don't both fetch. Both markets keep Toronto hours. */
+function mktTime(t=Date.now()){const f=new Intl.DateTimeFormat('en-CA',{timeZone:'America/Toronto',year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}),P=Object.fromEntries(f.formatToParts(t).map(x=>[x.type,x.value])),d=`${P.year}-${P.month}-${P.day}`,m=+P.hour*60+ +P.minute,wk=x=>{const g=new Date(x+'T12:00').getDay();return g>0&&g<6},SHUT=16*60+20;/* 4 p.m. close, plus the 15-minute delay */
+  let last=d;if(!wk(d)||m<SHUT)do last=dayAdd(last,-1);while(!wk(last));
+  return {d,m,open:wk(d)&&m>=9*60+45&&m<SHUT,last,since:x=>x<=last}}
+function priceDue(now=Date.now()){const at=+S.invest?.priceAt||0;if(!at)return true;const n=mktTime(now),a=mktTime(at);if(a.last<n.last)return true;return n.open&&now-at>=30*6e4}
+const pxDay=()=>S.holdings.filter(h=>h.ticker&&!h.sold).map(h=>h.priceAsOf).filter(Boolean).sort().pop()||'';
+const pxWord=()=>{const d=pxDay();return !d||d===todayStr()?'today':d>=dayAdd(todayStr(),-6)?'on '+new Date(d+'T12:00').toLocaleDateString('en-CA',{weekday:'long'}):'on '+dShort(d)};
+let pxTry=0;const pxNew=new Set();
+function autoPrices(){
+  if(!S.loaded||!S.canWrite||!db||document.hidden||priceBusy||!window.OMP?.prices)return;
+  const L=S.holdings.filter(h=>h.ticker&&!h.sold&&h.cls!=='Cash / GIC / HISA');if(!L.length){autoTried=true;return}
+  const fresh=L.filter(h=>!h.priceAsOf&&!(+h.price>0)&&!pxNew.has(h.id));
+  if(!fresh.length&&(!priceDue()||Date.now()-pxTry<10*6e4)){autoTried=true;return}
+  if(document.querySelector('dialog[open]')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||''))return;/* someone is typing: the next minute will do */
+  fresh.forEach(h=>pxNew.add(h.id));autoTried=true;pxTry=Date.now();updatePrices(true)}
+setInterval(autoPrices,6e4);document.addEventListener('visibilitychange',()=>{if(!document.hidden)setTimeout(autoPrices,800)});
 $('#hPrices').addEventListener('click',()=>updatePrices(false));
 $('#hAdd').addEventListener('click',()=>openHold(null));
 /* ---------- holdings list: grouped by account; tap one to edit it in a pop-up ----------
@@ -2254,7 +2282,7 @@ async function saveAdd(){if(ADBUSY||!ADD)return;const A=ADD,p=adProblem(),er=$('
 function openHoldView(h){const d=sheetDlg('hvDlg','hvT'),cs=holdCash(h),v=hVal(h),mine=holdMine(h),g=v-mine,L=[...(h.log||[])].sort((a,b)=>a.date===b.date?b.at-a.at:a.date<b.date?1:-1),n=x=>Math.abs(+x||0).toLocaleString('en-CA',{maximumFractionDigits:4}),base=r2(hCost(h)-L.reduce((a,l)=>a+(l.at>(+h.setAt||0)?l.c:0),0)),W={buy:'Bought',sell:'Sold',in:'Added',out:'Taken out'};
   d.innerHTML=`<div class="dlg"><div class="row" style="flex-wrap:nowrap"><h2 id="hvT">${esc(holdNm(h))} <span class="small muted">in ${esc(h.account||'')}</span></h2><button type="button" class="linkbtn" data-hvx>Close</button></div>
    <div class="row" style="margin-top:8px;align-items:baseline"><span class="num hv-v">${esc($m(v))}</span>${!cs&&mine>0&&!(hCost(h)-mine>.5)?`<b class="${g>=0?'pos':'neg'}">${esc(sgn(Math.round(g)))} since you bought</b>`:''}</div>
-   <p class="small muted" style="margin:0">${cs?'Cash in this account':`${n(h.units)} units × ${hCur(h)==='USD'?'US':''}${esc($c(+h.price||0))} · ${mine>0?`you paid ${esc($m(mine))}`:'what you paid isn\'t known yet'}`}</p>${cs?'':`<p class="small muted" style="margin:2px 0 0">${[mine>0&&+h.units>0&&!(hCost(h)-mine>.5)?`Average ${$c(hCost(h)/(+h.units)/(hCur(h)==='USD'?fxRate():1))} a unit`:'',hCost(h)-mine>.5?`Your employer paid ${$m(hCost(h)-mine)}. ${Math.abs(v-hCost(h))<.5?'No market change yet':`The market did ${sgn(Math.round(v-hCost(h)))}`}`:'',Math.abs(hDay(h))>=.5?`${sgn(Math.round(hDay(h)))} today`:'',h.priceAsOf?`Price from ${dLong(h.priceAsOf)}`:'',(()=>{const e=eqShare(h);return e.p!=null&&/^(All-in-one|Target|Other)/.test(clsOf(h))?`${e.est?'About ':''}${e.p}% stocks`:''})()].filter(Boolean).map(esc).join(' · ')}</p>`}
+   <p class="small muted" style="margin:0">${cs?'Cash in this account':`${n(h.units)} units × ${hCur(h)==='USD'?'US':''}${esc($c(+h.price||0))} · ${mine>0?`you paid ${esc($m(mine))}`:'what you paid isn\'t known yet'}`}</p>${cs?'':`<p class="small muted" style="margin:2px 0 0">${[mine>0&&+h.units>0&&!(hCost(h)-mine>.5)?`Average ${$c(hCost(h)/(+h.units)/(hCur(h)==='USD'?fxRate():1))} a unit`:'',hCost(h)-mine>.5?`Your employer paid ${$m(hCost(h)-mine)}. ${Math.abs(v-hCost(h))<.5?'No market change yet':`The market did ${sgn(Math.round(v-hCost(h)))}`}`:'',Math.abs(hDay(h))>=.5?`${sgn(Math.round(hDay(h)))} ${h.priceAsOf===todayStr()||!h.priceAsOf?'today':'on '+dShort(h.priceAsOf)}`:'',h.priceAsOf?`Price from ${dLong(h.priceAsOf)}`:'',(()=>{const e=eqShare(h);return e.p!=null&&/^(All-in-one|Target|Other)/.test(clsOf(h))?`${e.est?'About ':''}${e.p}% stocks`:''})()].filter(Boolean).map(esc).join(' · ')}</p>`}
    ${h.pension?'<p class="small" style="margin:12px 0 0">This updates when you upload a pension statement.</p>':S.canWrite===false?'':`<div class="ad-2" style="margin-top:14px"><button type="button" class="go" data-hvbuy="${esc(h.id)}">${cs?'Add cash':'Bought more'}</button><button type="button" class="ghost" data-hvsell="${esc(h.id)}">${cs?'Take some out':'Sold some'}</button></div>`}
    ${L.length?`<h3 class="hv-h">History</h3>${L.slice(0,12).map(l=>`<div class="hv-l"><span><b>${W[l.t]||'Changed'}${cs?'':` ${n(l.u)} units`}</b><span class="small muted">${esc(dLong(l.date))}</span></span><span class="num">${esc($c(l.amt))}<button type="button" class="linkbtn" data-txrm="${esc(l.tx)}" aria-label="Remove this entry from ${esc(dLong(l.date))}">Remove</button></span></div>`).join('')}${base>0?`<div class="hv-l"><span>${h.setAt?'From your last statement or edit':'Before that'}</span><span class="num">${esc($c(base))}</span></div>`:''}`:''}
    <button type="button" class="hv-l hv-b" data-hvfix="${esc(h.id)}"><span><b>Fix details</b><span class="small muted">Account, type, units, what you paid, or delete it</span></span><span aria-hidden="true">›</span></button></div>`;
@@ -2421,15 +2449,11 @@ let ESOPTIMING=false;async function esopTimingReread(){if(ESOPTIMING||CORP||!S.c
       if(/\.pdf$/i.test(file.name)||file.type==='application/pdf'){const txt=await pdfText(file);r=thinText(txt)?await sample.json(ESOP_TX_PROMPT,{images:await pdfPageImages(file,4),modelTier:'default',free:'reread'}):await sample.json(ESOP_TX_PROMPT+'\n\nDOCUMENT TEXT:\n'+txt.slice(0,30000),{modelTier:'default',free:'reread'})}
       else r=await sample.json(ESOP_TX_PROMPT,{images:await prepImages([file]),modelTier:'default',free:'reread'});r=Array.isArray(r)?r[0]:r;if(r?.isSharePlan&&Array.isArray(r.purchases))all=all.concat(r.purchases)}catch(err){}}
     const t=esopLearnTiming(e,all,'saved statements');try{await write('esop/'+e.id,{...(t||{}),timingChecked:todayStr()},true)}catch(err){}
-    if(t)notify(`${pname(w)}'s share plan buys ${t.buyLag===0?'on payday':t.buyLag+' business day'+(t.buyLag===1?'':'s')+' after payday'}`,`Learned from ${t.buyLagN} purchase${t.buyLagN===1?'':'s'} in your saved statements. Each payday's shares are now priced on that day.`,[],'invest')}}
+    if(t)notify(`${pname(w)}'s share plan buys ${t.buyLag===0?'on payday':t.buyLag+' business day'+(t.buyLag===1?'':'s')+' after payday'}`,`Learned from ${t.buyLagN} purchase${t.buyLagN===1?'':'s'} in your saved statements. Each payday's shares are now priced on that day.`,[],'invest',{app:1})}}
 const fmtMD=d=>new Date(d+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'});
 function holdPendingHTML(h){const m=/^esop-(.+)-(rr|tf|dp)$/.exec(String(h.id||''));if(!m)return'';const e=(S.esop||[]).find(x=>x.id===m[1]);if(!e)return'';
   const k={rr:'RRSP',tf:'TFSA',dp:'DPSP'}[m[2]],p=esopPending(e)[k];if(!p||!p.amt)return'';
   return `<div class="small" style="color:var(--amber,#d9a400)" title="Payday money the plan hasn't used to buy shares yet. It's priced on the purchase day.">+ ${esc($m(p.amt))} from the ${esc(fmtMD(p.from))} payday, pending purchase (about ${esc(fmtMD(p.buy))})</div>`}
-/* a light quarterly check: a share plan whose last statement is over 3 months old */
-function esopCheckReminder(){if(CORP)return;const t=todayStr();for(const e of S.esop||[]){if(!e.payFreq||!e.snap?.asOf)continue;const age=(Date.parse(t)-Date.parse(e.snap.asOf))/864e5;if(age<92)continue;
-  const k='omp-esopnudge-'+e.id;let last='';try{last=localStorage.getItem(k)||''}catch(err){}if(last&&(Date.parse(t)-Date.parse(last))/864e5<30)continue;try{localStorage.setItem(k,t)}catch(err){}
-  notify(`Check ${pposs(e.person||A1)} share plan`,`The last statement is from ${fmtMD(e.snap.asOf)}. Take a screenshot of the plan's Overview page (EquatePlus or similar) and add it under Invest → Holdings → Import from statement. Takes 10 seconds and keeps the share count exact.`,[],'invest')}}
 let esopPaySyncing=false;
 async function esopPayLog(e){const today=todayStr(),lp=e.snap?.lastPay||e.contribAsOf||'',split=esopSplitMode(e),pr=esopPrice(e);if(!lp||!e.pct)return 0;let n=0;
   /* monthly averages logged before switching to paycheques would count twice */
@@ -2597,7 +2621,7 @@ async function esopSaveDraft(w){const A=ESOPADD[w],d=A?.draft;if(!d)return;const
   else if(d.summary)doc.notes=d.summary;
   doc.acct=`${pname(w)} ${doc.employer||doc.label||'Share plan '+(L.length+1)} share plan`;
   try{await write('esop/'+id,doc);if((S.esopwho||{})[w]!=='yes')await write('app/esopwho',{[w]:'yes'},true);delete ESOPADD[w];esopSel[w]=id;
-    notify(`${pname(w)}'s share plan added`,`${ESOP_TYPES[t][0]}${doc.employer?' at '+doc.employer:''}. Saved by ${pname(who())}.`,[],'plan');toast('Plan saved');renderEsop()}catch(e){toast('Could not save. Try again')}}
+    notify(`added ${pname(w)}'s share plan`,`${ESOP_TYPES[t][0]}${doc.employer?' at '+doc.employer:''}.`,[],'invest',{verb:1});toast('Plan saved');renderEsop()}catch(e){toast('Could not save. Try again')}}
 async function esopReadDocs(w,files){const A=ESOPADD[w];if(!A||!files.length)return;if(!sample){A.msg='Warren can\'t read files right now.';renderEsop();return}
   let merged=null;let i=0;for(const file of files){i++;A.msg=`Reading ${file.name} (${i} of ${files.length})…`;renderEsop();
     try{keepOriginal(file,'Share plan',{person:w,year:String(new Date().getFullYear())}).catch(()=>{});let r;
@@ -2845,25 +2869,118 @@ function accSums(){const set=(id,t)=>{const e=document.getElementById(id);if(e&&
 /* ---------- inbox: what changed, and why ---------- */
 S.inbox=S.inbox||[];
 const fmtV=(v,f)=>v==null||v===''?'—':f==='pct'?v+'%':f==='num'?String(v):typeof v==='number'?$c(v).replace('.00',''):String(v);
-async function notify(title,body,changes,kind){
+/* ---------- What's new: one quiet list of what changed ----------
+   Things to do live in To do, money warnings at the top of Today, and quick confirmations in the bar at the bottom.
+   This list only answers "what changed?": changes someone made, and work the app did by itself.
+   notify(title, body, changes, kind, o): o.app = the app did it; o.verb = the title follows a name ("Sam " + title); o.mean = what it means for the plan; o.go = [page, element, button]. */
+async function notify(title,body,changes,kind,o={}){
   if(!db||!S.canWrite)return;
-  const ch=(changes||[]).filter(c=>c&&String(c.from)!==String(c.to)).slice(0,60).map(c=>({label:String(c.label).slice(0,80),from:c.from??null,to:c.to??null,...(c.fmt?{fmt:c.fmt}:{})}));
-  try{await write('inbox/'+Date.now().toString(36)+uid().slice(0,4),{at:Date.now(),title:String(title).slice(0,120),body:String(body||'').slice(0,600),kind:kind||'info',changes:ch,by:who(),readBy:{}})}catch(e){}
+  const ch=(changes||[]).filter(c=>c&&String(c.from)!==String(c.to)).slice(0,60).map(c=>({label:String(c.label).slice(0,80),from:c.from??null,to:c.to??null,...(c.fmt?{fmt:c.fmt}:{})})),id=o.id||Date.now().toString(36)+uid().slice(0,4);
+  try{await write('inbox/'+id,{at:Date.now(),title:String(title).slice(0,120),body:String(body||'').slice(0,600),kind:kind||'info',changes:ch,by:o.app?'app':who(),readBy:{},...(o.verb?{verb:1}:{}),...(o.mean?{mean:o.mean}:{}),...(o.go?{go:o.go}:{})})}catch(e){}
 }
-const unreadInbox=()=>S.inbox.filter(n=>!(n.readBy||{})[who()]);
-function renderBell(){const n=unreadInbox().length+(typeof ruleUnseen==='function'?ruleUnseen().length:0),b=$('#inboxCount');if(!b)return;b.textContent=n>9?'9+':String(n);b.hidden=!n}
-function renderInbox(){
-  const L=[...S.inbox].sort((a,b)=>b.at-a.at).slice(0,50),icon={plan:'#8b5cf6',budget:'#3157ff',import:'#00b8a9',prices:'#3fbf5f',debt:'#ff5d73',info:'#ffb703'};
-  const RC=typeof ruleUnseen==='function'?S.rulechg.filter(c=>c.state==='new'&&ruleAffectsMe(c)):[];
-  $('#inboxList').innerHTML=(RC.length?`<div class="small" style="margin:0 0 4px"><b>📜 Rule changes to review</b></div>${RC.map(c=>ruleCardHTML(c,true)).join('')}`:'')+(L.length?L.map(n=>{const unread=!(n.readBy||{})[who()];return `<div class="note ${unread?'unread':''}" style="--k:${icon[n.kind]||'#ffb703'}">
-    <div class="drow-h"><div><b>${esc(n.title)}</b>${unread?' <span class="pill p-r">New</span>':''}<div class="small muted">${esc(pname(n.by))} · ${esc(new Date(n.at).toLocaleString('en-CA',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}))}</div></div>${X('inbox/'+n.id,'notification')}</div>
-    ${n.body?`<div class="small" style="margin:6px 0">${esc(n.body)}</div>`:''}
-    ${(n.changes||[]).length?`<div class="scroll"><table class="chg"><thead><tr><th>What changed</th><th class="n">Before</th><th class="n">After</th></tr></thead><tbody>${n.changes.map(c=>`<tr><td>${esc(c.label)}</td><td class="n muted">${esc(fmtV(c.from,c.fmt))}</td><td class="n"><b>${esc(fmtV(c.to,c.fmt))}</b></td></tr>`).join('')}</tbody></table></div>`:''}</div>`}).join(''):RC.length?'':'<p class="muted">Nothing yet. When a plan, budget, statement or price update changes your numbers, it shows up here with exactly what changed.</p>');
-  for(const c of RC)if(!(c.seenBy||{})[who()]&&RAWDB&&S.canWrite)RAWDB.doc('rulechg/'+c.id).update({seenBy:{...(c.seenBy||{}),[who()]:true}}).catch(()=>{});
-}
-$('#inboxBtn').addEventListener('click',()=>{renderInbox();$('#inboxDlg').showModal()});
-$('#inboxClose').addEventListener('click',()=>$('#inboxDlg').close());
-$('#inboxRead').addEventListener('click',async()=>{for(const n of unreadInbox()){try{await write('inbox/'+n.id,{readBy:{...(n.readBy||{}),[who()]:true}},true)}catch(e){}}renderInbox();renderBell()});
+const NGO={debt:['#plan','#dapBox','Open your debts'],plan:['#plan','','Open the plan'],budget:['#budget','','Open the budget'],import:['#import','','Open statements'],invest:['#invest','','Open investments'],prices:['#invest','','Open investments'],tasks:['#todo','','Open To do'],news:['#news','','Read the news'],rules:['#taxes','#rulesCard','Open tax rules'],goals:['#plan','#goals','Open your goals'],accounts:['#accounts','','Open accounts'],retire:['#retirement','','Open retirement']};
+const NIC={debt:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/>',import:'<path d="M6 3h9l4 4v14H6zM9 12h7M9 16h7"/>',up:'<path d="M3 17l6-6 4 4 8-8M15 7h6v6"/>',budget:'<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',tasks:'<path d="M5 12l5 5 9-10"/>',news:'<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 9h5M7 13h10M7 16h10"/>',rules:'<path d="M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z"/>',warn:'<path d="M12 4l9 16H3zM12 10v4M12 17v.5"/>'};
+const nIcon=k=>`<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">${NIC[{invest:'up',prices:'up',plan:'budget',retire:'up',goals:'up',accounts:'debt',info:'news',warren:'budget'}[k]||k]||NIC.news}</svg>`;
+/* what each person wants to hear about. Off by default: prices (Wealth shows them) and general news */
+const TELL=[['partner','Changes others make','Budget, plans, debts and goals. Never everyday spends.',1],['pay','Automatic payments','When one is counted',1],['stmt','Statements','What was read and added',1],['prices','Prices','One line a day',0],['news','Big rate and tax news','Bank of Canada and CRA announcements',0]];
+const meKey=()=>who()||'me',tellOn=(k,p)=>{const v=S.settings?.tell?.[p||meKey()]?.[k];return v==null?!!TELL.find(t=>t[0]===k)?.[3]:!!v};
+/* activity entries that already have their own, fuller note (or are too small to mention) */
+const LOGTWIN=/^(applied \d+ update|chose the|set the (debt attack|home fund)|applied a suggested|imported \d+ holdings|applied rule change|noted rule change|updated the budget|updated category limits|updated (take-home|expected)|removed the bill|renamed |edited task|set up automatic|linked this login)/;
+const LOGKIND=[[/^added \d+ transactions/,'import'],[/^(paid|added the .* account)|paid off/,'debt'],[/^ticked|check-in/,'tasks'],[/invested|holding/,'invest'],[/pension/,'retire'],[/taxes as/,'rules']];
+/* notes saved before this version: jobs that now live elsewhere are left out, and the app's own work is no longer signed with a name */
+const OLDJOB=/^\W*(Overdue:|Due today:|Q\d \d{4} is|Check .* share plan|New card or loan found|Prices updated)|is (over its|at \d+% of its)|may be overdrawn|is running low|below your .* buffer/,OLDAPP=/automatic debt payment|^\W*Ticked off|^Scheduled budget change started|share plan buys|^📰/;
+const clean=t=>String(t||'').replace(/^[^\p{L}\p{N}$“"'(]+/u,'');
+function feedItems(all){const me=meKey(),L=[],cut=Date.now()-120*864e5;
+  for(const n of S.inbox||[]){if(n.at<cut||OLDJOB.test(n.title||''))continue;const app=n.by==='app'||(!n.verb&&OLDAPP.test(n.title||'')),mine=!app&&n.by===me,k=n.kind||'info';
+    const pref=app?({debt:'pay',news:'news',prices:'prices',import:'stmt'}[k]||''):mine?'':k==='import'?'stmt':'partner';if(!all&&pref&&!tellOn(pref))continue;
+    const nm=app?'':mine?'You':pname(n.by);L.push({id:'n:'+n.id,at:n.at,who:app?'':n.by,mine,k,t:n.verb?nm+' '+n.title:clean(n.title),b:n.body,ch:n.changes||[],mean:n.mean,go:n.go||NGO[k],read:!!(n.readBy||{})[me],by:n.verb||app?'':nm,doc:n.id})}
+  for(const l of S.log||[]){const x=String(l.text||'');if(l.at<cut||!x||LOGTWIN.test(x))continue;const mine=l.who===me,k=(LOGKIND.find(([r])=>r.test(x))||[0,/^updated |^renamed/.test(x)?'goals':'debt'])[1];if(!all&&!mine&&!tellOn(k==='import'?'stmt':'partner'))continue;
+    L.push({id:'l:'+l.id,at:l.at,who:l.who,mine,k,t:(mine?'You':pname(l.who)||'Someone')+' '+x,b:l.note||'',ch:[],go:NGO[k]})}
+  return L.sort((a,b)=>b.at-a.at).slice(0,80)}
+const seenAt=()=>+S.settings?.seen?.[meKey()]||Date.now()-3*864e5,isNew=(x,s)=>!x.mine&&!x.read&&x.at>s;
+const unreadInbox=()=>feedItems().filter(x=>isNew(x,seenAt()));
+let NV={v:'list',since:0},NTOLD=Date.now();
+function renderBell(){const b=$('#inboxCount');if(!b||!S.settings)return;const L=unreadInbox(),n=L.length;b.hidden=!n;$('#inboxBtn').setAttribute('aria-label',n?`What’s new: ${n} new`:'What’s new');
+  /* someone else changed something while this is open: say so once, with a way to see it */
+  const x=L.find(x=>x.who&&!x.mine&&x.at>NTOLD&&x.at>Date.now()-9e4);if(x){NTOLD=x.at;if(!$('#inboxDlg').open)toast(x.t,7000,{label:'See it',fn:()=>openNews(x.id)})}
+  if($('#inboxDlg').open)renderInbox()}
+const nDay=t=>{const d=isoDay(t),td=todayStr(),n=Math.round((Date.parse(td)-Date.parse(d))/864e5);return n<=0?'Today':n===1?'Yesterday':n<7?'This week':n<31?'This month':'Earlier'};
+const nTime=t=>{const m=Math.round((Date.now()-t)/6e4);return m<1?'now':m<60?m+' min':isoDay(t)===todayStr()?Math.round(m/60)+' h':''};
+const nShort=x=>{if(x.k==='debt'&&x.b)return x.b.replace(/ If one didn.t go through.*$/,'');const c=x.ch.filter(c=>c.from!=null||c.to!=null);if(!c.length)return x.b||'';if(c.length>2)return x.b&&x.b.length<90?x.b:`${c.length} changes`;if(c.length===1&&x.t.includes(String(fmtV(c[0].to,c[0].fmt))))return c[0].from==null?'':'Was '+fmtV(c[0].from,c[0].fmt)+'.';return c.map(c=>`${c.label.replace(/ \/ month$|^Bill: |^Spending limit: /g,'')}: ${c.to==null?'removed':fmtV(c.to,c.fmt)}`).join('. ')+'.'};
+const nIc=x=>x.who?`<span class="wn-i wn-p" aria-hidden="true">${esc(inits(pname(x.who)).slice(0,2))}</span>`:`<span class="wn-i" aria-hidden="true">${nIcon(x.k)}</span>`;
+function renderInbox(){const el=$('#inboxList');if(!el)return;const L=feedItems(NV.v==='item'),bar=(t,back)=>`<div class="wn-h">${back?'<button type="button" class="linkbtn" data-wnback>‹ What’s new</button>':`<h2 id="wnT" tabindex="-1">${t}</h2>`}<span class="wn-b">${back?'':'<button type="button" class="wn-g" data-wntell aria-label="Choose what to hear about"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">'+NIC.budget+'</svg></button>'}<button type="button" class="linkbtn" id="inboxClose">Close</button></span></div>${back?`<h2 id="wnT" tabindex="-1">${t}</h2>`:''}`;
+  if(NV.v==='tell'){const P=CORP?TELL.filter(t=>t[0]!=='partner'||!SOLO()):SOLO()?TELL.filter(t=>t[0]!=='partner'):TELL,other=PK().filter(k=>k!==S.me);
+    el.innerHTML=bar('What to tell you about',1)+`<div class="wn-l">${P.map(([k,t,s])=>`<label class="wn-s"><span><b>${k==='partner'&&other.length===1?`Changes ${esc(pname(other[0]))} makes`:t}</b><span class="small muted">${s}</span></span><input type="checkbox" data-tell="${k}" ${tellOn(k)?'checked':''}></label>`).join('')}</div><div class="card wn-n"><b>Always on</b><p class="small muted">Money warnings on Today, failed saves, and tax deadlines in To do.</p></div><p class="small muted">These are your own choices. They work while the app is open; alerts with the app closed aren’t available yet.</p>`;return}
+  if(NV.v==='item'){const x=L.find(x=>x.id===NV.id);if(!x){NV.v='list';return renderInbox()}const c=x.ch;
+    el.innerHTML=bar(esc(x.t),1)+`<p class="small muted" style="margin:4px 0 14px">${esc(new Date(x.at).toLocaleString('en-CA',{month:'long',day:'numeric',hour:'numeric',minute:'2-digit'}))}${x.by&&!x.mine?' · '+esc(x.by):''}</p>${x.b?`<p style="margin:0 0 14px">${esc(x.b.replace(/, fix it in Plan, under Debts\./,', tell the app below.'))}</p>`:''}
+     ${c.length?`<div class="card wn-c">${c.map(c=>`<div><span>${esc(c.label.replace(/ \/ month$/,' a month'))}</span><span>${c.from==null?'':`<span class="muted">${esc(fmtV(c.from,c.fmt))}</span> → `}<b>${c.to==null?'removed':esc(fmtV(c.to,c.fmt))}</b></span></div>`).join('')}</div>`:''}
+     ${x.mean?`<div class="card wn-n"><span class="small muted">What it means</span><b>${esc(x.mean.t)}</b>${x.mean.s?`<p class="small muted">${esc(x.mean.s)}</p>`:''}</div>`:''}
+     ${x.go?`<button type="button" class="go" data-wngo style="width:100%">${esc(x.go[2])}</button>`:''}${x.doc?'<button type="button" class="linkbtn be-rm" data-wnrm style="display:block;margin:14px auto 0">Remove from this list</button>':''}`;return}
+  let g='';el.innerHTML=bar('What’s new')+(L.length?L.map((x,i)=>{const d=nDay(x.at),h=d!==g?`${g?'</div>':''}<h3 class="wn-d">${d}</h3><div class="wn-l">`:'';g=d;const nw=isNew(x,NV.since);
+    return `${h}<button type="button" class="wn-r${nw?' wn':''}" data-wnid="${esc(x.id)}">${nIc(x)}<span class="wn-t"><b>${esc(x.t)}</b>${nw?'<span class="sr-only"> (new)</span>':''}${nShort(x)?`<span class="small muted">${esc(nShort(x))}</span>`:''}</span><span class="wn-m small muted">${nTime(x.at)}</span></button>`}).join('')+'</div>':`<p class="muted" style="margin:18px 0">Nothing yet. When ${SOLO()?'the app':'someone in your household or the app'} changes a budget, debt, goal or statement, it shows here.</p>`)}
+function openNews(id){const L=unreadInbox();NV={v:id?'item':'list',id,since:seenAt()};renderInbox();const d=$('#inboxDlg');if(!d.open)d.showModal();$('#wnT')?.focus({preventScroll:true});
+  if(L.length&&S.settings&&S.canWrite)write('app/settings',{seen:{...(S.settings.seen||{}),[meKey()]:Date.now()}},true).catch(()=>{})}
+$('#inboxBtn').addEventListener('click',()=>openNews());
+/* go to a page and open whatever the element sits inside */
+function openDeep(hash,sel){if(location.hash!==hash)location.hash=hash;if(!sel)return;setTimeout(()=>{const t=$(sel);if(!t)return;for(let d=t.closest('details');d;d=d.parentElement?.closest('details')){d.open=true;const v=d.closest('.vstack');if(v)v.querySelector(`[data-vsto][aria-label^="${CSS.escape((typeof vsTitle==='function'?vsTitle(d):'').slice(0,12))}"]`)?.click()}setTimeout(()=>t.scrollIntoView({behavior:'smooth',block:'center'}),120)},420)}
+document.addEventListener('click',async e=>{const q=s=>e.target.closest?.(s),d=$('#inboxDlg');let b;if(!d?.open)return;if(e.target===d||q('#inboxClose')){d.close();return}if(!q('#inboxDlg'))return;
+  const show=()=>{renderInbox();d.scrollTop=0;$('#wnT')?.focus({preventScroll:true})};
+  if(q('[data-wnback]')){NV.v='list';show();return}if(q('[data-wntell]')){NV.v='tell';show();return}if(b=q('[data-wnid]')){NV.v='item';NV.id=b.dataset.wnid;show();return}
+  const x=NV.v==='item'?feedItems(true).find(x=>x.id===NV.id):null;if(q('[data-wngo]')&&x){d.close();openDeep(x.go[0],x.go[1]);return}
+  if(q('[data-wnrm]')&&x){const {id,...rest}=S.inbox.find(n=>n.id===x.doc)||{};if(!id)return;try{await db.doc('inbox/'+id).delete();NV.v='list';show();offerUndo('Removed from the list',()=>write('inbox/'+id,rest))}catch(err){toast('Could not remove it. Try again')}}});
+document.addEventListener('change',async e=>{const k=e.target.dataset?.tell;if(!k)return;const me=meKey(),t=S.settings?.tell||{};try{await write('app/settings',{tell:{...t,[me]:{...(t[me]||{}),[k]:e.target.checked}}},true);renderBell()}catch(x){e.target.checked=!e.target.checked}});
+$('#inboxDlg').addEventListener('cancel',e=>{if(NV.v!=='list'){e.preventDefault();NV.v='list';renderInbox()}});
+
+/* ---------- budget changes: noted in one place, however they were made. Edits within ten minutes become one note; an undo cancels out ---------- */
+let BUDQ=0,budT=null,BUDP=null;
+const budLabel=l=>l.replace(/ \/ month$/,'').replace(/ \([^)]*\)$/,'').replace(/^Bill: /,'the ').replace(/^Spending limit: /,'the ')+(/^Bill: /.test(l)?' bill':/^Spending limit: /.test(l)?' limit':'');
+function budTitle(ch){const a=v=>fmtV(v),L=budLabel;if(ch.length===2){const [x,y]=ch,dx=(+x.to||0)-(+x.from||0),dy=(+y.to||0)-(+y.from||0);if(/\/ month$/.test(x.label)&&/\/ month$/.test(y.label)&&!/Take-home/.test(x.label+y.label)&&dx===-dy&&dx)return `moved ${a(Math.abs(dx))} to ${L(dx>0?x.label:y.label)}`}
+  if(ch.length===1){const c=ch[0];if(c.to==null)return 'removed '+L(c.label);if(c.from==null||(!+c.from&&!/Take-home/.test(c.label)))return /^Bill/.test(c.label)?`added ${L(c.label)}, ${a(c.to)} a month`:`set ${L(c.label)} to ${a(c.to)} a month`;return `${/limit|Bill|Take-home/.test(c.label)?'changed':+c.to>+c.from?'raised':'lowered'} ${L(c.label)} to ${a(c.to)} a month`}
+  return `changed ${ch.length} things in the budget`}
+const budState=st=>{const k=S.settings;S.settings=st;try{return {m:simulate(planExtra()).months,f:budgetNums().flexBudget}}catch(e){return {}}finally{S.settings=k}};
+function budMean(a,b){if(a.m>0&&b.m>0&&a.m!==b.m){const n=Math.abs(a.m-b.m);return {t:`${CORP?'CRA and debts':Ccr()} gone ${n} month${n===1?'':'s'} ${b.m<a.m?'sooner':'later'}`,s:`Now ${addMonths(b.m)}, was ${addMonths(a.m)}.`}}
+  const d=((+b.f||0)-(+a.f||0))/30;return Math.abs(d)>=1?{t:`About ${$m(Math.abs(d))} ${d>0?'more':'less'} to spend a day`,s:''}:null}
+/* called by write() for every settings change that touches the budget */
+function budWatch(before,data){if(BUDQ||!before||(SETUP()&&!SETUP().done))return;const after={...before,...data};if(!budgetDiff(pickBudget(before),pickBudget(after)).length)return;
+  if(!BUDP){const last=(S.inbox||[]).find(n=>n.bud&&n.by===who()&&Date.now()-n.at<6e5);BUDP={from:last?.bud?.from?{...before,income:{},fixed:[],plan:[],catBudgets:{},...clone(last.bud.from)}:clone(before),id:last?.id||''}}BUDP.to=clone(after);
+  clearTimeout(budT);budT=setTimeout(budFlush,1200)}
+async function budFlush(){const p=BUDP;BUDP=null;if(!p||!db||!S.canWrite)return;const ch=budgetDiff(pickBudget(p.from),pickBudget(p.to)),id=p.id||Date.now().toString(36)+uid().slice(0,4);
+  try{if(!ch.length){if(p.id)await db.doc('inbox/'+p.id).delete();return}
+    const mean=budMean(budState(p.from),budState(p.to));await write('inbox/'+id,{at:Date.now(),title:budTitle(ch).slice(0,120),verb:1,body:'',kind:'budget',changes:ch.slice(0,60),by:who(),readBy:{},go:NGO.budget,bud:{from:pickBudget(p.from)},...(mean?{mean}:{})})}catch(e){}}
+/* the app or Warren writes its own note for these */
+async function budQuiet(fn){BUDQ++;try{return await fn()}finally{BUDQ--}}
+
+/* ---------- money warnings: at the top of Today until dealt with ---------- */
+const evName=l=>l.length===1?l[0]:l.slice(0,-1).join(', ')+' and '+l.at(-1);
+/* the next 7 days of bills and debt payments set to come out of an account by themselves */
+function comingOut(a){const t=todayStr(),end=dayAdd(t,7),L=[];for(const b of acBills()){if(b.acct!=='a:'+a.id)continue;for(const k of new Set([t.slice(0,7),end.slice(0,7)])){const due=acDue(b,k);if(due<t||due>end||(b.acSince&&k<b.acSince)||acStatus(b,k).s!=='upcoming')continue;L.push({d:due,n:b.name,v:acAmt(b)})}}
+  for(const d of S.debts)if(apOn(d)&&(+d.balance||0)>0&&d.autopay.from===a.id)for(const x of apDates(d,[t,d.autopay.since||t].sort().pop(),end)){if(d.autopay.skip?.[apKey(d,x)]||S.payments.some(p=>p.id===apId(d,x))||apManual(d,apAmt(d),x))continue;L.push({d:x,n:d.name,v:Math.min(apAmt(d),+d.balance)})}
+  return L.sort((x,y)=>x.d<y.d?-1:1)}
+function moneyAlerts(all){if(!S.loaded)return[];try{applyEst()}catch(e){}const L=[],ok=S.sugg?.alertOk||{},add=(id,r,amt,t,s,ref)=>{const o=ok[id];if(!all&&o&&Date.now()-o.at<7*864e5&&amt<=(+o.amt||0)+100)return;L.push({id,r,amt,t,s,ref})};
+  for(const a of S.accounts||[]){const b=+a.balance||0,ref='a:'+a.id;if(b<0){add(ref+':neg',0,-b,`${a.name} may be below zero`,`About ${$m(b)} now.`,ref);continue}
+    let run=b;const hit=[];for(const e of comingOut(a)){run-=e.v;hit.push(e.n);if(run<0){add(ref+':soon',1,-run,`${a.name} may go below zero`,`About ${$m(run)} by ${new Date(e.d+'T12:00').toLocaleDateString('en-CA',{weekday:'long'})}, after ${evName(hit.slice(-3))}, if no pay comes in first.`,ref);break}}
+    if(run>=0&&a.type==='chequing'&&b<MINBUF&&(a.pendingSum||0)>0)add(ref+':low',3,MINBUF-b,`${a.name} is running low`,`About ${$m(b)} left.`,ref)}
+  for(const d of S.debts||[]){const m=+d.limit||0,b=+d.balance||0;if(!m||!(b>0))continue;if(b>=m)add('d:'+d.id+':over',2,b-m,`${d.name} is over its limit`,`About ${$m(b)} on a ${$m(m)} limit. That can bring a fee.`,'d:'+d.id);else if(b>=m*.9&&(+d.pendingSum||0)>0)add('d:'+d.id+':near',4,b-m*.9,`${d.name} is close to its limit`,`About ${$m(m-b)} left.`,'d:'+d.id)}
+  return L.sort((x,y)=>x.r-y.r||y.amt-x.amt)}
+let MAMORE=false;
+function renderAlerts(){let el=$('#moneyAlerts');const v=$('#v-today');if(!v)return;if(!el){el=document.createElement('div');el.id='moneyAlerts';el.setAttribute('role','region');el.setAttribute('aria-label','Money warnings');v.prepend(el)}
+  const L=LITE?[]:moneyAlerts(),n=MAMORE?L.length:1,h=L.slice(0,n).map(x=>`<div class="ma"><span class="ma-i" aria-hidden="true">${nIcon('warn')}</span><div><b>${esc(x.t)}</b><p class="small muted">${esc(x.s)}</p><div class="ma-b"><button type="button" class="go" data-magos="${esc(x.ref)}">${x.ref[0]==='a'?'See the account':'See the card'}</button><button type="button" class="ghost" data-maok="${esc(x.id)}">Got it</button></div></div></div>`).join('')+(L.length>1?`<button type="button" class="linkbtn ma-m" data-mamore aria-expanded="${MAMORE}">${MAMORE?'Show one':`${L.length-1} more warning${L.length===2?'':'s'}`}</button>`:'');
+  if(el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h}el.hidden=!L.length}
+document.addEventListener('click',async e=>{const q=s=>e.target.closest?.(s);let b;if(q('[data-mamore]')){MAMORE=!MAMORE;renderAlerts();return}
+  if(b=q('[data-magos]')){const r=b.dataset.magos;openDeep(r[0]==='a'?'#accounts':'#plan',`[data-balx="${CSS.escape(r)}"]`);return}
+  if(b=q('[data-maok]')){const x=moneyAlerts(true).find(x=>x.id===b.dataset.maok);if(!x||b.disabled)return;b.disabled=true;const prev=S.sugg||{},nx={...prev,alertOk:{...(prev.alertOk||{}),[x.id]:{at:Date.now(),amt:Math.round(x.amt)}}};try{S.sugg=nx;await write('app/sugg',nx);renderAlerts();toast('Hidden for a week, unless it gets worse',5000,{label:'Undo',fn:async()=>{const y={...S.sugg,alertOk:{...S.sugg.alertOk,[x.id]:{at:0,amt:0}}};S.sugg=y;await write('app/sugg',y);renderAlerts()}})}catch(err){b.disabled=false}}});
+
+/* ---------- accounts and cards found on a statement wait in To do until added or turned down ---------- */
+const sameNm=(a,b)=>String(a||'').trim().toLowerCase()===String(b||'').trim().toLowerCase();
+const foundList=()=>(S.sugg?.found||[]).filter(f=>f.t==='a'?!S.accounts.some(a=>sameNm(a.name,f.name)):!S.debts.some(d=>sameNm(d.name,f.name)));
+async function saveFound(f){const p=S.sugg||{},nx={...p,found:[...(p.found||[]).filter(x=>!sameNm(x.name,f.name)),{id:uid(),at:Date.now(),...f}].slice(-12)};S.sugg=nx;try{await write('app/sugg',nx)}catch(e){}}
+async function dropFound(nm){const p=S.sugg||{};if(!(p.found||[]).some(f=>sameNm(f.name,nm)))return;const nx={...p,found:p.found.filter(f=>!sameNm(f.name,nm))};S.sugg=nx;try{await write('app/sugg',nx)}catch(e){}render()}
+function addFound(f){if(f.t==='a'){openAcct(null);const F=CORP?null:$('#acctForm');if(F){F.afName.value=f.name;F.afBal.value=f.balance??'';F.afType.value=/sav|hisa|high.?int/i.test(f.name+(f.kind||''))?'savings':'chequing'}else{const s=(k,v)=>{const e=document.querySelector(`#fsDlg [data-fk="${k}"]`);if(e)e.value=v??''};s('name',f.name);s('balance',f.balance)}return}
+  if(CORP){openCorpDebt(null,f);return}openDebtDialog(null);const F=$('#debtForm');F.dfName.value=f.name;F.dfCat.value=f.cat||'card';F.dfBal.value=f.balance??'';F.dfRate.value=f.rate??'';F.dfPay.value=f.payment??'';F.dfLimit.value=f.limit??''}
+function openFound(id){const f=foundList().find(x=>x.id===id);if(!f)return;openFs({title:f.name,sub:'Found on a statement. It isn’t in the app yet.',html:`<div class="card wn-c" style="margin-top:12px">${[[f.t==='a'?'Balance':'Owed',f.balance!=null?$c(f.balance):''],['Minimum payment',+f.payment?$c(+f.payment):''],['Interest rate',+f.rate?f.rate+'%':''],['Limit',+f.limit?$m(+f.limit):'']].filter(x=>x[1]).map(x=>`<div><span>${x[0]}</span><b>${esc(x[1])}</b></div>`).join('')}</div>`,foot:`<button type="button" class="go" data-fadd="${esc(id)}" style="width:100%;margin-top:14px">Review and add</button><button type="button" class="linkbtn" data-fno="${esc(id)}" style="display:block;margin:12px auto 0">Not mine</button>`,back:`[data-found="${id}"]`})}
+document.addEventListener('click',e=>{const q=s=>e.target.closest?.(s);let b;if(b=q('[data-found]')){openFound(b.dataset.found);return}const f=x=>(S.sugg?.found||[]).find(y=>y.id===x);
+  if(b=q('[data-fadd]')){const x=f(b.dataset.fadd);closeFs();if(x)setTimeout(()=>addFound(x),80);return}if(b=q('[data-fno]')){const x=f(b.dataset.fno);closeFs();if(x){dropFound(x.name);offerUndo('Not added',()=>saveFound(x))}return}
+  if(q('[data-gorules]'))openDeep('#taxes','#rulesCard')});
 /* review-and-apply dialog for proposed field changes */
 let PROPOSAL=null;
 function propose(title,body,items,kind,onDone){
@@ -2876,7 +2993,7 @@ $('#chgCancel').addEventListener('click',()=>{$('#chgDlg').close();PROPOSAL=null
 $('#chgApply').addEventListener('click',async()=>{if(!PROPOSAL)return;const P=PROPOSAL,applied=[];
   for(const [i,c] of P.items.entries()){if(!$(`[data-ci="${i}"]`)?.checked)continue;try{if(c.apply)await c.apply();else await write(c.path,{[c.field]:c.to,...(c.field==='payment'&&String(c.path).startsWith('debts/')?{estPayment:false}:{})},true);applied.push(c)}catch(e){}}
   $('#chgDlg').close();PROPOSAL=null;
-  if(applied.length){toast(`Updated ${applied.length} field${applied.length===1?'':'s'}`);notify(P.title.replace(/\?$/,'').replace(/^Update /,'Updated '),'You approved these changes.',applied,P.kind||'import');P.onDone&&P.onDone(applied)}});
+  if(applied.length){toast(`Updated ${applied.length} field${applied.length===1?'':'s'}`);notify(P.title.replace(/\?$/,'').replace(/^Update /,'Updated '),'',applied,P.kind||'import');P.onDone&&P.onDone(applied)}});
 
 /* ---------- debt strategies & forecasts ---------- */
 let stratMethod=null;
@@ -2980,15 +3097,15 @@ $('#stratCards').addEventListener('click',async e=>{const b=e.target.closest('[d
   let plan=[...(S.settings.plan||[])];for(const k of Object.keys(names)){if(!plan.some(p=>p.id===k))plan.push({id:k,name:names[k],amount:0})}
   plan=plan.map(p=>names[p.id]?{...p,amount:a[p.id]}:p);
   const b0=budgetNums();
-  try{const w=await saveBudgetChange({plan},{strategy:{key:sx.key,method,at:Date.now()}});if(!w)return;
+  try{const w=await budQuiet(()=>saveBudgetChange({plan},{strategy:{key:sx.key,method,at:Date.now()}}));if(!w)return;
     const b1=w==='next'?previewNums({plan}):budgetNums();
-    notify(`${w==='next'?'Scheduled for '+monthStartLabel(nextMonthKey())+': ':'New plan: '}${sx.name} (${METHODS[method][0].toLowerCase()})`,`${sx.desc}`,[
+    notify(`${w==='next'?'scheduled':'chose'} the ${sx.name} debt plan${w==='next'?' for '+monthStartLabel(nextMonthKey()):''}`,sx.desc,[
       ...Object.keys(names).map(k=>({label:names[k]+' / month',from:cur[k],to:a[k]})),
       {label:'Monthly spending budget',from:Math.round(b0.flexBudget),to:Math.round(b1.flexBudget)},
       {label:"Today's spending amount",from:Math.round(b0.dailyStart),to:Math.round(b1.dailyStart)},
       {label:'Cards paid off',from:when(f0.cards),to:when(f1.cards)},{label:'CRA cleared',from:when(f0.cra),to:when(f1.cra)},
       {label:'Emergency fund full',from:when(f0.emergency),to:when(f1.emergency)},{label:'Home fund ready',from:when(f0.home),to:when(f1.home)},
-      {label:'Interest paid on '+ccr(),from:Math.round(f0.interest),to:Math.round(f1.interest)}],'plan');
+      {label:'Interest paid on '+ccr(),from:Math.round(f0.interest),to:Math.round(f1.interest)}],'plan',{verb:1});
     confetti();toast(`${sx.name} plan applied. See the inbox for what changed`);logEntry(`chose the ${sx.name} debt plan`);
   }catch(err){}});
 function strategyTable(){const method=curMethod();return {method:METHODS[method][0],current:(()=>{const a=currentAmounts(),f=forecast(a,method);return {monthly:a,cardsPaidOff:when(f.cards),craCleared:when(f.cra),emergencyFull:when(f.emergency),homeFundReady:when(f.home),interestPaid:Math.round(f.interest)}})(),
@@ -3033,7 +3150,7 @@ async function runAutoPays(){if(AP_BUSY||!db||!S.loaded||!S.payLoaded||S.canWrit
       const amt=Math.min(apAmt(d),bal),s=paySplit(d,amt,date,{auto:true,bal,extra}),p={debtId:d.id,debtName:d.name,amount:amt,interest:s.int,principal:s.prin,date,note:'',who:'auto',auto:true,balanceBefore:bal,balanceAfter:r2(bal-s.prin),at:Date.parse(date+'T00:00:01'),fromSpend:false,txnId:null,fromAcct:d.autopay.from||''};
       await write('payments/'+id,p);extra.push({id,...p});if(!S.payments.some(x=>x.id===id))S.payments=[...S.payments,{id,...p}];if(afterAsOf(p,d))bal=r2(bal-s.prin);done.push({d,p})}}
     if(done.length){applyEst();const w=[...new Set(done.map(x=>x.p.fromAcct).filter(Boolean))].map(a=>balWarn('a:'+a)).filter(Boolean);
-      notify(`${done.length} automatic debt payment${done.length===1?'':'s'} counted`,done.slice(0,6).map(({d,p})=>`${d.name}: ${$m(p.amount)} on ${fmtMD(p.date)}${p.interest>.5&&p.principal>0?`, ${$m(p.interest)} of it interest`:''}.`).join(' ')+(w.length?' '+w.join(' '):'')+' If one didn’t go through, fix it in Plan, under Debts.',[],'debt');render()}
+      notify(`${done.length} automatic debt payment${done.length===1?'':'s'} counted`,done.slice(0,6).map(({d,p})=>`${d.name}: ${$m(p.amount)} on ${fmtMD(p.date)}${p.interest>.5&&p.principal>0?`, ${$m(p.interest)} of it interest`:''}.`).join(' ')+(w.length?' '+w.join(' '):'')+' If one didn’t go through, tell the app below.',[],'debt',{app:1,go:['#plan','#dapBox','One didn’t go through?']});render()}
   }catch(e){console.warn(e)}finally{AP_BUSY=false}}
 /* take back an automatic payment. If its effect was saved into a newer balance by the app itself, add it back; if you typed or uploaded a newer balance, that balance stays */
 async function apUndo(p,quiet){const d=S.debts.find(x=>x.id===p.debtId),pend=(d?.pending||[]).some(x=>x.pid===p.id),baked=!!d&&!pend&&(d.baked||[]).includes(p.id),{id,...doc}=p,key=p.id.slice(('ap-'+p.debtId+'-').length),bal=d?+d.balance||0:0;
@@ -3094,7 +3211,7 @@ $('#payForm').addEventListener('submit',async e=>{e.preventDefault();const d=pay
   try{if(fromSpend){const k=mKey(pdate);txnId='p'+uid();const items=[...((S.months[k]?.items)||[]),{id:txnId,date:pdate,desc:'Extra payment: '+d.name,amt,cat:'Extra debt payment',acct:'Debt payment',who:who(),manual:true,keep:true}];await write('txns/'+k,{items})}
     const fromAcct=$('#payFrom')?.value||'';try{localStorage.setItem('omp-payfrom',fromAcct)}catch(e){}
     const {after,ap}=await logDebtPay(d,{amt,date:pdate,note:$('#payNote').value.trim(),reduce:$('#payReduce').checked,fromSpend,txnId,fromAcct});
-    $('#payDlg').close();logEntry(`paid ${$m(amt)} on ${d.name}${$('#payFrom')?.value?' from '+pwName('a:'+$('#payFrom').value):''}`);{const w=$('#payFrom')?.value?balWarn('a:'+$('#payFrom').value):'';if(w){notify(w,`After paying ${$m(amt)} on ${d.name}.`,[],'budget');setTimeout(()=>toast(w),1600)}}toast(after<=0?d.name+' is paid off!':fromSpend?`Payment logged. ${$m(amt)} taken from this month's spending`:ap?'Saved. It replaced the automatic payment':'Payment logged');if(after<=0||amt>=500)confetti()}catch(err){}});
+    $('#payDlg').close();logEntry(`paid ${$m(amt)} on ${d.name}${$('#payFrom')?.value?' from '+pwName('a:'+$('#payFrom').value):''}`);{const w=$('#payFrom')?.value?balWarn('a:'+$('#payFrom').value):'';if(w)setTimeout(()=>toast(w,7000),1800)}toast(after<=0?d.name+' is paid off!':fromSpend?`Payment logged. ${$m(amt)} taken from this month's spending`:ap?'Saved. It replaced the automatic payment':'Payment logged');if(after<=0||amt>=500)confetti()}catch(err){}});
 function payHistory(d){const L=S.payments.filter(p=>p.debtId===d.id).sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.at-a.at));
   if(!L.length)return '<p class="small muted" style="margin:4px 0">No payments logged yet.</p>';
   const tot=L.reduce((a,p)=>a+(+p.amount||0),0);
@@ -3300,7 +3417,7 @@ document.addEventListener('click',async e=>{const T=e.target,b=T.closest?.('[dat
   if(T.closest?.('[data-gsrm]')){const g=S.goals.find(x=>x.id===GOALED.id);$('#gsDlg').close();if(!g||!db||!S.canWrite)return;const {id,...rest}=g;try{await db.doc('goals/'+id).delete();offerUndo('Goal removed',()=>write('goals/'+id,rest))}catch(x){toast('Could not remove it')}}});
 const X=(path,label)=>`<button type="button" class="x" data-del="${esc(path)}" aria-label="Delete ${esc(label)}" title="Delete">${TRASH}</button>`;
 let undoFn=null,undoT=null;
-function offerUndo(text,fn){undoFn=fn;$('#undoTxt').textContent=text;$('#undo').classList.add('on');clearTimeout(undoT);undoT=setTimeout(()=>{$('#undo').classList.remove('on');undoFn=null},8000)}
+function offerUndo(text,fn){undoFn=fn;$('#undoTxt').textContent=text;top1($('#undo'));$('#undo').classList.add('on');if($('#toast').classList.contains('on')&&!TSTICK)toastOff();clearTimeout(undoT);undoT=setTimeout(()=>{$('#undo').classList.remove('on');undoFn=null},8000)}
 $('#undoBtn').addEventListener('click',async()=>{const f=undoFn;undoFn=null;$('#undo').classList.remove('on');if(f){try{await f();toast('Restored')}catch(e){}}});
 const DELCOL={revenue:'revenue',shloans:'shloans',policies:'policies',checks:'checks',tasks:'tasks',log:'log',goals:'goals',holdings:'holdings',debts:'debts',contribs:'contribs',slips:'slips',payments:'payments',inbox:'inbox',accounts:'accounts'};
 const DELNAME={policies:'Policy',checks:'Check',tasks:'Task',log:'Update',goals:'Goal',holdings:'Holding',contribs:'Contribution',slips:'Slip',payments:'Payment',inbox:'Notification',accounts:'Account'};
@@ -3990,8 +4107,8 @@ function syncBudgetSnap(){clearTimeout(snapT);snapT=setTimeout(async()=>{if(!db|
 let applyingPending=false;
 async function applyPendingIfDue(){const pd=S.settings?.pending;if(!pd||!pd.from||pd.from>curMonth()||applyingPending||!S.canWrite)return;applyingPending=true;
   const before=pickBudget(S.settings),fields=pickBudget(pd);
-  try{await write('app/settings',{...fields,...(pd.strategy?{strategy:pd.strategy}:{}),pending:null},true);
-    notify('Scheduled budget change started',`The budget change ${pd.by?pname(pd.by)+' ':''}scheduled for ${monthStartLabel(pd.from)} is now active.`,budgetDiff(before,{...before,...fields}),'budget')}catch(e){}finally{applyingPending=false}}
+  try{await budQuiet(()=>write('app/settings',{...fields,...(pd.strategy?{strategy:pd.strategy}:{}),pending:null},true));
+    notify('Scheduled budget change started',`The budget change ${pd.by?pname(pd.by)+' ':''}scheduled for ${monthStartLabel(pd.from)} is now active.`,budgetDiff(before,{...before,...fields}),'budget',{app:1})}catch(e){}finally{applyingPending=false}}
 function budgetDiff(a,b){const ch=[],inc=o=>incSum(o);
   if(inc(a)!==inc(b))ch.push({label:'Take-home pay / month',from:inc(a),to:inc(b)});
   const names=new Set([...(a.fixed||[]),...(b.fixed||[])].map(f=>f.name));names.forEach(n=>{const x=(a.fixed||[]).find(f=>f.name===n),y=(b.fixed||[]).find(f=>f.name===n);if(+(x?.amount)!==+(y?.amount))ch.push({label:'Bill: '+n,from:x?+x.amount:null,to:y?+y.amount:null})});
@@ -4007,7 +4124,7 @@ function askWhen(fields){if(SETUP()&&!SETUP().done&&!gsSteps().every(x=>x.done))
    const rm=ch.length&&ch.every(c=>/^Bill: /.test(c.label)&&c.to==null)?ch.map(c=>c.label.slice(6)):null;
    if(n){n.hidden=!rm;n.textContent=rm?`Removing ${rm.join(', ')}. If ${rm.length>1?'these were':'it was'} never a real bill (or ${rm.length>1?'are':'is'} already in another one, like rent), choose Now so ${rm.length>1?'they come':'it comes'} out of ${mLabel(curMonth())} too.`:''}}
   $('#whenNextTitle').textContent='Start on '+monthStartLabel(nk);
-  $('#whenNextSub').textContent=`${mLabel(curMonth())} stays as it is. Nothing changes until then; you'll get an Inbox note when it starts.${pd&&pd.from===nk?' It will be added to the change already scheduled.':''}`;
+  $('#whenNextSub').textContent=`${mLabel(curMonth())} stays as it is. Nothing changes until then; What’s new tells you when it starts.${pd&&pd.from===nk?' It will be added to the change already scheduled.':''}`;
   const done=v=>{d.close();res(v)};$('#whenNow').onclick=()=>done('now');$('#whenNext').onclick=()=>done('next');$('#whenCancel').onclick=()=>done(null);d.oncancel=()=>res(null);d.showModal()})}
 async function saveBudgetChange(fields,extra){if(!S.settings)return null;const w=await askWhen(fields);if(!w)return null;
   if(w==='now'){await write('app/settings',{...clone(fields),...(extra||{})},true);return 'now'}
@@ -4026,7 +4143,7 @@ function renderPending(){const el=$('#pendingCard');if(!el)return;const pd=S.set
   <h4 style="margin:12px 0 6px">Effect on goals</h4><div class="scroll"><table class="chg"><thead><tr><th>Goal</th><th class="n">Current budget</th><th class="n">With this change</th></tr></thead><tbody>${goals}</tbody></table></div>
   <div class="row" style="margin-top:10px"><button class="ghost" type="button" id="pdCancel">Cancel scheduled change</button><button class="go" type="button" id="pdNow">Start it now instead</button></div></details>`;
   $('#pdCancel').onclick=async()=>{const keep=clone(pd);try{await write('app/settings',{pending:null},true);offerUndo('Scheduled change cancelled',()=>write('app/settings',{pending:keep},true))}catch(e){}};
-  $('#pdNow').onclick=async()=>{const before=pickBudget(S.settings);try{await write('app/settings',{...pickBudget(pd),...(pd.strategy?{strategy:pd.strategy}:{}),pending:null},true);notify('Budget change started early','Started the scheduled budget change now.',budgetDiff(before,{...before,...pickBudget(pd)}),'budget');toast('Started now')}catch(e){}};
+  $('#pdNow').onclick=async()=>{const before=pickBudget(S.settings);try{await write('app/settings',{...pickBudget(pd),...(pd.strategy?{strategy:pd.strategy}:{}),pending:null},true);toast('Started now')}catch(e){}};
 }
 
 /* ---------- budget suggestions & category limits ---------- */
@@ -4693,7 +4810,7 @@ async function loadNews(force){if(newsBusy||!window.OMP?.news)return;const msg=$
   try{const d=await OMP.news(newsFollow());NEWS=d;NEWS_AT=Date.now();msg.textContent='';try{localStorage.setItem('omp-news3'+(CORP?'-'+PROFILE:''),JSON.stringify({at:Date.now(),data:d}))}catch(e){}renderNews();
     const seen=S.settings?.newsNotified||{},imp=(d.items||[]).filter(i=>newsImportant(i)&&!seen[newsId(i)]&&Date.now()-Date.parse(i.date||0)<10*864e5);
     if(imp.length&&S.canWrite){const map={...seen};imp.forEach(i=>map[newsId(i)]=1);await write('app/settings',{newsNotified:map},true);
-      imp.slice(0,3).forEach(i=>notify('📰 '+i.title.slice(0,90),newsMeaning({...i,topic:classify(i)}),[],'news'))}}
+      imp.slice(0,3).forEach(i=>notify(i.title.slice(0,110),newsMeaning({...i,topic:classify(i)}),[],'news',{app:1}))}}
   catch(e){msg.textContent=(console.warn(e),'We couldn\'t load the news. Try again later.')}
   finally{newsBusy=false}}
 const classify=i=>i.ticker?'invest':i.topic==='interests'?'interests':i.topic==='tech'?'tech':Object.keys(NEWS_KW).find(k=>k===i.topic&&NEWS_KW[k].test(i.title+' '+i.summary))||Object.keys(NEWS_KW).find(k=>NEWS_KW[k].test(i.title))||i.topic;
@@ -5166,7 +5283,7 @@ $('#sugOut').addEventListener('click',async e=>{
   if(e.target.id!=='sugApply')return;
   if(SUBCUT.size){const L=subscriptionList().filter(x=>SUBCUT.has(x.key));for(const x of L){const title=`Cancel ${x.name} (${$c(x.monthly)}/mo)`;if(!S.tasks.some(t=>t.title===title))write('tasks/'+uid(),{title,done:false,phase:9,order:Date.now()}).catch(()=>{})}if(L.length)toast(`Added ${L.length} "cancel" task${L.length===1?'':'s'} to your checklist`)}
   const prev={fixed:S.settings.fixed,plan:S.settings.plan,catBudgets:S.settings.catBudgets||{}},a=sugAccepted();
-  try{const w=await saveBudgetChange(a,{incomeEstimated:false});if(!w)return;const nx=w==='next';{const ch=[];a.fixed.forEach(f=>{const o=(prev.fixed||[]).find(x=>x.name===f.name);ch.push({label:'Bill: '+f.name,from:o?+o.amount:null,to:+f.amount})});a.plan.forEach(p=>{const o=(prev.plan||[]).find(x=>x.id===p.id);ch.push({label:p.name+' / month',from:o?+o.amount:0,to:+p.amount})});Object.entries(a.catBudgets).forEach(([c,v])=>ch.push({label:'Spending limit: '+catName(c),from:prev.catBudgets?.[c]??null,to:v}));notify(nx?'Suggested budget scheduled for '+monthStartLabel(nextMonthKey()):'Budget updated from the suggestion',nx?'This month stays as it is. These changes start next month.':'Applied the suggested budget. Bills, goal transfers and category limits below.',ch,'budget')}SUG=null;$('#sugOut').hidden=true;confetti();if(nx){renderBudget();return}toast('New budget applied');logEntry('applied a suggested budget');
+  try{const w=await saveBudgetChange(a,{incomeEstimated:false});if(!w)return;const nx=w==='next';{const ch=[];a.fixed.forEach(f=>{const o=(prev.fixed||[]).find(x=>x.name===f.name);ch.push({label:'Bill: '+f.name,from:o?+o.amount:null,to:+f.amount})});a.plan.forEach(p=>{const o=(prev.plan||[]).find(x=>x.id===p.id);ch.push({label:p.name+' / month',from:o?+o.amount:0,to:+p.amount})});Object.entries(a.catBudgets).forEach(([c,v])=>ch.push({label:'Spending limit: '+catName(c),from:prev.catBudgets?.[c]??null,to:v}));if(nx)notify(`scheduled a new budget for ${monthStartLabel(nextMonthKey())}`,'This month stays as it is.',ch,'budget',{verb:1})}SUG=null;$('#sugOut').hidden=true;confetti();if(nx){renderBudget();return}toast('New budget applied');logEntry('applied a suggested budget');
     if(typeof offerUndo==='function')offerUndo('Budget updated',()=>write('app/settings',prev,true));renderBudget()}catch(err){}
 });
 let CATMORE=false;
@@ -5221,11 +5338,10 @@ function quarterChecklist(qi){
   const invDone=(S.files||[]).some(f=>f.kind==='Investment statements'&&(f.at||0)>=qi.end.getTime()-25*864e5);
   if(S.holdings.length||(S.esop||[]).length)items.push({name:'Investment & ESOP statements',kind:'investments',done:invDone});
   return items}
-async function quarterReminder(){
-  if(!S.loaded||!S.settings||!S.canWrite)return;const qi=quarterInfo();if(!qi.due||S.settings.qReminded===qi.key)return;
-  try{await write('app/settings',{qReminded:qi.key},true)}catch(e){return}
-  const L=quarterChecklist(qi),todo=L.filter(x=>!x.done);
-  notify(`📄 ${qi.label} is ${qi.early?'ending':'over'}: time to upload your documents`,`Upload the latest statement for each account so your budget, debts and investments stay accurate. ${todo.length?todo.length+' still to do.':'Everything is already up to date.'}`,L.map(x=>({label:`${x.name} (${x.kind})`,from:null,to:x.done?'uploaded':'to do',fmt:'text'})),'reminder')}
+/* found on a statement, share plans that need a fresh screenshot, and tax rules waiting for a yes */
+function smartJobs(add){for(const f of foundList())add('found-'+f.id,'high',`Add the new ${f.t==='a'?'account':'card or loan'}: ${f.name}`,`Found on a statement. ${$m(f.balance||0)}${f.t==='a'?' in it':' owed'}.`,0,'#today');
+  if(!CORP)for(const e of S.esop||[]){if(!e.payFreq||!e.snap?.asOf)continue;if((Date.parse(todayStr())-Date.parse(e.snap.asOf))/864e5>=92)add('esopst-'+e.id+'-'+e.snap.asOf,'low',`Check ${pposs(e.person||A1)} share plan`,`Last statement: ${fmtMD(e.snap.asOf)}. A screenshot of the plan's overview page keeps the share count exact.`,0,'#invest')}
+  const R=(S.rulechg||[]).filter(c=>c.state==='new'&&ruleAffectsMe(c));if(R.length)add('rules-'+R.map(c=>c.id).sort().join('.').slice(0,60),'med',`Review ${R.length} tax rule change${R.length===1?'':'s'}`,R.slice(0,3).map(c=>c.title).join(', '),0,'#taxes')}
 function smartSuggestions(all){
   const out=[],add=(id,lvl,title,body,impact,hash,ask)=>out.push({id,lvl,title,body,impact:Math.round(impact||0),hash,ask:ask||title});
   if(CORP){/* corporate profile: deadlines, CRA, passive income, setup */
@@ -5233,7 +5349,7 @@ function smartSuggestions(all){
       const cra=S.debts.filter(d=>d.kind==='tax').reduce((a,d)=>a+(+d.balance||0),0);if(cra)add('ccra','high',`The corporation owes CRA ${$m(cra)}`,'CRA charges daily compound interest that isn\'t tax-deductible. Paying it off comes before investing corporate money.',0,'#plan');
       if(!S.accounts.length)add('cacct','med','Add the corporate bank account','So the app can show the cash in the corporation and plan around it.',0,'#accounts');
       const pa=corpPassive();if(pa.cut)add('cpass','med','Corporate investment income is over $50,000',`It reduces the low small-business tax limit by about ${$m(pa.cut)}.`,pa.extraTax,'#invest')}catch(e){}
-    return out}
+    smartJobs(add);return out}
   {const qi=quarterInfo();if(qi.due){const todo=quarterChecklist(qi).filter(x=>!x.done);if(todo.length)add('qdocs-'+qi.key,'high',`${qi.label} ${qi.early?'ends soon':'is over'}: upload your documents`,`Still to upload: ${todo.map(x=>x.name).join(', ')}. Fresh statements keep your budget, debts and investments accurate.`,0,'#import')}}
   try{const cl=esopBudgetClash();if(cl)add('esop-dbl','high',`${$m(cl.inv)} in Budget setup → Investing looks like your share-plan payroll`,`${cl.person}'s ${cl.employer} contribution (${$m(cl.emp)}/mo) comes off the paycheque before take-home, so it's already out of your budget. Listing it again under Investing lowers your daily amount by ${$m(cl.inv)}/mo and counts it twice in retirement. Set Investing to $0 (the share plan is tracked automatically).`,0,'#budget')}catch(e){}
   try{const mo=new Date().getMonth()+1,y=new Date().getFullYear();if(mo>=3&&mo<=6)for(const w of PK()){const c=retCfg();if(!pensionFor(w,c)&&!t4Pension(w).years.length)continue;const pc=(c.pension||{})[w]||{};/* only a statement counts here: a pay stub can't say what the pension is worth */if(pc.src==='statement'&&String(pc.asOf||'').startsWith(String(y)))continue;add('penstmt-'+w+'-'+y,'med',`Add ${pposs(w)} ${y} pension statement`,`Pension statements usually arrive in spring. It shows what ${pposs(w)} pension is worth, which a pay stub can't, and makes the retirement plan exact.`,0,'#retirement')}}catch(e){}
@@ -5271,6 +5387,7 @@ function smartSuggestions(all){
   for(const d of S.debts){if(d.convertDate&&(+d.balance||0)>0){const mo=(Date.parse(d.convertDate+'-01')-Date.now())/(30.4*864e5);if(mo>0&&mo<12)add('conv-'+d.id,'high',`${d.name}: interest-only ends ${d.convertDate}`,`Payments will rise when it switches to repayment. Ask the lender for the new payment now and build it into the budget.`,0,'plan')}}
   {const open=lateReturns();if(open.length)add('taxfile','high',`File ${open.length} tax return${open.length>1?'s':''}`,`${open.slice(0,5).join(', ')}${open.length>5?'…':''}. Filing stops penalties growing and unlocks your RRSP and FHSA room. Upload slips in Taxes to get going.`,0,'taxes')}
   const t1=S.tasks.filter(t=>!t.done&&t.phase===1).sort((a,b)=>(a.order||0)-(b.order||0))[0];if(t1)add('task-'+t1.id,'med','Next step: '+t1.title,'This unlocks everything else in phase 1 (getting current with the CRA).',0,'plan');
+  smartJobs(add);
   const dis=S.sugg.dismissed||{},rank={high:0,med:1,low:2};
   return out.filter(x=>all===true||!(dis[x.id]>Date.now())).sort((a,b)=>(rank[a.lvl]-rank[b.lvl])||(b.impact-a.impact));
 }
@@ -5342,8 +5459,8 @@ function todoRow(x,full){const row=(lead,main,sub,attr='')=>`<div class="tdi${fu
   if(x.kind==='books')return row(TDARR,`<button type="button" class="tdl" data-gobooks>${esc(x.t0)}</button>`,'');
   if(x.kind==='corp')return row(TDARR,`<button type="button" class="tdl" data-prof="${esc(x.c.id)}">${esc(x.c.name)}: ${esc(x.c.txt)}</button>`,'');
   const s=x.s;let body=esc(s.body);if(s.id==='checkin'){const n=streak(),l=S.log.find(y=>y.type==='checkin');body=[l?`Last one ${esc(dShort(isoOf(new Date(l.at))))}${l.who?' by '+esc(pname(l.who)):''}`:body,n?`${n}-week streak`:''].filter(Boolean).join(' · ')}
-  return row(TDARR,s.id==='checkin'?`<button type="button" class="tdl" data-tdcheck>${esc(s.title)}</button>`:`<a class="tdl" href="${esc(sgHash(s))}">${esc(s.id.startsWith('cdl-')?s.title.replace(/: [^:]+$/,''):s.title)}</a>`,body,`data-sgid="${esc(s.id)}"`)}
-function renderTodo(){const L=todoList(),el=$('#todoCard'),none='<p class="muted" style="margin:6px 0 0">Nothing to do right now.</p>',stale=$('#hero')?.classList.contains('stale')&&!CORP;
+  return row(TDARR,s.id==='checkin'?`<button type="button" class="tdl" data-tdcheck>${esc(s.title)}</button>`:s.id.startsWith('found-')?`<button type="button" class="tdl" data-found="${esc(s.id.slice(6))}">${esc(s.title)}</button>`:s.id.startsWith('rules-')?`<button type="button" class="tdl" data-gorules>${esc(s.title)}</button>`:`<a class="tdl" href="${esc(sgHash(s))}">${esc(s.id.startsWith('cdl-')?s.title.replace(/: [^:]+$/,''):s.title)}</a>`,body,`data-sgid="${esc(s.id)}"`)}
+function renderTodo(){try{renderAlerts()}catch(e){console.warn(e)}const L=todoList(),el=$('#todoCard'),none='<p class="muted" style="margin:6px 0 0">Nothing to do right now.</p>',stale=$('#hero')?.classList.contains('stale')&&!CORP;
   if(el&&CORP){el.classList.add('fl');el.innerHTML=corpComing(L)}else if(el){el.hidden=!!SETUP()&&!SETUP().done&&gsSteps().some(x=>!x.done);/* first day: the four starting steps come before anything else */const n=stale||(!CORP&&$('#watchLine')&&!$('#watchLine').hidden&&innerWidth<900&&txtSize()!=='compact')?2:3;el.innerHTML=`<div class="row"><h3 style="margin:0">To do</h3><a href="#todo" class="small td-all">${L.length>n?`See all ${L.length}`:'Open list'}</a></div>${L.slice(0,n).map(x=>todoRow(x,false)).join('')||none}`}
   const au=$('#todoAuto');if(au)au.innerHTML=['Overdue','This week','Next 30 days','Later'].map((g,i)=>{const R=L.filter(x=>x.g===i);return R.length?`<h3 class="td-g">${g}</h3><div class="card">${R.map(x=>todoRow(x,true)).join('')}</div>`:''}).join('')||`<div class="card">${none}</div>`;const hb=$('#todoHid');if(hb)hb.innerHTML=hidLink('todo')}
 /* tap a date to change it */
@@ -6212,7 +6329,7 @@ function enhanceCols(){const cur=pcolNow();document.querySelectorAll('.dc-cols')
   const html=names.map((n,i)=>`<button type="button" role="tab" data-pcol="${esc(n)}" class="${n===cur?'on':''}" aria-selected="${n===cur}">${esc(n)}${extra[i]?` <span style="font-weight:500">· ${esc(extra[i])}</span>`:''}</button>`).join('');
   if(tabs.innerHTML!==html)tabs.innerHTML=html;cols.forEach((x,i)=>x.classList.toggle('on',names[i]===cur||(!names.includes(cur)&&i===0)))})}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-pcol]');if(!b)return;PCOL=b.dataset.pcol;try{localStorage.setItem('omp-pcol',PCOL)}catch(err){}enhanceCols()});
-let enhT=0;new MutationObserver(()=>{clearTimeout(enhT);enhT=setTimeout(enhanceCols,30)}).observe(document.body,{childList:true,subtree:true});
+let enhT=0;new MutationObserver(()=>{clearTimeout(enhT);/* a redraw starts with neither column showing: fix that before the screen paints */if(document.querySelector('.dc-cols:not(.one):not(:has(>.dc-col.on))'))enhanceCols();enhT=setTimeout(enhanceCols,30)}).observe(document.body,{childList:true,subtree:true});
 
 /* ---------- hide amounts: every $ amount on screen shows as "$…" until turned off ----------
    Saved to the signed-in person's login (and this device, so nothing flashes on open). Warren and the maths still
@@ -6453,7 +6570,7 @@ async function applyRuleChange(c){if(!RAWDB||!S.canWrite)return;const y=ruleYear
       for(const x of sets){next[x.key]={...(next[x.key]||{}),[y]:{value:x.to,by:me,at:Date.now(),chg:c.id,src:c.src||''}}}
       await RAWDB.doc('app/rules').set({applied:next})}
     await RAWDB.doc('rulechg/'+c.id).update({state:sets.length?'applied':'noted',decidedBy:me,decidedAt:Date.now()});
-    if(sets.length)notify(`Rule change applied: ${c.title}`,`From ${c.effective||y} the app uses the new ${sets.length>1?'values':'value'}.`,sets.map(x=>({label:TAXRULES[x.key].label,from:fmtRule(rv(x.key,y),TAXRULES[x.key].fmt),to:fmtRule(x.to,TAXRULES[x.key].fmt),fmt:'text'})),'plan');
+    if(sets.length)notify(`applied a tax rule change: ${c.title}`,`From ${c.effective||y} the app uses the new ${sets.length>1?'values':'value'}.`,sets.map(x=>({label:TAXRULES[x.key].label,from:fmtRule(rv(x.key,y),TAXRULES[x.key].fmt),to:fmtRule(x.to,TAXRULES[x.key].fmt),fmt:'text'})),'rules',{verb:1});
     logEntry(`${sets.length?'applied':'noted'} rule change: ${c.title}`).catch(()=>{});toast(sets.length?`Applied. Your numbers use it from ${c.effective||y}.`:'Noted')}catch(e){toast('Could not save. Try again')}}
 async function dismissRuleChange(c){try{await RAWDB.doc('rulechg/'+c.id).update({state:'dismissed',decidedBy:who(),decidedAt:Date.now()});toast('Dismissed')}catch(e){toast('Could not save')}}
 const ruleUnseen=()=>S.rulechg.filter(c=>c.state==='new'&&ruleAffectsMe(c)&&!(c.seenBy||{})[who()]);
@@ -6524,7 +6641,7 @@ document.addEventListener('click',async e=>{const a=e.target.closest('[data-rapp
   RAWDB.doc('app/rules').onSnapshot(d=>{S.ruleApplied=(d.exists?d.data()?.applied:null)||{};RULEVER++;TAXC=null;if(S.loaded){render();sendRuleBase()}},()=>{});
   RAWDB.doc('app/rulewatch').onSnapshot(d=>{S.ruleWatch=d.exists?d.data():null},()=>{});
   RAWDB.collection('rulechg').onSnapshot(s=>{S.rulechg=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderBell();renderRules();if($('#inboxDlg').open)renderInbox()}},()=>{});
-  db.collection('inbox').orderBy('at','desc').limit(80).onSnapshot(s=>{S.inbox=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderBell();if($('#inboxDlg').open)renderInbox()}},()=>{});
+  db.collection('inbox').orderBy('at','desc').limit(80).onSnapshot(s=>{S.inbox=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)renderBell()},()=>{});
   db.collection('stmtlog').onSnapshot(s=>{S.stmtlog=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&location.hash==='#budget')sugInfo();if(S.loaded&&location.hash==='#import')try{renderDocChecklist()}catch(e){}},()=>{});
   db.collection('policies').onSnapshot(s=>{S.policies=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&location.hash==='#insurance')renderInsurance()},()=>{});
   db.doc('app/inscoach').onSnapshot(s=>{S.inscoach=s.exists?s.data():null;if(S.loaded&&/^#(insurance|coach)$/.test(location.hash)&&!$('#insWarren')?.disabled)try{renderInsurance()}catch(e){}},()=>{});
