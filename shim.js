@@ -42,6 +42,7 @@ function plain(er) { const m = String(er?.message || ''); console.warn(er);
   if (/session|expired|jwt/i.test(m)) return 'Your sign-in has expired. Sign in again.';
   return 'That didn\'t work. Try again in a minute.'; }
 function askNewPassword(sb) {
+  look('');
   return new Promise(done => {
     gate.hidden = false;
     gBody.innerHTML = `<h2>Set a new password</h2><p>You opened a password-reset link. Choose your new password to finish signing in.</p>
@@ -109,7 +110,7 @@ async function boot() {
   sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') recovering = true; });
   let { data: { session } } = await sb.auth.getSession();
   if (!session) { showWelcome(sb); session = await new Promise(res => sb.auth.onAuthStateChange((_e, s) => { if (s) res(s); })); }
-  try { localStorage.setItem('omp-been', '1'); } catch {}
+  LS.set('omp-been', '1'); LS.del('omp-out');
   if (recovering) await askNewPassword(sb);
   const user = session.user;
 
@@ -155,6 +156,9 @@ async function boot() {
 
   // Your data: download a copy, or delete it. Files are removed through Storage; the household
   // itself (and, if asked, the login) through delete_my_household() in schema.sql.
+  /* sign out. If the server can't be reached, still sign out on this device; then the homepage opens */
+  const leave = async () => { try { await sb.auth.signOut(); const { data } = await sb.auth.getSession(); if (data?.session) await sb.auth.signOut({ scope: 'local' }); } catch (e) { try { await sb.auth.signOut({ scope: 'local' }); } catch {} }
+    LS.set('omp-out', '1'); try { sessionStorage.removeItem('omp-trail'); history.replaceState(null, '', location.pathname); } catch {} };
   window.OMP.data = {
     household: () => ({ id: hid, name: hh?.name || 'Our household' }),
     all: () => api.db.all(),
@@ -180,7 +184,7 @@ async function boot() {
     },
     /* who's in the household; null when security.sql hasn't been run yet */
     members: async () => { const { data, error } = await sb.rpc('household_members'); return error ? null : (data || []); },
-    signOut: async () => { try { await sb.auth.signOut(); } catch (e) {} }
+    signOut: () => leave()
   };
 
   // Household card in Budget setup: invite code (works 7 days), who's in, remove someone (owner only)
@@ -227,7 +231,7 @@ async function boot() {
     out.textContent = error ? plain(error) : 'Password saved. Use it to sign in on the home-screen app.';
     if (!error) document.getElementById('pwNew').value = '';
   });
-  document.getElementById('signOut')?.addEventListener('click', async () => { await sb.auth.signOut(); location.reload(); });
+  document.getElementById('signOut')?.addEventListener('click', async () => { await leave(); location.reload(); });
 
   gate.hidden = true;
   resolveReady();
@@ -236,33 +240,70 @@ async function boot() {
 /* Privacy and terms are linked only once a contact address is set in config.js (CONTACT_EMAIL) */
 const legal = () => C.CONTACT_EMAIL ? ' <a href="privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="terms.html" target="_blank" rel="noopener">Terms</a>' : '';
 if (C.CONTACT_EMAIL) { const l = document.getElementById('legalLinks'); if (l) { l.hidden = false; l.innerHTML = legal() + ' · ' + esc(C.CONTACT_EMAIL); } }
-/* first screen for someone who has never signed in on this device: what the app is, then Get started */
+/* the sign-in area has three looks: 'home' (the homepage), 'auth' (sign in or create account) and '' (a plain card, for setup) */
+function look(k) { gate.classList.remove('home', 'auth'); if (k) gate.classList.add(k); gate.scrollTop = 0; try { scrollTo(0, 0); } catch {} }
+const LS = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }, del: k => { try { localStorage.removeItem(k); } catch {} } };
+const MARK = '<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#141614"/><path d="M68 25H35A13 13 0 0 0 22 38V61A13 13 0 0 0 35 74H53M62 33V67M43 50.5H81" fill="none" stroke="#C5FA54" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const money = n => '$' + Math.round(n).toLocaleString('en-CA');
+/* a real screen of the sample household; if the picture is missing its frame goes too */
+const shot = (n, alt, phoneOnly) => `<div class="hw-shot">${phoneOnly ? `<img src="home-${n}-phone.webp" alt="${alt}" width="780" height="1500">` : `<picture><source media="(max-width:899px)" srcset="home-${n}-phone.webp" width="780" height="1500"><img src="home-${n}.webp" alt="${alt}" loading="lazy" width="1600" height="1000"></picture>`}</div>`;
+document.addEventListener('error', e => { if (e.target.tagName === 'IMG' && e.target.closest?.('.hw-shot')) e.target.closest('.hw-shot').hidden = true; }, true);
+/* what someone worked out on the homepage: kept on this device for a week, only once they tap the button, and used to fill in setup */
+const EST = { read() { try { const e = JSON.parse(LS.get('omp-est') || 'null'); return e && Date.now() - e.at < 7 * 864e5 && e.pay > 0 ? e : null; } catch { return null; } }, save: e => LS.set('omp-est', JSON.stringify({ ...e, at: Date.now() })), clear: () => LS.del('omp-est') };
+const estDay = e => Math.max(0, Math.floor((e.pay - e.bills - e.set) / 30));
+
+/* Signed out: people who chose to sign out, and anyone new, see the homepage. Someone whose sign-in simply ran out,
+   or who opened the home-screen icon for the first time, most likely has an account: sign-in comes first. */
 function showWelcome(sb) {
   try { if (sessionStorage.getItem('omp-up')) { sessionStorage.removeItem('omp-up'); return showSignIn(sb, 'up'); } } catch {}
-  let been = false; try { been = !!localStorage.getItem('omp-been'); } catch {}
-  if (been) return showSignIn(sb, 'in');
-  gBody.innerHTML = `<div class="welcome">
-    <h2 style="margin:0 0 12px">One clear number a day, and a plan for the rest.</h2>
-    <div class="wl-pic" role="img" aria-label="Example of the Today screen: you can spend 64 dollars today, with 1,020 dollars left this month"><div class="wl-l">You can spend today</div><div class="wl-n">$64</div><div class="wl-s">$18 spent so far</div><div class="wl-b"><i></i></div><div class="wl-r"><span><b>$1,020</b>left this month</span><span><b>14 months</b>to debt-free</span></div></div>
-    <div style="margin:0 0 18px"><button type="button" class="pri" id="wlStart" style="width:100%">Get started</button>
-    <button type="button" class="ghost" id="wlTry" style="width:100%;margin-top:8px">Try it with sample numbers</button>
-    <button type="button" class="ghost" id="wlIn" style="width:100%;margin-top:8px">I already have an account</button></div>
-    <ul class="wl-list">
-      <li><span>💵</span><div><b>See what you can spend today</b><div class="small muted">Your pay, bills and goals turned into one daily number.</div></div></li>
-      <li><span>🗺️</span><div><b>A plan for debts, savings and retirement</b><div class="small muted">What to pay first, when you'll be debt-free, what to save where.</div></div></li>
-      <li><span>🤖</span><div><b>Warren, your AI money coach</b><div class="small muted">Ask anything in plain words. Education, not financial advice.</div></div></li>
-    </ul>
-    <p class="small wl-promise">🔒 No bank passwords. Ever. The app never asks for your SIN or account numbers. Warren uses Claude AI to answer questions and read statements. Your data never trains AI.</p>
-    <p class="small muted" style="text-align:center;margin:10px 0 0">Made for Ontario households. Tax and benefit figures use Ontario rules.${legal()}</p></div>`;
-  document.getElementById('wlStart').addEventListener('click', () => showSignIn(sb, 'up'));
-  document.getElementById('wlTry').addEventListener('click', () => { location.href = location.pathname + '?sample=1'; });
-  document.getElementById('wlIn').addEventListener('click', () => showSignIn(sb, 'in'));
+  const icon = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
+  if (!LS.get('omp-out') && (LS.get('omp-been') || icon)) return showSignIn(sb, 'in');
+  showHome(sb);
+}
+function showHome(sb) {
+  const v = { pay: 5200, bills: 2900, set: 620 }, ROW = [['pay', 'Take-home pay a month', 10000], ['bills', 'Rent and bills', 6000], ['set', 'Debt payments and savings', 2500]]; let touched = false;
+  { const e = EST.read(); if (e) { Object.assign(v, { pay: e.pay, bills: e.bills, set: e.set }); touched = true; } }
+  look('home');
+  gBody.innerHTML = `<div class="hw">
+    <div class="hw-mini" id="hwMini" hidden><span><b data-hwn></b> a day</span><button type="button" class="hw-ink" data-hw="start">Get started</button></div>
+    <section class="hw-hero"><div class="hw-top"><span class="hw-logo">${MARK}CTRL + Fin</span><button type="button" class="hw-nav hw-wide" data-hw="how">How it works</button><button type="button" class="hw-nav hw-wide" data-hw="priv">Your privacy</button><button type="button" class="hw-nav" id="wlIn">Sign in</button><button type="button" class="hw-ink hw-wide" data-hw="start">Get started</button></div>
+      <div class="hw-cols"><div class="hw-ask"><h1>What can you spend today?</h1><p class="hw-wide hw-lead">Three numbers are enough to find out.</p>
+        <div class="hw-rows">${ROW.map(([k, l, max]) => `<div class="hw-row"><label for="hw-${k}">${l}</label><input id="hw-${k}" type="text" inputmode="numeric" autocomplete="off" maxlength="9" data-hwt="${k}" value="${money(v[k])}"><input type="range" min="0" max="${max}" step="${k === 'set' ? 10 : 50}" value="${v[k]}" data-hwr="${k}" aria-label="${l}"></div>`).join('')}</div><p class="hw-note" id="hwNote"></p></div>
+      <div class="hw-ans"><div class="hw-a1">You can spend</div><div class="hw-n" id="hwN" aria-hidden="true"></div><div class="hw-a2" id="hwLine"></div><p class="sr-only" id="hwSay" aria-live="polite"></p></div>
+      <div class="hw-go"><button type="button" class="hw-ink" id="wlStart"></button><button type="button" class="hw-out" id="wlTry">Look around with sample numbers</button><p class="hw-wide">Nothing you type here is saved until you create an account. No bank passwords, SIN or account numbers, ever.</p></div></div></section>
+    <section class="hw-sec" id="hwHow"><div><h2>It moves as you spend.</h2><p>Log a coffee in two taps, or upload a statement. Your number, your limits and your card balances follow.</p></div>${shot('today', 'The Today page of a sample household: what they can spend today, category limits and what to do next')}</section>
+    <section class="hw-sec hw-flip"><div><h2>See the month your cards are gone.</h2><p>Compare payoff plans, see what each one costs in interest, and pick the one you can live with.</p></div>${shot('plan', 'The Plan page of a sample household: the date their cards are paid off and what they owe')}</section>
+    <section class="hw-sec"><div><h2>Watch what you own pull ahead.</h2><p>Cash, TFSA, RRSP, FHSA, pensions and employer shares, minus what you owe. One line that should climb.</p></div>${shot('wealth', 'The Wealth page of a sample household: net worth rising over the last few months')}</section>
+    <section class="hw-end" id="hwPriv"><h2>Your numbers stay yours.</h2><div><p>No bank passwords. The app never asks for your SIN or account numbers.</p><p>Warren, the coach, uses Claude AI to answer questions and read statements. Your data never trains AI.</p><p>Made for Ontario households. Education, not financial advice.${legal()}</p><button type="button" class="hw-ink" data-hw="start">Get started</button></div></section></div>`;
+  const $ = q => gBody.querySelector(q); let sayT;
+  const draw = () => { const left = v.pay - v.bills - v.set, day = estDay(v), short = Math.round(-left), n = money(day), none = !(v.pay > 0);
+    gBody.querySelectorAll('[data-hwn]').forEach(e => e.textContent = n); $('#hwN').textContent = none ? '$?' : n; $('#hwN').dataset.len = n.length;
+    const line = none ? 'Add your take-home pay to see it.' : left < 0 ? `a day. You’re about ${money(short)} short each month.` : day === 0 ? 'a day. Your bills and plans use it all.' : 'a day, and still cover everything.';
+    $('#hwLine').textContent = line; $('#wlStart').textContent = !touched ? 'Get started' : left < 0 && !none ? 'See how to close the gap' : 'Keep my number';
+    $('#hwNote').textContent = touched ? 'An estimate: what’s left after these, over 30 days.' : 'An example. Change the amounts to make it yours.';
+    clearTimeout(sayT); if (touched) sayT = setTimeout(() => { const say = $('#hwSay'); if (say) say.textContent = none ? line : `You can spend ${n} ${line}`; }, 700); };
+  const paint = r => r.style.setProperty('--p', Math.min(100, 100 * r.value / r.max) + '%');
+  gBody.querySelectorAll('[data-hwr]').forEach(r => { paint(r); r.addEventListener('input', () => { touched = true; v[r.dataset.hwr] = +r.value; $(`[data-hwt="${r.dataset.hwr}"]`).value = money(+r.value); paint(r); draw(); }); });
+  gBody.querySelectorAll('[data-hwt]').forEach(t => { const k = t.dataset.hwt;
+    t.addEventListener('focus', () => setTimeout(() => t.select(), 0)); t.addEventListener('keydown', e => { if (e.key === 'Enter') t.blur(); });
+    t.addEventListener('input', () => { touched = true; v[k] = Math.min(999999, +t.value.replace(/\.\d*$/, '').replace(/\D/g, '') || 0); const r = $(`[data-hwr="${k}"]`); r.value = v[k]; paint(r); draw(); });
+    t.addEventListener('blur', () => { t.value = money(v[k]); }); });
+  const start = () => { if (touched && v.pay > 0) EST.save(v); else EST.clear(); showSignIn(sb, 'up'); };
+  $('#wlStart').addEventListener('click', start);
+  $('#wlTry').addEventListener('click', () => { location.href = location.pathname + '?sample=1'; });
+  $('#wlIn').addEventListener('click', () => showSignIn(sb, 'in'));
+  gBody.querySelectorAll('[data-hw]').forEach(b => b.addEventListener('click', () => b.dataset.hw === 'start' ? start() : $(b.dataset.hw === 'how' ? '#hwHow' : '#hwPriv').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' })));
+  /* on a phone the number stays at the top once the first screen has scrolled away */
+  if (window.IntersectionObserver) new IntersectionObserver(([e]) => { const m = document.getElementById('hwMini'); if (m) m.hidden = e.isIntersecting; }, { root: gate }).observe($('.hw-ans'));
+  draw();
 }
 function showSignIn(sb, startMode) {
   // Two ways in: email + password (works everywhere, including the iPhone home-screen app),
   // or an email that carries a link (opens Safari) and, if the template includes it, a code.
-  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
-  gBody.innerHTML = `<div class="gtabs" role="tablist"><button type="button" role="tab" id="gTabIn" aria-selected="true">Sign in</button><button type="button" role="tab" id="gTabUp" aria-selected="false">Create account</button></div>
+  const standalone = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true, est = EST.read();
+  look('auth');
+  gBody.innerHTML = `<div class="au"><div class="au-l"><button type="button" class="hw-logo" id="gHome" aria-label="CTRL + Fin, to the homepage">${MARK}<span>CTRL + Fin</span></button><h1>One clear number a day, and a plan for the rest.</h1><div class="au-ph" aria-hidden="true">${shot('today', '', 1)}${shot('wealth', '', 1)}</div></div>
+  <div class="au-r"><div class="au-f"><h2 id="gTitle"></h2><p class="small" id="gEst" hidden></p>
   ${C.GOOGLE_SIGNIN ? `<button type="button" id="gGoogle"><svg viewBox="0 0 48 48" width="20" height="20" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg><span>Continue with Google</span></button><p class="small muted g-or"><span>or use your email</span></p>` : ''}
   <form id="gPwForm" class="form" style="grid-template-columns:minmax(0,1fr)">
     <label>Email<input id="gEmail" type="email" required autocomplete="username" inputmode="email"></label>
@@ -274,17 +315,21 @@ function showSignIn(sb, startMode) {
   <details id="gOther" style="margin-top:6px"><summary class="small">Forgot your password, or other ways to sign in</summary>
   <div class="row" style="gap:8px;flex-wrap:wrap;margin-top:8px"><button type="button" class="ghost" id="gForgot">Reset my password</button><button type="button" class="ghost" id="gSendLink">Email me a sign-in link${standalone ? ' (opens Safari)' : ''}</button></div>
   <form id="gCodeForm" class="form" style="grid-template-columns:minmax(0,1fr);margin-top:12px" hidden><label>Code from the email (if it has one)<input id="gOtp" type="text" inputmode="numeric" autocomplete="one-time-code" placeholder="123456" style="letter-spacing:.3em;font-size:22px;text-align:center"></label><button type="button" class="ghost" id="gPaste">Paste code</button><button class="pri" type="submit">Sign in with code</button></form>
-  </details>`;
+  </details>
+  <div class="au-sw"><button type="button" class="ghost" id="gTabUp">I’m new here</button><button type="button" class="ghost" id="gTabIn">I already have an account</button></div></div></div></div>`;
+  document.getElementById('gHome').addEventListener('click', () => showHome(sb));
   document.getElementById('gShow').addEventListener('click', e => { const i = document.getElementById('gPw'), on = i.type === 'password'; i.type = on ? 'text' : 'password'; e.target.textContent = on ? 'Hide' : 'Show'; e.target.setAttribute('aria-pressed', on); });
   let mode = 'in';
   const setMode = m => { mode = m; const up = m === 'up';
-    document.getElementById('gTabIn').setAttribute('aria-selected', String(!up)); document.getElementById('gTabUp').setAttribute('aria-selected', String(up));
+    document.getElementById('gTabIn').hidden = !up; document.getElementById('gTabUp').hidden = up;
+    document.getElementById('gTitle').textContent = up ? 'Create your account' : LS.get('omp-been') ? 'Welcome back' : 'Sign in';
+    { const e = document.getElementById('gEst'); e.hidden = !(up && est); if (est) e.textContent = estDay(est) > 0 ? `Your ${money(estDay(est))} a day comes with you.` : 'Your numbers come with you.'; }
     document.getElementById('gUpNote').hidden = !up; document.getElementById('gOther').hidden = up;
     document.getElementById('gPw').autocomplete = up ? 'new-password' : 'current-password';
     document.getElementById('gSubmit').textContent = up ? 'Create account' : 'Sign in'; document.getElementById('gMsg').textContent = ''; };
   document.getElementById('gTabIn').addEventListener('click', () => setMode('in'));
   document.getElementById('gTabUp').addEventListener('click', () => setMode('up'));
-  if (startMode === 'up') setMode('up');
+  setMode(startMode === 'up' ? 'up' : 'in');
   const msg = t => document.getElementById('gMsg').textContent = t;
   document.getElementById('gGoogle')?.addEventListener('click', async e => { const b = e.currentTarget; b.disabled = true; msg('Opening Google…');
     let error; try { ({ error } = await sb.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: location.origin + location.pathname, queryParams: { prompt: 'select_account' } } })); } catch (x) { error = x; }
@@ -305,15 +350,15 @@ function showSignIn(sb, startMode) {
       if (!data?.session) { setMode('in'); return msg(`Account created. Confirm it from the email sent to ${email}, then sign in here with your password.`); }
       return; // signed in straight away: the app opens
     }
-    if (!pw) return msg('Type your password. New here? Tap Create account.');
+    if (!pw) return msg('Type your password. New here? Tap I’m new here.');
     msg('Signing in…');
     const { error } = await sb.auth.signInWithPassword({ email: emailVal(), password: pw });
-    if (error) msg(/invalid/i.test(error.message) ? 'Email or password is wrong. New here? Tap Create account.' : /confirm/i.test(error.message) ? 'Confirm your email first: tap the link in the email we sent, then sign in here.' : plain(error));
+    if (error) msg(/invalid/i.test(error.message) ? 'Email or password is wrong. New here? Tap I’m new here.' : /confirm/i.test(error.message) ? 'Confirm your email first: tap the link in the email we sent, then sign in here.' : plain(error));
   });
   document.getElementById('gSendLink').addEventListener('click', async () => {
     const email = emailVal(); if (!email) return msg('Type your email first.');
     const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + location.pathname, shouldCreateUser: false } });
-    if (error) return msg(mailBusy(error) ? BUSY : /signup|not allowed|not found|no user/i.test(error.message) ? 'There\'s no account for that email yet. Tap Create account.' : plain(error));
+    if (error) return msg(mailBusy(error) ? BUSY : /signup|not allowed|not found|no user/i.test(error.message) ? 'There\'s no account for that email yet. Tap I’m new here.' : plain(error));
     document.getElementById('gCodeForm').hidden = false;
     msg(`Sent to ${email}. Tap the link in the email${standalone ? ' (it opens in Safari)' : ' on this device'}, or type the code if the email shows one.`);
   });
@@ -341,9 +386,10 @@ function showSignIn(sb, startMode) {
 
 /* existing: a household that was created but whose setup never saved (the app would otherwise open empty) */
 function chooseHousehold(sb, user, existing) {
+  look('');
   return new Promise(resolve => {
     let madeId = existing || null;
-    const A = { v: 2, debts: false, home: false, invest: false, taxes: false, corp: false }; let track = 'log', n1 = '', n2 = ''; const pay = {};
+    const A = { v: 2, debts: false, home: false, invest: false, taxes: false, corp: false }; let track = 'log', n1 = '', n2 = ''; const pay = {}; let est = EST.read(); if (est) pay.p1 = { amt: est.pay, f: '1' };
     const bar = k => `<div class="su-bar">${[1, 2, 3, 4].map(i => `<i class="${i <= k ? 'on' : ''}"></i>`).join('')}</div><div class="small muted">Step ${k} of 4</div>`;
     const msg = t => { const m = document.getElementById('gMsg'); if (m) m.textContent = t; };
     const step1 = () => {
@@ -386,9 +432,10 @@ function chooseHousehold(sb, user, existing) {
     const step4 = () => {
       const F = [['1', 'every month'], ['2', 'twice a month'], [String(26 / 12), 'every two weeks'], [String(52 / 12), 'every week']], who = [['p1', n1], ...(n2 ? [['p2', n2]] : [])];
       gBody.innerHTML = `${bar(4)}<h2 style="margin:4px 0 6px">What lands in your account on payday?</h2><p class="small muted" style="margin:0 0 10px">After tax and deductions. A guess is fine, and you can change it any time.</p>
+      ${est ? `<div class="su-est"><b>From your homepage number</b>${n2 ? `<span class="small">${money(est.pay)} is for the whole household. Split it between you if you like.</span>` : ''}<label>Rent and bills a month<input type="number" step="any" min="0" inputmode="decimal" id="gEstB" value="${est.bills || ''}" placeholder="$"></label><label>Debt payments and savings a month<input type="number" step="any" min="0" inputmode="decimal" id="gEstS" value="${est.set || ''}" placeholder="$"></label></div>` : ''}
       ${who.map(([k, n]) => `<div class="pay-row"><label>${n2 ? esc(n) : 'Each pay'}<input type="number" step="any" min="0" inputmode="decimal" data-pay="${k}" placeholder="$" value="${esc(pay[k]?.amt || '')}"></label><label>Paid<select data-freq="${k}">${F.map(([v, t]) => `<option value="${v}"${pay[k]?.f === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>`).join('')}
       <div class="row" style="gap:8px;margin-top:12px"><button type="button" class="ghost" id="gBack4">Back</button><button class="pri" id="gCreate" style="flex:1">${n2 ? 'Create our plan' : 'Create my plan'}</button></div><p class="small muted" style="margin:10px 0 0;text-align:center">You can leave this blank and add it later.</p><p id="gMsg" class="small muted" role="status"></p>`;
-      const keep = () => gBody.querySelectorAll('[data-pay]').forEach(i => { pay[i.dataset.pay] = { amt: +i.value || 0, f: gBody.querySelector(`[data-freq="${i.dataset.pay}"]`).value }; });
+      const keep = () => (gBody.querySelectorAll('[data-pay]').forEach(i => { pay[i.dataset.pay] = { amt: +i.value || 0, f: gBody.querySelector(`[data-freq="${i.dataset.pay}"]`).value }; }), est && (est = { ...est, bills: Math.max(0, +document.getElementById('gEstB').value || 0), set: Math.max(0, +document.getElementById('gEstS').value || 0) }));
       document.getElementById('gBack4').addEventListener('click', () => { keep(); step3(); });
       document.getElementById('gCreate').addEventListener('click', () => { keep(); create(); });
     };
@@ -402,7 +449,7 @@ function chooseHousehold(sb, user, existing) {
       const h = { id: madeId };
       const ppl = [{ key: 'p1', name: n1 }, ...(n2 ? [{ key: 'p2', name: n2 }] : [])];
       const docs = { 'app/people': { list: ppl }, 'app/members': { [user.id]: { name: 'p1', email: String(user.email || '').slice(0, 80), since: new Date().toISOString().slice(0, 10) } },
-        'app/settings': { income: Object.fromEntries(ppl.map(p => [p.key, Math.round((pay[p.key]?.amt || 0) * +(pay[p.key]?.f || 1))])), incomeEstimated: !ppl.some(p => pay[p.key]?.amt > 0), fixed: [], plan: [{ id: 'attack', name: 'Extra to debt', amount: 0 }, { id: 'emergency', name: 'Emergency fund top-up', amount: 0 }, ...(A.home ? [{ id: 'house', name: 'Home fund / FHSA', amount: 0 }] : []), { id: 'invest', name: 'Investing (TFSA / RRSP / FHSA)', amount: 0 }], rules: {}, startDebt: 0,
+        'app/settings': { income: Object.fromEntries(ppl.map(p => [p.key, Math.round((pay[p.key]?.amt || 0) * +(pay[p.key]?.f || 1))])), incomeEstimated: !ppl.some(p => pay[p.key]?.amt > 0), fixed: est?.bills > 0 ? [{ id: 'est-bills', name: 'Rent and bills (estimate)', amount: est.bills }] : [], ...(est?.set > 0 ? { est: { set: est.set } } : {}), plan: [{ id: 'attack', name: 'Extra to debt', amount: A.debts ? est?.set || 0 : 0 }, { id: 'emergency', name: 'Emergency fund top-up', amount: A.debts ? 0 : est?.set || 0 }, ...(A.home ? [{ id: 'house', name: 'Home fund / FHSA', amount: 0 }] : []), { id: 'invest', name: 'Investing (TFSA / RRSP / FHSA)', amount: 0 }], rules: {}, startDebt: 0,
           setup: { v: 1, track, applies: { ...A, loans: A.debts, share: A.invest }, created: new Date().toISOString().slice(0, 10) } },
         'goals/emergency': { name: 'Emergency fund', target: 0, current: 0, kind: 'emergency' } };
       if (A.home) { docs['goals/house'] = { name: 'Home fund', target: 0, current: 0 }; for (const p of ppl) docs['goals/fhsa-' + p.key] = { name: `${p.name} FHSA`, target: 8000, current: 0 }; }
@@ -411,14 +458,14 @@ function chooseHousehold(sb, user, existing) {
       let e2 = null;
       for (let i = 0; i < 3; i++) { ({ error: e2 } = await sb.from('docs').upsert(rows)); if (!e2) break; await new Promise(r => setTimeout(r, 800 * (i + 1))); }
       if (e2) { if (btn) { btn.disabled = false; btn.textContent = 'Try again'; } return msg('Almost done, but saving your setup didn\'t go through. Check your connection and tap Try again. Your answers are kept.'); }
-      resolve(h.id);
+      EST.clear(); resolve(h.id);
     };
     const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
     const wireJoin = () => document.getElementById('gJoin').addEventListener('submit', async e => {
       e.preventDefault(); const { data, error } = await sb.rpc('join_household', { p_code: document.getElementById('gCode').value });
       if (error) return msg(plain(error));
       if (!data) return msg('That invite code wasn\'t found or has expired. Codes work for 7 days. Ask for a new one under Settings → Household.');
-      resolve(data);
+      EST.clear(); resolve(data);
     });
     step1();
   });
