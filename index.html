@@ -910,6 +910,9 @@ body:has(#menuDim:not([hidden])) #askBtn{display:none!important}
 @media(max-width:760px){.hasco #swBtn:before{content:none}.hasco #swBtn{flex:1 1 auto;justify-content:flex-start;padding:0 2px}body #morePanel a:first-of-type{border-top:0}.hasco header h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.hasco header .bar .who{margin-left:0}
  #profSwitch{left:0;right:0;top:auto;bottom:0;width:auto;max-width:none;max-height:88dvh;border-radius:22px 22px 0 0;padding:18px 14px calc(14px + env(safe-area-inset-bottom))}}
 @media(max-width:359px){.hasco header .bar #themeBtn{display:none}}
+.mk-l span{white-space:nowrap}.ap-l{display:flex;justify-content:space-between;align-items:center;gap:12px;font-size:var(--fs,14px);border-top:1px dashed var(--line);padding-top:6px}.ap-l>span{min-width:0}.ap-l .small,.ap-r .small{display:block}.ap-l .linkbtn{flex:none;min-height:44px;text-align:left}
+#dapBox:empty{display:none}#dapBox{margin-top:18px}.ap-h{margin:0;font-size:var(--fd,17px)}.ap-r{display:flex;justify-content:space-between;align-items:center;gap:12px;border-top:1px solid var(--line);padding:8px 0;min-height:52px}.ap-r>span:first-child{min-width:0;overflow-wrap:anywhere}.ap-a{display:grid;justify-items:end;flex:none}.ap-a .linkbtn{min-height:44px;padding:0}
+.ck-g{color:light-dark(#3d6b00,#c5fa54);font-weight:800}.ck-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;border:2px solid light-dark(#527900,#c5fa54)}.ck-bar[hidden]{display:none}.ck-bar>span{flex:1 1 220px}.ck-bar .small{display:block}.ck-bar .go{width:auto;margin:0}
 #qaAmt{appearance:textfield;-moz-appearance:textfield}#qaAmt::-webkit-inner-spin-button,#qaAmt::-webkit-outer-spin-button{appearance:none;margin:0}
 .su-bar{display:flex!important;gap:6px}.su-bar i{flex:1;width:auto!important}
 .coachBtns button[hidden]{display:none!important}
@@ -921,7 +924,7 @@ body:has(#menuDim:not([hidden])) #askBtn{display:none!important}
 body.corp :is(#corpToday,#corpPassive,#corpPL,#corpTax,#corpSHL){margin-bottom:14px}body.corp #v-taxes>.row{margin-bottom:12px}:is(#corpPL,#corpPL2,#corpTax,#corpPassive,.esop-top) .kv{display:flex!important;flex-direction:row!important;justify-content:space-between;gap:12px;align-items:baseline;padding:4px 0}:is(#corpPL,#corpTax) .kv b{white-space:nowrap}
 .esop-plans{margin-top:12px}#wMore{display:block;margin:8px auto 0;min-height:44px;font-weight:700}
 body.nowarren :is(#taxBtns,#invWarren,#wReports,#askBtn,#insWarren,#pvAI,[data-askabout],[data-sgask],[data-nwarren],#morePanel a[data-v=coach],#sugGo){display:none!important}
-/* ---------- 2026-12-27d: holdings and Check an investment ---------- */
+/* ---------- 2026-12-28a: holdings and Check an investment ---------- */
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.ck-row{display:flex!important;align-items:center;padding:0!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:none!important;margin:0!important}.ck-row .fl-r{border-top:0!important;padding-left:0!important;flex:1;min-width:0}
 .inv-g{display:flex;flex-direction:column;gap:16px}.inv-g>*,.inv-l>*{min-width:0;margin:0!important}.inv-l{display:contents}#invOverview{order:1!important}.inv-g>div:not(.inv-l){order:2!important}#mixCard{order:3!important}@media(min-width:1000px){.inv-g{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);align-items:start}.inv-l{display:grid;gap:16px;align-content:start}}#gTiles .ghost,#chkOut .ad-2 .ghost,#hvDlg .ghost{border:1px solid light-dark(#8a9184,#5d6458)!important}#chkClose{white-space:nowrap;width:auto!important;flex:none}
 .gb-r{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:var(--fb,15px)}.gb-r b{white-space:nowrap}.fl .pos,.hgroup .pos,.hv-l .pos{color:light-dark(#1f7a38,#5fd17f)}.fl .neg,.hgroup .neg{color:light-dark(#b3122f,#ff8a98)}
@@ -1204,7 +1207,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <div class="vstack" data-vs="plan" role="region" aria-label="Debts and goals">
   <details class="card acc litekeep" id="oppCard" hidden data-acck="opps"><summary><span>Business ideas</span><span class="acc-s" id="sumOpp">ideas that fit your money and time</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"></div></details>
   <details class="card acc"><summary><span>Debts</span><span class="acc-s" id="debtSum"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
-    <div class="acc-b"><div class="row" style="justify-content:flex-end;margin-top:-6px"><button type="button" class="editBtn" data-edit="debtCards" aria-pressed="false">Edit</button></div><div id="debtCards"></div></div></details>
+    <div class="acc-b"><div class="row" style="justify-content:flex-end;margin-top:-6px"><button type="button" class="editBtn" data-edit="debtCards" aria-pressed="false">Edit</button></div><div id="debtCards"></div><div id="dapBox"></div></div></details>
   <details class="card acc co" id="corpFlowCard" data-acck="corpflow"><summary><span>Where spare money goes</span><span class="acc-s" id="sumFlow">CRA → reserve → opportunity</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b"><div id="corpFlow"></div></div></details>
   <details class="card acc hh"><summary><span>Debt payoff plans</span><span class="acc-s">compare, choose, see the future</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b">
@@ -1545,7 +1548,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each person signs in with their own login and sees the same household numbers. Every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-27d</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-28a</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:var(--fe,20px);color:var(--blue)"></b> <span class="muted" id="hhCodeNote"></span> <button type="button" class="lbtn" id="hhNewCode">New code</button></p>
     <div id="hhMembers" style="margin:0 0 12px"></div>
@@ -1588,6 +1591,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
     <label>Interest-only ends<input name="dfConv" type="month"></label>
     <label style="display:flex;gap:8px;align-items:center;margin-top:22px"><input type="checkbox" name="dfVar" id="dfVar" style="width:20px;min-height:0"> Variable rate</label>
   </div>
+  <label class="be-s"><span><b>My bank pays this automatically</b><span class="small muted" id="dfAutoH">You set the amount and day next.</span></span><input type="checkbox" name="dfAuto" id="dfAuto"></label>
   <label>Note<input name="dfNote" placeholder="optional"></label>
   <div class="row"><button type="button" class="ghost" id="dfCancel">Cancel</button><button class="go" type="submit">Save</button></div>
 </form></dialog>
@@ -1602,7 +1606,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <dialog id="payDlg"><form class="dlg" id="payForm">
   <h2 style="font-size:var(--fh,24px)" id="payTitle">Log a payment</h2>
   <div class="form"><label>Amount paid $<input type="number" step="any" inputmode="decimal" min="0" id="payAmt" required></label><label>Date<input type="date" id="payDate"></label><label>Note<input id="payNote" placeholder="optional"></label><label>Paid from<select id="payFrom"><option value="">Not tracked here</option></select></label></div>
-  <label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="payReduce" style="width:20px;min-height:0"> Lower the balance by this amount</label>
+  <label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="payReduce" style="width:20px;min-height:0"> Lower the balance</label>
   <p class="small muted" id="payHint" style="margin:0"></p>
   <label class="hh" style="display:flex;gap:8px;align-items:flex-start;font-weight:500;color:var(--ink)"><input type="checkbox" id="payFromSpend" style="width:20px;min-height:0;margin-top:2px"> <span>This came out of everyday spending money<br><span class="small muted">Tick this for payments above your plan, paid from everyday money. It lowers this month's spending budget and today's amount. Leave it unticked for minimum payments and your plan's extra, which are already set aside.</span></span></label>
   <div class="row"><button type="button" class="ghost" id="payCancel">Cancel</button><button class="go" type="submit">Save payment</button></div></form></dialog>
@@ -1685,9 +1689,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast"></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-27d"></script>
-<script src="shim.js?v=2026-12-27d"></script>
-<script src="app.js?v=2026-12-27d"></script>
+<script src="config.js?v=2026-12-28a"></script>
+<script src="shim.js?v=2026-12-28a"></script>
+<script src="app.js?v=2026-12-28a"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>
