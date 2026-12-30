@@ -333,7 +333,11 @@ addEventListener('hashchange',route);
 /* ---------- money math ---------- */
 const allTx=()=>Object.values(S.months).flatMap(m=>m.items||[]);
 const monthTx=k=>((S.months[k]?.items)||[]).map(t=>t.cat==='Family & giving'?{...t,cat:'Family'}:t);
-function debtPayments(){return S.debts.filter(d=>(+d.balance||0)>0).reduce((a,d)=>a+(+d.payment||0),0)}
+/* what a debt's regular payment comes to in a month. An automatic payment every 2 weeks goes out 26 times a year, not 12.
+   A set amount on a card can include the extra from the plan, so only its minimum counts here. */
+function moPay(d){const p=+d.payment||0;if(!d.autopay?.on)return p;const k=d.autopay.every==='2wk'?26/12:1;
+  if(d.autopay.how!=='set')return Math.round(p*k*100)/100;return d.group==='attack'?p:Math.max(p,Math.round((+d.autopay.amt||0)*k*100)/100)}
+function debtPayments(){return S.debts.filter(d=>(+d.balance||0)>0).reduce((a,d)=>a+moPay(d),0)}
 /* ---- Monthly auto-charges ----
    A budget bill can be set as auto-charged to an account or card on a day of the month. On that day the app adds
    the expected charge (once per month, same id on every device, so it's never added twice). It counts as a bill,
@@ -449,11 +453,14 @@ function budgetNums(){
 }
 const totalDebt=()=>S.debts.reduce((a,d)=>a+(+d.balance||0),0);
 const attackDebts=()=>S.debts.filter(d=>d.group==='attack'&&(+d.balance||0)>0);
-const estRate=d=>d.rate!=null&&d.rate!==''?+d.rate:(d.kind==='card'?20.99:d.kind==='tax'?9:0);
+const estRate=d=>d.rate!=null&&d.rate!==''?+d.rate:(d.kind==='card'?20.99:d.kind==='tax'?craRate():0);
+/* the CRA charges interest every day, so a month costs a little more than a twelfth of the yearly rate */
+const craRate=()=>{try{const v=rv('cra.rate');return v>0?Math.round(v*1e4)/100:7}catch(e){return 7}};
+const moRate=d=>{const y=estRate(d);return d.kind==='tax'?Math.pow(1+y/36500,365/12)-1:y/1200};
 const byAvalanche=(a,b)=>(estRate(b)-estRate(a))||((a.order??99)-(b.order??99));
 const planExtra=()=>+((S.settings?.plan||[]).find(p=>p.id==='attack')?.amount||0);
 function simulate(extra){
-  const ds=attackDebts().map(d=>({b:+d.balance,r:estRate(d)/1200,m:+d.payment||0,d}));
+  const ds=attackDebts().map(d=>({b:+d.balance,r:moRate(d),m:moPay(d),d}));
   if(!ds.length) return {months:0,interest:0};
   const budget=ds.reduce((a,x)=>a+x.m,0)+extra,int0=ds.reduce((a,x)=>a+x.b*x.r,0);
   /* short: how much more a month just to stop the balance growing (payments don't cover this month's interest) */
@@ -469,7 +476,7 @@ function simulate(extra){
 }
 /* plain words for a payoff that never happens at this pace */
 const neverMsg=sim=>sim.short>0?`Payments (${$m(sim.budget)}/mo) don't cover the interest (${$m(sim.interest0)}/mo), so the balance keeps growing. Add at least ${$m(sim.short)}/mo to start shrinking it.`:`It would take more than 30 years at this pace. Add some extra each month to bring the date in.`;
-const addMonths=n=>{const d=new Date();d.setMonth(d.getMonth()+n);return MONTHS[d.getMonth()]+' '+d.getFullYear()};
+const addMonths=n=>{const d=new Date();d.setDate(1);d.setMonth(d.getMonth()+n);return MONTHS[d.getMonth()]+' '+d.getFullYear()};
 function payInfo(d){
   const k=d.kind;
   if(k==='card')return ['Minimum payment',d.estPayment?'estimated · check statement':'required each month'];
@@ -607,8 +614,10 @@ function engMarg(cfg,p){if(cfg.corp&&p!==cfg.owner)return null;const g=cfg.gross
    or until you set "HST filed up to". ITCs are estimated as 13/113 of costs in categories that normally carry
    Ontario HST (half for meals); bank fees, insurance, software (often foreign, no HST) and debt are left out. */
 const ITC_CATS={'Office & supplies':1,'Phone & internet':1,'Vehicle & travel':1,'Meals (50% deductible)':.5,'Professional fees':1,'Marketing':1,'Training & dues':1,'Equipment':1,'Contractors':1,'Rent & home office':1};
+/* the same day n months away; a day the month doesn't have becomes its last day, and a month-end stays a month-end when asked */
+const monthShift=(d,n,eom)=>{const last=new Date(d.getFullYear(),d.getMonth()+n+1,0).getDate();return new Date(d.getFullYear(),d.getMonth()+n,eom?last:Math.min(d.getDate(),last))};
 const ymd=d=>`${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
-function hstWindow(){const m=profMeta(PROFILE),now=new Date(),t=new Date(now.getFullYear(),now.getMonth(),now.getDate()),ye=String(m.yearEnd||'12-31').split('-').map(Number),fm=(ye[0]%12);
+function hstWindow(meta){const m=meta||profMeta(PROFILE),now=new Date(),t=new Date(now.getFullYear(),now.getMonth(),now.getDate()),ye=String(m.yearEnd||'12-31').split('-').map(Number),fm=(ye[0]%12);
   const add=(d,mo)=>new Date(d.getFullYear(),d.getMonth()+mo,1);let cur,len;
   if(m.hst==='monthly'){cur=new Date(t.getFullYear(),t.getMonth(),1);len=1}
   else if(m.hst==='quarterly'){const off=((t.getMonth()-fm)%3+3)%3;cur=new Date(t.getFullYear(),t.getMonth()-off,1);len=3}
@@ -616,7 +625,7 @@ function hstWindow(){const m=profMeta(PROFILE),now=new Date(),t=new Date(now.get
   const prev=add(cur,-len),prevDue=new Date(cur.getFullYear(),cur.getMonth()+(len===12?3:1),0);
   let from=t<=prevDue?prev:cur;const filed=m.hstFiled&&/^\d{4}-\d{2}-\d{2}$/.test(m.hstFiled)?new Date(m.hstFiled+'T12:00'):null;
   if(filed&&filed>=from){from=new Date(filed.getFullYear(),filed.getMonth(),filed.getDate()+1)}
-  return {from:ymd(from),periodStart:ymd(cur),prevOpen:t<=prevDue&&!(filed&&filed>=new Date(cur.getFullYear(),cur.getMonth(),0)),prevDue:ymd(prevDue)}}
+  return {from:ymd(from),periodStart:ymd(cur),prevOpen:t<=prevDue&&!(filed&&filed>=new Date(cur.getFullYear(),cur.getMonth(),0)),prevDue:ymd(prevDue),curDue:ymd(new Date(cur.getFullYear(),cur.getMonth()+len+(len===12?3:1),0))}}
 function hstSummary(){if(!corpHst())return {collected:0,itc:0,due:0,from:null};const w=hstWindow(),to=todayStr();
   const collected=(S.revenue||[]).filter(r=>String(r.date||'')>=w.from&&String(r.date||'')<=to).reduce((a,r)=>a+(+r.hst||0),0);
   let itc=0;for(const k of Object.keys(S.months||{}))if(k>=w.from.slice(0,7))for(const t of monthTx(k)){const f=ITC_CATS[t.cat];if(f&&+t.amt>0&&t.date>=w.from&&t.date<=to)itc+=(+t.amt)*13/113*f}
@@ -638,9 +647,9 @@ function engMusts(cfg){if(CORP)return engMustsCorp(cfg||engCfg());const L=ladder
 function engDivRate(cfg){const ow=cfg.owner,y=String(new Date().getFullYear()),d=(S.payouts||[]).filter(p=>p.type==='dividend'&&String(p.date).startsWith(y)).reduce((a,p)=>a+(+p.amount||0),0),o=cfg.gross[ow]||0;
   if(!(o>0))return .3;try{return Math.min(.6,Math.max(0,(personTaxDiv(o,d+1000,cfg.age[ow])-personTaxDiv(o,d,cfg.age[ow]))/1000))}catch(e){return .3}}
 function engOptionsCorp(cfg){const o=[],g=cfg.growth/100,pc=x=>Math.round(x*100)+'%',hh=S.standing?.next,sh=shlStatus(),ow=cfg.owner;
-  for(const d of S.debts){const b=+d.balance||0;if(b<=0)continue;const r=estRate(d)/100;
-    o.push({id:'debt-'+d.id,kind:'debt',name:`Pay down ${d.name}`,short:d.name,per:r,p3:Math.pow(1+r,3)-1,lab:'every year, guaranteed',cap:b,high:r*100>=ENG_HIGH,guar:true,
-      why:r<=0?'0% interest: no benefit from paying early.':`It charges ${(r*100).toFixed(r*100%1?2:0)}%${d.rate==null||d.rate===''?' (estimated: add the real rate)':''}. Paying it off saves that every year, guaranteed.`})}
+  for(const d of S.debts){const b=+d.balance||0;if(b<=0)continue;const r=d.kind==='tax'?Math.pow(1+moRate(d),12)-1:estRate(d)/100;
+    o.push({id:'debt-'+d.id,kind:'debt',name:`Pay down ${d.name}`,short:d.name,per:r,p3:Math.pow(1+r,3)-1,lab:'every year, guaranteed',cap:b,high:d.kind==='tax'||r*100>=ENG_HIGH,guar:true,
+      why:r<=0?'0% interest: no benefit from paying early.':`It charges ${estRate(d).toFixed(estRate(d)%1?2:0)}%${d.kind==='tax'?', added every day':''}${(d.rate==null||d.rate==='')&&d.kind!=='tax'?' (estimated: add the real rate)':''}. Paying it off saves that every year, guaranteed.`})}
   if(hh&&hh.per>0){
     if(sh.owedToYou>0)o.push({id:'shl',kind:'pay',name:'Repay your shareholder loan',short:'Loan repayment',per:hh.per,p3:Math.pow(1+hh.per,3)-1,lab:'tax-free to you',cap:Math.min(sh.owedToYou,hh.cap||Infinity),guar:!!hh.guar,high:!!hh.high,
       why:`The corporation owes you ${$m(sh.owedToYou)}. Repaying it is tax-free, and at home it goes to ${hh.short} (${pc(hh.per)} a year).`});
@@ -652,9 +661,9 @@ function engOptionsCorp(cfg){const o=[],g=cfg.growth/100,pc=x=>Math.round(x*100)
     why:`Grows about ${pc(g)} a year, but the corporation pays about ${pc(aii)} tax on investment income (part comes back when dividends are paid). Keep investment income under ${$m(thr)} a year${cfg.passive!=null?`: ${$m(cfg.passive)} so far`:''}.`});
   return o}
 function engOptions(cfg){if(CORP)return engOptionsCorp(cfg);const o=[],g=cfg.growth/100,t=cfg.retTax/100,pc=x=>Math.round(x*100)+'%';
-  for(const d of S.debts){const b=+d.balance||0;if(b<=0)continue;const r=estRate(d)/100;
-    o.push({id:'debt-'+d.id,kind:'debt',name:`Pay down ${d.name}`,short:d.name,per:r,p3:Math.pow(1+r,3)-1,lab:'every year, guaranteed',cap:b,high:r*100>=ENG_HIGH,guar:true,
-      why:r<=0?'0% interest: no benefit from paying early.':`It charges ${(r*100).toFixed(r*100%1?2:0)}%${d.rate==null||d.rate===''?' (estimated: add the real rate)':''}. Paying it off saves that every year, guaranteed.`})}
+  for(const d of S.debts){const b=+d.balance||0;if(b<=0)continue;const r=d.kind==='tax'?Math.pow(1+moRate(d),12)-1:estRate(d)/100;
+    o.push({id:'debt-'+d.id,kind:'debt',name:`Pay down ${d.name}`,short:d.name,per:r,p3:Math.pow(1+r,3)-1,lab:'every year, guaranteed',cap:b,high:d.kind==='tax'||r*100>=ENG_HIGH,guar:true,
+      why:r<=0?'0% interest: no benefit from paying early.':`It charges ${estRate(d).toFixed(estRate(d)%1?2:0)}%${d.kind==='tax'?', added every day':''}${(d.rate==null||d.rate==='')&&d.kind!=='tax'?' (estimated: add the real rate)':''}. Paying it off saves that every year, guaranteed.`})}
   const uniq=new Set();
   for(const p of PK()){const m=engMarg(cfg,p),mm=m??.3,est=m==null?' (estimated: add income)':'',R=cfg.room[p];
     if(R.fhsaGoal||R.fhsa)if(R.fhsa==null||R.fhsa>0)o.push({id:'fhsa-'+p,kind:'fhsa',name:`${pposs(p)} FHSA`,short:`${pposs(p)} FHSA`,per:mm+g,p3:mm+Math.pow(1+g,3)-1,ref:mm,lab:'one-time refund + growth',cap:R.fhsa??Infinity,roomUnknown:R.fhsa==null,
@@ -930,7 +939,7 @@ const coNote=d=>String(d.note||'').match(/(\p{Lu}[\p{L}'-]+) pays \$([\d,]+)/u);
 const dCoPay=d=>d.coPay!=null?+d.coPay:(coNote(d)?+coNote(d)[2].replace(/,/g,''):0);
 const dCoPayer=d=>d.coPayer||(coNote(d)?.[1]||'');
 const dVariable=d=>d.variable!=null?!!d.variable:d.kind==='loc';
-function dMath(d){const bal=+d.balance||0,known=d.rate!=null&&d.rate!=='',r=estRate(d)/1200,int=bal*r,total=(+d.payment||0)+dCoPay(d),prin=Math.max(0,total-int);return {bal,known,int,total,prin}}
+function dMath(d){const bal=+d.balance||0,known=d.rate!=null&&d.rate!=='',r=moRate(d),int=bal*r,total=moPay(d)+dCoPay(d),prin=Math.max(0,total-int);return {bal,known,int,total,prin}}
 function monthsToClear(bal,rate,pay){const r=rate/1200;if(pay<=bal*r+0.01)return null;let m=0;while(bal>0.5&&m<600){bal=bal*(1+r)-pay;m++}return m<600?m:null}
 const PTNAME={minimum:'Minimum payment',amortizing:'Required payment','interest-only':'Interest-only payment',none:'No set payment'};
 /* Accordions start closed; ones that get redrawn remember being opened (data-acck) until the page reloads. */
@@ -950,7 +959,7 @@ function debtMonth(){const k=todayStr().slice(0,7),end=acDue({day:31},k),out={},
   let pool=planExtra();
   for(const d of S.debts){const bal=+d.balance||0,m=min(d),pd=paid[d.id]||0,a=at.includes(d);if(!(bal>0)&&!pd)continue;const left=Math.min(bal,Math.max(0,m-pd));out[d.id]={min:m,paid:pd,left,ex:a?Math.max(0,pd-m):0,exLeft:0};if(d.group==='attack')pool-=Math.max(0,pd-m)}
   /* a payment that clears a debt covers this month's interest too */
-  for(const d of at){if(pool<=0.5)break;const o=out[d.id],full=(+d.balance||0)*(1+estRate(d)/1200),x=Math.min(pool,Math.max(0,full-o.left));if(x<=0)continue;o.exLeft=x;o.ex+=x;pool-=x}
+  for(const d of at){if(pool<=0.5)break;const o=out[d.id],full=(+d.balance||0)*(1+moRate(d)),x=Math.min(pool,Math.max(0,full-o.left));if(x<=0)continue;o.exLeft=x;o.ex+=x;pool-=x}
   for(const o of Object.values(out)){o.todo=o.left+o.exLeft;o.total=o.paid+o.todo}
   return out}
 /* when each one ends, on the plan as it is now */
@@ -959,7 +968,7 @@ function debtEnds(){const f=forecast(currentAmounts(),curMethod()),out={};
     if(d.group==='attack'){const m=f.by[d.id];out[d.id]=m==null?{m:null,t:M.total+planExtra()>0?'Not within 8 years':'No payment set'}:{m,t:addMonths(m)};continue}
     if(dPtype(d)==='interest-only'){out[d.id]={m:null,io:1,t:`Stays at ${$m(bal)}`};continue}
     if(!(M.total>0)){out[d.id]={m:null,t:'No payment set'};continue}
-    const m=monthsToClear(bal,estRate(d),M.total);out[d.id]=m?{m,t:addMonths(m)}:{m:null,t:'Never at this pace'}}
+    const m=monthsToClear(bal,moRate(d)*1200,M.total);out[d.id]=m?{m,t:addMonths(m)}:{m:null,t:'Never at this pace'}}
   return out}
 const rateWord=d=>d.rate!=null&&d.rate!==''?`${d.rate}%`:'rate missing';
 const attackWord=()=>{const L=attackDebts(),c=L.some(d=>d.kind==='card'),t=L.some(d=>d.kind==='tax');return CORP?c&&t?'Cards and CRA':t?'CRA balance':'Cards':c&&t?'Cards and tax':t?'Tax':c?'Cards':'These debts'};
@@ -974,7 +983,7 @@ function debtsHTML(){const own=d=>ownerOr(d.owner),all=S.debts,who=CORP||SOLO()|
   const mo=debtMonth(),en=debtEnds(),at=debtLine(),act=all.filter(d=>(+d.balance||0)>0&&mine(d)),A=at.filter(mine),B=act.filter(d=>!at.includes(d)).sort((a,b)=>estRate(b)-estRate(a)||((a.order??99)-(b.order??99))),Z=all.filter(d=>!((+d.balance||0)>0)&&mine(d)),
     sum=(L,f)=>L.reduce((s,d)=>s+f(d),0),bal=d=>+d.balance||0,int=d=>dMath(d).int,ms=A.map(d=>en[d.id].m),worst=ms.includes(null)?null:Math.max(...ms),sim=A.length&&worst==null?simulate(planExtra()):null,MW=monthWord(),top=at[0];
   let focus='';
-  if(top){const o=mo[top.id],full=bal(top)*(1+estRate(top)/1200),gone=o.todo>=full-1,why=curMethod()==='snowball'?'It has the smallest balance':top.rate!=null&&top.rate!==''?`It charges the most, ${top.rate}%`:`It likely charges the most, about ${estRate(top)}% until you add the real rate`;
+  if(top){const o=mo[top.id],full=bal(top)*(1+moRate(top)),gone=o.todo>=full-1,why=curMethod()==='snowball'?'It has the smallest balance':top.rate!=null&&top.rate!==''?`It charges the most, ${top.rate}%`:`It likely charges the most, about ${estRate(top)}% until you add the real rate`;
     if(!mine(top))focus=`<div class="dq-f q"><p>Extra money goes to <b>${esc(top.name)}</b> (${esc(pname(own(top)))}) first. ${esc(pname(who))}’s debts get their regular payments until then.</p></div>`;
     else focus=`<div class="dq-f"><div><h4>${o.todo<1&&o.paid?`${esc(top.name)}: done for ${MW}`:`Pay ${esc(top.name)} first`}</h4><p>${o.todo<1&&o.paid?`You’ve paid ${esc($m(o.paid))}. It’s gone by ${esc(en[top.id].t)}.`:o.todo<1?`${at.length>1?esc(why)+'. ':''}Your plan has no extra money going to it yet.`:`${at.length>1?esc(why)+'. ':''}Pay ${esc($m(o.todo))}${o.paid>=1?' more':''} in ${MW}${gone?' and it’s gone':o.exLeft>=1?'':'. That’s only the minimum: your plan has no extra for it'}.`}</p></div>${o.todo<1&&o.paid?'':`<button type="button" class="go" data-dpay="${esc(top.id)}">Log a payment</button>`}</div>`}
   const st=(k,v,s)=>`<div><small>${esc(k)}</small><b class="num">${esc(v)}</b><small>${esc(s)}</small></div>`,head=`<div class="dq-h" aria-hidden="true"><span></span><span></span><span>You owe</span><span>Pay in ${MW}</span><span>Gone by</span></div>`;
@@ -991,7 +1000,7 @@ function renderOne(){const e=$('#odDlg');if(!OD||!e)return;const d=S.debts.find(
   const M=dMath(d),pt=dPtype(d),io=pt==='interest-only',co=dCoPay(d),en=debtEnds()[d.id],o=debtMonth()[d.id]||{total:0,todo:0,paid:0,ex:0,min:0},at=debtLine(),i=at.findIndex(x=>x.id===d.id),st=+d.startBalance||0,off=st-M.bal,MW=monthWord(),ro=S.canWrite===false,own=ownerOr(d.owner),
     int=Math.min(M.int,o.total+co),kv=(k,v,b)=>`<div class="od-r"><span>${k}</span><span>${v}${b||''}</span></div>`,n=S.payments.filter(p=>p.debtId===d.id).length,ap=apRows(d);
   const why=i<0||M.bal<=0?'':at.length===1?'':i===0?`<h4>Why it’s first in line</h4><p>${curMethod()==='snowball'?'It has the smallest balance, so it’s the quickest to finish.':'It charges the highest interest, so paying it first saves the most.'}</p>`:`<h4>Why it’s ${ordinal(i+1)} in line</h4><p>Extra money goes to ${esc(at[0].name)} first${i>1?`, then ${esc(at.slice(1,i).map(x=>x.name).join(', then '))}`:''}. ${curMethod()==='snowball'?i>1?'Those balances are smaller.':'That balance is smaller.':i>1?'Those charge more.':'That one charges more.'}</p>`;
-  const notes=[io?`Your payment covers the interest${co?` (you ${$m(d.payment)}, ${dCoPayer(d)||'someone else'} ${$m(co)})`:''}, so the balance ${M.prin>1?`drops by only about ${$m(M.prin)} a month`:'stays the same'}. ${(m=>m?`An extra $1,000 a month would clear it in about ${Math.ceil(m/12)} years.`:'')(monthsToClear(M.bal,estRate(d),M.int+1000))}`:'',d.convertDate?`Interest-only ends ${d.convertDate}. Payments will rise.`:'',pt==='none'&&!(+d.payment)?'No set payment. Pay it in full, or set up a payment arrangement with the CRA. Interest grows daily until it’s paid.':'',CORP&&d.guaranteed?'You guaranteed this one personally.':'',debtNote(d)&&!coNote(d)?debtNote(d):''].filter(x=>x.trim());
+  const notes=[io?`Your payment covers the interest${co?` (you ${$m(moPay(d))}, ${dCoPayer(d)||'someone else'} ${$m(co)})`:''}, so the balance ${M.prin>1?`drops by only about ${$m(M.prin)} a month`:'stays the same'}. ${(m=>m?`An extra $1,000 a month would clear it in about ${Math.ceil(m/12)} years.`:'')(monthsToClear(M.bal,moRate(d)*1200,M.int+1000))}`:'',d.convertDate?`Interest-only ends ${d.convertDate}. Payments will rise.`:'',pt==='none'&&!(+d.payment)?'No set payment. Pay it in full, or set up a payment arrangement with the CRA. Interest grows daily until it’s paid.':'',CORP&&d.guaranteed?'You guaranteed this one personally.':'',debtNote(d)&&!coNote(d)?debtNote(d):''].filter(x=>x.trim());
   const h=`<div class="wn-h"><button type="button" class="linkbtn" data-odx>‹ Back</button>${ro?'':`<button type="button" class="linkbtn" data-dedit="${esc(d.id)}">Edit details</button>`}</div><h2 id="odT" tabindex="-1">${esc(d.name)}</h2>
    <div class="od-b"><small>${CORP||SOLO()?'You owe':own==='Joint'?'You both owe':esc(pname(own))+' owes'}</small><b class="num">${esc($c(M.bal))}</b>${pendNote(d,'d')}${off>=1&&st>0?`<div class="od-m" role="img" aria-label="${Math.round(off/st*100)}% paid off"><i style="width:${Math.min(100,off/st*100).toFixed(1)}%"></i></div><small>${esc($m(off))} less than the ${esc($m(st))} you started with</small>`:''}</div>
    ${ro?'':`<div class="od-a">${M.bal>0?`<button type="button" class="go" data-dpay="${esc(d.id)}">${apOn(d)?'Log extra payment':'Log a payment'}</button>`:''}<button type="button" class="ghost" data-balx="d:${esc(d.id)}">Update balance</button></div>`}
@@ -1027,7 +1036,7 @@ function renderPlan(){
   const tot=totalDebt();
   const ints=S.debts.reduce((a,d)=>a+dMath(d).int,0),pays=debtPayments(),sim=simulate(planExtra());
   $('#planTiles').innerHTML=[['t4','Total debt',$m(tot),`${S.debts.filter(d=>(+d.balance||0)>0).length} debts`],['t3','Your monthly payments',$m(pays),'required and minimums'],['t1','Interest cost',$m(ints)+'/mo','about '+$m(ints*12)+' a year'],[ 't2',CORP?'CRA & debt cleared':Ccr()+' gone',sim.months?addMonths(sim.months):sim.months===0?(CORP||S.debts.length?'Done!':'—'):sim.short>0?'Never at this pace':'30+ years',sim.months?`at ${$m(planExtra())}/mo extra`:sim.months===0?(CORP||S.debts.length?'nothing left to clear':'no debts added yet'):sim.short>0?`add ${$m(sim.short)}+/mo to start shrinking it`:'add some extra to bring it in']].map(t=>`<div class="tile ${t[0]}"><div class="k">${esc(t[1])}</div><div class="v">${esc(t[2])}</div><div class="k" style="font-weight:500">${esc(t[3])}</div></div>`).join('');
-  {const ph=$('#planHead');if(ph){const Ccr=CORP?()=>'CRA and debts':ccrTitle;const act=S.debts.filter(d=>(+d.balance||0)>0),mk=(()=>{const d=new Date();d.setMonth(d.getMonth()-1);return d.toISOString().slice(0,10)})(),old=[...S.nwhist].filter(x=>x.id<=mk&&+x.debt>0).sort((a,b)=>a.id<b.id?1:-1)[0],ch=old?Math.round(+old.debt-tot):0,
+  {const ph=$('#planHead');if(ph){const Ccr=CORP?()=>'CRA and debts':ccrTitle;const act=S.debts.filter(d=>(+d.balance||0)>0),mk=ymd(monthShift(new Date(),-1)),old=[...S.nwhist].filter(x=>x.id<=mk&&+x.debt>0).sort((a,b)=>a.id<b.id?1:-1)[0],ch=old?Math.round(+old.debt-tot):0,
       chT=ch>=1?`${$m(ch)} less owed than a month ago`:ch<=-1?`${$m(-ch)} more owed than a month ago`:'',cost=ints>0?`Interest costs about ${$m(ints)} a month`:'';
     const [k,v,s]=!S.debts.length?['Debts','None added','Add a debt to see when it will be gone.']:!act.length?['Debts','All paid off','']:sim.months?[Ccr()+' paid off by',addMonths(sim.months),[chT||(planExtra()>0?`with ${$m(planExtra())} extra a month`:''),cost].filter(Boolean).join(' · ')]:sim.months===0?['You owe',$m(tot),[chT,cost].filter(Boolean).join(' · ')]:[Ccr()+' paid off by',sim.short>0?'Never at this pace':'30+ years',sim.short>0?`Add ${$m(sim.short)} or more a month to start shrinking it.`:'Add some extra each month to bring it in.'];
     ph.innerHTML=`<div class="phead"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div>${s?`<div class="s">${esc(s)}</div>`:''}</div>`}}
@@ -1130,13 +1139,13 @@ function renderBudget(){
 const cw=s=>!CORP?s:s.replace(/Goal transfers? planned \(incl\. extra debt payments\)/,'Set aside each month (incl. extra debt payments)').replace(/Goal transfers/g,'Set-asides').replace(/goal transfers/g,'set-asides').replace(/a goal transfer/g,'a set-aside').replace(/Left to spend each month/g,'Left after costs and set-asides').replace(/For everyday spending each month/g,'For other costs each month').replace(/Take-home pay/g,'Expected revenue').replace(/take-home/g,'revenue').replace(/Fixed bills/g,'Fixed costs').replace(/bills/g,'costs').replace(/the rest is your spending budget/g,'the rest is for other costs').replace(/Monthly spending budget/g,'Left for other costs').replace(/spending budget/g,'left for other costs').replace(/assigned to any goal yet/g,'set aside yet').replace(/ \(about [^()]*\/day\)/g,'');
 function renderMath(){
   const b=budgetNums();
-  const D=S.debts.filter(d=>(+d.balance||0)>0&&(+d.payment||0)>0).sort((x,y)=>(+y.payment||0)-(+x.payment||0)),pct=b.income?Math.round(b.debt/b.income*100):0,nL=Object.values(S.settings?.catBudgets||{}).filter(v=>(+v||0)>0).length;
+  const D=S.debts.filter(d=>(+d.balance||0)>0&&(+d.payment||0)>0).sort((x,y)=>moPay(y)-moPay(x)),pct=b.income?Math.round(b.debt/b.income*100):0,nL=Object.values(S.settings?.catBudgets||{}).filter(v=>(+v||0)>0).length;
   const R=[['Take-home pay',b.income],['− Fixed bills',-b.fixed],['− Required & minimum debt payments',-b.debt,'debt'],['= Left after bills and debt payments',b.afterReq,'pre'],
     ...(b.useLimits?[['− Category limits ('+nL+' categor'+(nL===1?'y':'ies')+')',-b.limits],['= Available for goal transfers',b.availGoals,'goal'],['Goal transfers planned (incl. extra debt payments)',b.plan,'plan'],['= Monthly spending budget (your limits)',b.flexBudget,'main']]
       :[['− Goal transfers (incl. extra debt payments)',-b.plan],['= Monthly spending budget',b.flexBudget,'main']]),
     ['− Spent so far this month',-b.before],['÷ Days left (incl. today)',b.daysLeft,'n'],['= Today',b.dailyStart,'main']];
   if(CORP){R.splice(-3);R.forEach(r=>r[0]=cw(r[0]))}
-  $('#mathTable').innerHTML=R.map(r=>`<tr${r[2]==='pre'||r[2]==='goal'?' style="background:var(--soft)"':''}><td>${r[2]==='debt'?`<details class="mdebt"><summary>${esc(r[0])} <span class="muted small">(${D.length} debt${D.length===1?'':'s'}, ${pct}% of ${CORP?'revenue':'take-home'})</span></summary>${D.map(d=>`<div class="small" style="display:flex;justify-content:space-between;gap:8px;padding:2px 0 2px 10px"><span>${esc(d.name)}${!CORP&&d.owner?' · '+esc(pname(d.owner)):''}</span><b class="num">${esc($m(d.payment))}</b></div>`).join('')}</details>`:r[2]==='plan'?`<span class="muted">${esc(r[0])}</span>`:esc(r[0])}</td><td class="n num" style="${r[2]==='main'?'color:var(--blue)':r[2]==='pre'||r[2]==='goal'?'font-weight:800':r[2]==='plan'?'color:var(--muted)':''};vertical-align:top">${r[2]==='n'?r[1]:esc((r[1]<0?'−':'')+$m(Math.abs(r[1])))}</td></tr>`).join('');
+  $('#mathTable').innerHTML=R.map(r=>`<tr${r[2]==='pre'||r[2]==='goal'?' style="background:var(--soft)"':''}><td>${r[2]==='debt'?`<details class="mdebt"><summary>${esc(r[0])} <span class="muted small">(${D.length} debt${D.length===1?'':'s'}, ${pct}% of ${CORP?'revenue':'take-home'})</span></summary>${D.map(d=>`<div class="small" style="display:flex;justify-content:space-between;gap:8px;padding:2px 0 2px 10px"><span>${esc(d.name)}${!CORP&&d.owner?' · '+esc(pname(d.owner)):''}${apOn(d)&&d.autopay.every==='2wk'?` · ${esc($m(apAmt(d)))} every 2 weeks`:''}</span><b class="num">${esc($m(moPay(d)))}</b></div>`).join('')}</details>`:r[2]==='plan'?`<span class="muted">${esc(r[0])}</span>`:esc(r[0])}</td><td class="n num" style="${r[2]==='main'?'color:var(--blue)':r[2]==='pre'||r[2]==='goal'?'font-weight:800':r[2]==='plan'?'color:var(--muted)':''};vertical-align:top">${r[2]==='n'?r[1]:esc((r[1]<0?'−':'')+$m(Math.abs(r[1])))}</td></tr>`).join('');
   const pa=$('#planAvail');if(pa)pa.innerHTML=cw(b.useLimits?`Available for goal transfers: <b>${esc((b.availGoals<0?'−':'')+$m(Math.abs(b.availGoals)))}/mo</b> (take-home − bills − minimum payments − category limits). Planned: <b>${esc($m(b.plan))}</b>${b.goalGap<-1?` · <span style="color:#e23c55">${esc($m(-b.goalGap))} over</span>`:b.goalGap>1?` · ${esc($m(b.goalGap))} not assigned`:''}.`:`After bills and minimum payments you have <b>${esc($m(b.afterReq))}/mo</b>. Goal transfers come out of that, and the rest is your spending budget. Set category limits below to plan it the other way round.`);
   const mn=$('#mathNote');if(!mn)return;
   const gapTxt=!b.useLimits?'':b.goalGap<-1?`⚠️ Goal transfers (${esc($m(b.plan))}) are <b>${esc($m(-b.goalGap))} more</b> than what's available. Lower some category limits or goal transfers so they fit. `:b.goalGap>1?`${esc($m(b.goalGap))} a month isn't assigned to any goal yet: add it to a goal transfer or keep it as a buffer. `:'Goal transfers use exactly what\'s available. ';
@@ -1548,13 +1557,13 @@ function snapshot0(){
   const ms=monthsAvail().slice(0,3);
   const spend=ms.map(m=>{const c={};monthTx(m).forEach(t=>{if(!EXCL.has(t.cat))c[t.cat]=Math.round((c[t.cat]||0)+(+t.amt||0))});return {month:m,byCategory:c}});
   const merch={};monthTx(ms[1]||k).concat(monthTx(k)).forEach(t=>{if(!spendable(t))return;const n=normMerchant(t.desc);merch[n]=(merch[n]||0)+(+t.amt||0)});
-  if(CORP)return {today:todayStr(),...corpSnapshot(),fixedCosts:S.settings?.fixed,monthlyPlan:S.settings?.plan,debts:S.debts.map(d=>({name:d.name,kind:d.kind,balance:d.balance,ratePct:d.rate,monthlyPayment:d.payment})),goals:S.goals.map(g=>({name:g.name,current:g.current,target:g.target})),openTasks:S.tasks.filter(t=>!t.done).map(t=>t.title),expensesLast3Months:spend,cashAccounts:S.accounts.map(a=>({name:a.name,balance:a.balance})),holdings:S.holdings.map(h=>({ticker:h.ticker,units:h.units,price:h.price}))};
+  if(CORP)return {today:todayStr(),...corpSnapshot(),fixedCosts:S.settings?.fixed,monthlyPlan:S.settings?.plan,debts:S.debts.map(d=>({name:d.name,kind:d.kind,balance:d.balance,ratePct:d.rate,monthlyPayment:moPay(d)})),goals:S.goals.map(g=>({name:g.name,current:g.current,target:g.target})),openTasks:S.tasks.filter(t=>!t.done).map(t=>t.title),expensesLast3Months:spend,cashAccounts:S.accounts.map(a=>({name:a.name,balance:a.balance})),holdings:S.holdings.map(h=>({ticker:h.ticker,units:h.units,price:h.price}))};
   return {today:todayStr(),household:householdText(),
    monthlyIncomeAfterTax:S.settings?.income,fixedBills:S.settings?.fixed,goalTransfers:S.settings?.plan,spendingLimits:S.settings?.catBudgets||{},
    scheduledBudgetChange:S.settings?.pending?{startsOn:S.settings.pending.from,...pickBudget(S.settings.pending)}:null,chosenDebtStrategy:S.settings?.strategy||null,
    subscriptions:(()=>{try{return subscriptionList().filter(x=>!x.ended).map(x=>({name:x.name,monthly:x.monthly,paidFrom:x.from||''}))}catch(e){return []}})(),
    dailyAllowance:{today:Math.round(b.todayLeft),monthBudget:Math.round(b.flexBudget),spentThisMonth:Math.round(b.spent),daysLeft:b.daysLeft,...(b.est?{estimatedSpendIncluded:Math.round(b.est)}:{}),...(b.g.open.length>=3?{warning:`nothing recorded for the last ${b.g.open.length} days, so today's amount is probably too high`}:{})},
-   debts:S.debts.map(d=>({name:d.name,owner:d.owner,balance:d.balance,ratePct:d.rate,monthlyPayment:d.payment,note:debtNote(d),...(apOn(d)?{paidAutomatically:$m(apAmt(d))+' '+apWhen(d)}:{})})),
+   debts:S.debts.map(d=>({name:d.name,owner:d.owner,balance:d.balance,ratePct:d.rate,monthlyPayment:moPay(d),note:debtNote(d),...(apOn(d)?{paidAutomatically:$m(apAmt(d))+' '+apWhen(d)}:{})})),
    goals:S.goals.map(g=>goalData(g)),
    openTasks:S.tasks.filter(t=>!t.done).map(t=>t.title),
    spendingLast3Months:spend,
@@ -1949,6 +1958,10 @@ function portfolio(){
   let matched=0;
   S.contribs.forEach(c=>{if(!counts(c))return;const a=acct[c.account]=acct[c.account]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};a.logged=true;if(c.kind==='match'){a.matched+=+c.amount||0;matched+=+c.amount||0}a.contrib+=contribSign(c)*(+c.amount||0);if(c.auto&&plans[c.account]){a.autoSince=(a.autoSince||0)+(+c.amount||0);a.autoFrom=a.autoFrom&&a.autoFrom<c.date?a.autoFrom:c.date}});
   for(const [k,st] of Object.entries(start)){const a=acct[k]=acct[k]||{value:0,unv:0,cost:0,contrib:0,logged:false,matched:0};a.logged=true;a.contrib+=st.emp;a.matched+=st.match;matched+=st.match}
+  /* An account can have holdings from before the first deposit was logged, with no "starting" line for them. Counting only
+     the logged deposits would call everything else profit, so what the holdings cost is the least you can have put in. */
+  for(const[k,a]of Object.entries(acct)){if(!a.logged||plans[k]||!(a.cost>0))continue;const L=S.contribs.filter(c=>c.account===k&&c.kind!=='match');if(L.some(c=>c.kind==='starting'))continue;
+    const first=L.sort((x,y)=>x.date<y.date?-1:x.date>y.date?1:0)[0];if(first&&!first.auto&&txHolds(first.id).length)continue;a.contrib=Math.max(a.contrib,a.cost-(a.penMatch||0)-a.matched)}
   let contributed=0,growth=0,penMatched=0;const planMatched=matched;for(const a of Object.values(acct)){if(!a.logged&&a.penMatch){a.matched+=a.penMatch;matched+=a.penMatch;penMatched+=a.penMatch}a.basis=a.logged?a.contrib:a.cost-(a.penMatch||0);contributed+=a.basis;growth+=a.value+a.unv-a.basis}
   const loggedAll=Object.values(acct).every(a=>a.logged||!a.value);
   return {value,unvested,cost,day,contributed,matched,planMatched,penMatched,growth,acct,loggedAll};
@@ -3080,8 +3093,8 @@ function currentAmounts(){const g=id=>+((S.settings?.plan||[]).find(p=>p.id===id
 function orderFn(method){return method==='snowball'?((a,b)=>(a.b-b.b)):((a,b)=>byAvalanche(a.d,b.d))}
 function forecast(a,method){
   method=method||curMethod();
-  const att=attackDebts().map(d=>({b:+d.balance||0,r:estRate(d)/1200,m:+d.payment||0,d,done:null}));
-  const others=S.debts.filter(d=>d.group!=='attack'&&(+d.balance||0)>0).map(d=>({b:+d.balance||0,r:estRate(d)/1200,m:(+d.payment||0)+dCoPay(d),io:dPtype(d)==='interest-only',d}));
+  const att=attackDebts().map(d=>({b:+d.balance||0,r:moRate(d),m:moPay(d),d,done:null}));
+  const others=S.debts.filter(d=>d.group!=='attack'&&(+d.balance||0)>0).map(d=>({b:+d.balance||0,r:moRate(d),m:moPay(d)+dCoPay(d),io:dPtype(d)==='interest-only',d}));
   const em=S.goals.find(g=>g.id==='emergency')||{current:0,target:0},house=S.goals.find(g=>g.id==='house')||{target:105000};
   let emBal=+em.current||0;const emT=+em.target||0;let hBal=homeParts().total;const hT=+house.target||105000;
   let inv=0,interest=0,emDone=emBal>=emT?0:null,hDone=hBal>=hT?0:null,attDone=att.length?null:0;const series=[];
@@ -3164,10 +3177,10 @@ function strategyTable(){const method=curMethod();return {method:METHODS[method]
   options:STRATS.map(sx=>{const a=strategyAmounts(sx),f=forecast(a,method);return {name:sx.name,description:stratDesc(sx),monthly:a,cardsPaidOff:when(f.cards),craCleared:when(f.cra),emergencyFull:when(f.emergency),homeFundReady:when(f.home),interestPaid:Math.round(f.interest)}})}}
 /* suggested payment per debt */
 function suggestedPayments(){
-  const method=curMethod(),out={},att=attackDebts().map(d=>({d,b:+d.balance||0,m:+d.payment||0}));
+  const method=curMethod(),out={},att=attackDebts().map(d=>({d,b:+d.balance||0,m:moPay(d)}));
   let extra=planExtra();att.forEach(x=>out[x.d.id]={amt:Math.min(x.b,x.m),why:x.d.kind==='tax'?'no set payment':'minimum'});
   for(const x of att.sort(method==='snowball'?((a,b)=>a.b-b.b):((a,b)=>byAvalanche(a.d,b.d)))){if(extra<=0)break;const room=x.b-out[x.d.id].amt;if(room<=0)continue;const p=Math.min(room,extra);out[x.d.id]={amt:out[x.d.id].amt+p,why:(out[x.d.id].amt?'minimum + ':'')+'extra from your plan ('+METHODS[method][0].toLowerCase()+')'};extra-=p}
-  S.debts.filter(d=>d.group!=='attack'&&(+d.balance||0)>0).forEach(d=>out[d.id]={amt:+d.payment||0,why:dPtype(d)==='interest-only'?'interest only (your share)':'required payment'});
+  S.debts.filter(d=>d.group!=='attack'&&(+d.balance||0)>0).forEach(d=>out[d.id]={amt:moPay(d),why:dPtype(d)==='interest-only'?'interest only (your share)':'required payment'});
   return out;
 }
 /* ---------- automatic debt payments ----------
@@ -3188,7 +3201,7 @@ const apNext=(d,from)=>apDates(d,[from||dayAdd(todayStr(),1),d.autopay?.since||'
 function paySplit(d,amt,date,o={}){const bal=o.bal??(+d.balance||0),io=dPtype(d)==='interest-only';amt=+amt||0;if(!(amt>0))return {int:0,prin:0};
   if(o.auto&&io)return {int:amt,prin:0};if(io||amt>=bal)return {int:0,prin:Math.min(amt,bal)};
   const wk=d.autopay?.on&&d.autopay.every==='2wk',days=wk?14:30,last=[...(S.payments||[]),...(o.extra||[])].filter(p=>p.debtId===d.id&&p.id!==o.skip&&p.date&&p.date<=date).map(p=>p.date).sort().pop(),gap=last?Math.round((Date.parse(date)-Date.parse(last))/864e5):days,
-    int=Math.min(amt,r2(bal*estRate(d)/1200*(wk?12/26:1)*(gap>=days-3?1:gap/days)));return {int,prin:r2(amt-int)}}
+    int=Math.min(amt,r2(bal*moRate(d)*(wk?12/26:1)*(gap>=days-3?1:gap/days)));return {int,prin:r2(amt-int)}}
 const payPrin=p=>p.principal!=null?+p.principal:+p.amount||0;
 /* an imported statement line for the same payment already moved this balance */
 const apOnFile=(p,key,sg)=>Object.values(S.months||{}).some(m=>(m.items||[]).some(t=>!t.manual&&t.link===key&&acNear(sg*(+t.amt||0),p.amount,.02)&&acDays(t.date,p.date)<=AC_DAYS));
@@ -4031,7 +4044,7 @@ const needsLink=f=>f.kind==='Bank & card statements'&&(!f.title||!linkObj(f.ref)
 const docOwner=f=>{if(isPerson(f.person))return f.person;const o=linkObj(f.ref);return o?ownerOf(o):'Joint'};
 function fillImpLink(){const s=$('#impLink');if(!s)return;const v=s.value;s.innerHTML=linkOptionsHTML(v)}
 document.addEventListener('change',e=>{if(e.target.id!=='impLink')return;const v=e.target.value;if(v==='new'){e.target.value='';toast('Add the account under Accounts, or the card under Plan → Debts, then come back');return}
-  const o=linkObj(v);$('#impAcct').value=o?o.name:'';if(o&&!CORP){const w=$('#impWho');if(w)w.value=ownerOf(o)}const t=$('#impTitle');if(o&&t&&(!t.value||t.dataset.auto==='1')){const d=new Date();d.setMonth(d.getMonth()-1);t.value=`${o.name} · ${d.toLocaleDateString('en-CA',{month:'short',year:'numeric'})}`;t.dataset.auto='1'}});
+  const o=linkObj(v);$('#impAcct').value=o?o.name:'';if(o&&!CORP){const w=$('#impWho');if(w)w.value=ownerOf(o)}const t=$('#impTitle');if(o&&t&&(!t.value||t.dataset.auto==='1')){const d=monthShift(new Date(),-1);t.value=`${o.name} · ${d.toLocaleDateString('en-CA',{month:'short',year:'numeric'})}`;t.dataset.auto='1'}});
 document.addEventListener('input',e=>{if(e.target.id==='impTitle')e.target.dataset.auto=''});
 let lkQueue=[],lkId=null;
 function openLink(id,queue){const f=S.files.find(x=>x.id===id);if(!f)return;lkId=id;if(queue)lkQueue=queue;const ref=suggestLink(f);
@@ -4230,14 +4243,14 @@ document.addEventListener('click',async e=>{
 /* ---------- Retirement planner ----------
    Yearly projection in today's dollars (inflation applied), two retirement dates, CPP/OAS, taxes, optional downsizing.
    Defaults come from your data; every number is adjustable and saved for both of you. */
-const CPP_MAX65=1507.65,OAS_MAX65=762.50; /* monthly, Canada.ca: CPP Jan 2026, OAS Oct–Dec 2026 */
+const cppMax=()=>rv('cpp.max65'),oasMax=()=>rv('oas.max65'); /* a month, from TAXRULES */
 /* Retirement settings. v2: "saving now" no longer includes the share plan (it's added separately and keeps going every
    payday until you retire or leave), and "same income" is worked out live from today's budget. */
 function retDefaults(){const st=S.settings||{},rp=riskProfile(),eq=rp?rp.equity:80;
   const inv=esopBudgetClash()?0:+((st.plan||[]).find(p=>p.id==='invest')?.amount||0);
   const pa=k=>{const b=+PPL().find(p=>p.key===k)?.born;return b>1900?new Date().getFullYear()-b:35};
   return {v:4,age1:pa(A1),age2:pa(A2),ret1:65,ret2:65,lifeTo:95,mode:'income',custom:null,
-    returnPct:7,safePct:3,followProfile:true,eqCustom:eq,glide:true,glideDrop:20,inflation:2.5,taxPct:22,cppAge:65,oasAge:65,cpp1:Math.round(CPP_MAX65*.7),cpp2:Math.round(CPP_MAX65*.7),oas:OAS_MAX65,
+    returnPct:7,safePct:3,followProfile:true,eqCustom:eq,glide:true,glideDrop:20,inflation:2.5,taxPct:22,cppAge:65,oasAge:65,cpp1:Math.round(cppMax()*.7),cpp2:Math.round(cppMax()*.7),oas:oasMax(),
     saveMonthly:Math.round(inv),saveTo:'split',strategy:'standard',meltTo:58000,meltDelay:true,afterDebt:true,raiseYear:new Date().getFullYear()+3,raiseExtra:0,downsize:false,downAge:65,downAmount:300000}}
 /* saved settings from before people were data used each person's name inside the key (e.g. "<name>Age", "cpp<Name>");
    map them onto person slots 1 and 2 by matching each person's own key, so nothing here names anyone */
@@ -4281,7 +4294,7 @@ let PENRR=false;async function penReread(){if(PENRR||CORP||!S.canWrite||!window.
     let res='none';for(const f of kf){try{const url=await OMP.files.url(f.path),bl=await (await fetch(url)).blob();res=await readPensionDoc(new File([bl],f.name,{type:bl.type||f.type||''}),w,true,true)}catch(e){res='error'}if(res==='offered'||res==='no-funds')break}
     if(res!=='error')await savePension(w,{fundsChecked:kf[0].id});if(res==='offered')break}}catch(e){}}
 const retCur=()=>retDraft?{...retDraft,pension:penStore()}:retCfg();
-function retCfg(){let st={...(S.settings?.retire||{}),pension:penStore()};const ver=+st.v||0;if(ver<2){delete st.saveMonthly;delete st.income}if(ver<3){delete st.returnPct}st=retLegacy(st);st.v=4;return {...retDefaults(),...st}}
+function retCfg(){let st={...(S.settings?.retire||{}),pension:penStore()};const ver=+st.v||0;if(ver<2){delete st.saveMonthly;delete st.income}if(ver<3){delete st.returnPct}st=retLegacy(st);st.v=4;if(Object.values(TAXRULES['oas.max65'].v).includes(+st.oas))delete st.oas; /* an old official maximum follows the current one */return {...retDefaults(),...st}}
 /* stock share for new savings: your investor profile unless you set your own */
 const retProfEq=()=>{const rp=riskProfile();return rp?rp.equity:80};
 const retEq=c=>c.followProfile!==false?retProfEq():Math.max(0,Math.min(100,+(c.eqCustom??retProfEq())));
@@ -4295,31 +4308,36 @@ function retMixCheck(c){const P=retPools(),t=P.grow+P.safe;if(!t)return null;con
 function retLivingNow(){const b=budgetNums(),cl=esopBudgetClash();return Math.max(0,Math.round((b.income-b.debt-b.plan+(cl?cl.inv:0))*12/1000)*1000)}
 function retLifestyle(){const b=budgetNums();return Math.round(((b.fixed||0)+baseSpend())*12/1000)*1000}
 function retTarget(c){return c.mode==='lifestyle'?retLifestyle():c.mode==='custom'&&c.custom?+c.custom:retLivingNow()}
-/* ---------- Canadian income tax, 2026 federal + Ontario (Canada.ca / Ontario 2026 tables) ----------
+/* ---------- Canadian income tax, federal + Ontario, by year ----------
    Used in today's dollars: brackets rise with inflation each year, so real-dollar amounts keep the same brackets. */
-const TAX26={fed:[[58523,.14],[117045,.205],[181440,.26],[258482,.29],[Infinity,.33]],fedBPA:16452,fedAge:9208,fedAgeThr:46432,fedPen:2000,
-  on:[[53891,.0505],[107785,.0915],[150000,.1116],[220000,.1216],[Infinity,.1316]],onBPA:12989,onAge:6462,onAgeThr:48107,onPen:1796,sur1:5818,sur2:7446,oasThr:95323};
+/* Figures that sit beside the brackets, by year. Brackets, basic amounts, CPP, EI and limits are in TAXRULES. A year that isn't here
+   yet uses the latest one that is. Sources: CRA indexation page, T4127 and TD1ON (Jan 2026 and Jan 2027). */
+const TAXFIX={
+  2026:{fedAge:9208,fedAgeThr:46432,fedPen:2000,fedBPAmin:14829,empAmt:1501,onAge:6342,onAgeThr:47210,onPen:1796,sur1:5818,sur2:7446,onRed:300},
+  2027:{fedAge:9448,fedAgeThr:47639,fedPen:2000,fedBPAmin:15214,empAmt:1540,onAge:6475,onAgeThr:48201,onPen:1834,sur1:5940,sur2:7603,onRed:306}};
+const taxYr=()=>{const y=new Date().getFullYear(),L=Object.keys(TAXFIX).map(Number);return Math.max(Math.min(y,Math.max(...L)),Math.min(...L))};
+const taxFix=()=>TAXFIX[taxYr()];
 function bracketTax(inc,br){let t=0,lo=0;for(const [hi,r] of br){if(inc<=lo)break;t+=(Math.min(inc,hi)-lo)*r;lo=hi}return t}
 function onHealthPremium(i){if(i<=20000)return 0;if(i<=36000)return Math.min(300,(i-20000)*.06);if(i<=48000)return Math.min(450,300+(i-36000)*.06);if(i<=72000)return Math.min(600,450+(i-48000)*.25);if(i<=200000)return Math.min(750,600+(i-72000)*.25);return Math.min(900,750+(i-200000)*.25)}
 /* one person's tax for a year. penElig = income that qualifies for the pension credit; oas = OAS received (for the 15% recovery tax) */
 /* emp = the part of inc that is employment pay. It brings the credits every employee gets: CPP base contributions and EI
-   premiums (federal 14%, Ontario 5.05%), the Canada employment amount ($1,501), and the enhanced CPP/CPP2 part as a deduction.
-   Also: the federal basic personal amount shrinks from $16,452 to $14,829 between $181,440 and $258,482 of income,
-   and Ontario's low-income tax reduction (2 x $300, less Ontario tax) applies to everyone. 2026 figures (CRA, Ontario). */
-const PAY26={ympe:74600,yampe:85000,exempt:3500,cppRate:.0595,cppBase:.0495,cpp2Rate:.04,eiMie:68900,eiRate:.0163,empAmt:1501,fedBPAmin:14829,onRed:300};
-function empCredits(emp){if(!(emp>0))return {cred:0,ded:0,empAmt:0};const r=(k,d)=>{try{const v=rv(k);return v>0?v:d}catch(e){return d}};
-  const ym=r('cpp.ympe',PAY26.ympe),ya=r('cpp.yampe',PAY26.yampe),rate=r('cpp.rate',PAY26.cppRate),pens=Math.max(0,Math.min(emp,ym)-PAY26.exempt);
-  const base=pens*PAY26.cppBase,enh=pens*Math.max(0,rate-PAY26.cppBase)+Math.max(0,Math.min(emp,ya)-ym)*r('cpp2.rate',PAY26.cpp2Rate),ei=Math.min(emp,r('ei.mie',PAY26.eiMie))*r('ei.rate',PAY26.eiRate);
-  return {cred:base+ei,ded:enh,empAmt:Math.min(PAY26.empAmt,emp)}}
-function personTax(inc,age,penElig=0,oas=0,emp=0){if(inc<=0)return {tax:0,claw:0};const T=typeof TAXT==='function'?TAXT():TAX26,old=age>=65;
+   premiums (federal 14%, Ontario 5.05%), the Canada employment amount, and the enhanced CPP/CPP2 part as a deduction.
+   Also: the federal basic personal amount shrinks across the fourth bracket,
+   and Ontario's low-income tax reduction (twice the basic reduction, less Ontario tax) applies to everyone. */
+const CPP_EXEMPT=3500,CPP_FIRST=.01; /* the first $3,500 has no CPP; the first enhancement is 1 point of the rate, the rest is the base */
+function empCredits(emp){if(!(emp>0))return {cred:0,ded:0,empAmt:0};
+  const ym=rv('cpp.ympe'),ya=rv('cpp.yampe'),pens=Math.max(0,Math.min(emp,ym)-CPP_EXEMPT);
+  const base=pens*(rv('cpp.rate')-CPP_FIRST),enh=pens*CPP_FIRST+Math.max(0,Math.min(emp,ya)-ym)*rv('cpp2.rate'),ei=Math.min(emp,rv('ei.mie'))*rv('ei.rate');
+  return {cred:base+ei,ded:enh,empAmt:Math.min(taxFix().empAmt,emp)}}
+function personTax(inc,age,penElig=0,oas=0,emp=0){if(inc<=0)return {tax:0,claw:0};const T=TAXT(),old=age>=65;
   const E=empCredits(Math.min(emp,inc));inc=Math.max(0,inc-E.ded);
   const claw=old&&oas>0?Math.min(oas,Math.max(0,(inc-T.oasThr)*.15)):0;
-  const b4=T.fed[2]?.[0]||181440,b5=T.fed[3]?.[0]||258482,bpa=inc<=b4?T.fedBPA:T.fedBPA-(T.fedBPA-PAY26.fedBPAmin)*Math.min(1,(inc-b4)/(b5-b4));
+  const b4=T.fed[2][0],b5=T.fed[3][0],bpa=inc<=b4?T.fedBPA:T.fedBPA-(T.fedBPA-T.fedBPAmin)*Math.min(1,(inc-b4)/(b5-b4));
   let fc=bpa;if(old){fc+=Math.max(0,T.fedAge-.15*Math.max(0,inc-T.fedAgeThr))}fc+=Math.min(T.fedPen,penElig)+E.cred+E.empAmt;
-  const fed=Math.max(0,bracketTax(inc,T.fed)-fc*.14);
+  const fed=Math.max(0,bracketTax(inc,T.fed)-fc*T.fed[0][1]);
   let oc=T.onBPA;if(old){oc+=Math.max(0,T.onAge-.15*Math.max(0,inc-T.onAgeThr))}oc+=Math.min(T.onPen,penElig)+E.cred;
-  let on=Math.max(0,bracketTax(inc,T.on)-oc*.0505);on+=Math.max(0,on-T.sur1)*.2+Math.max(0,on-T.sur2)*.36;
-  on=Math.max(0,on-Math.max(0,2*PAY26.onRed-on));on+=onHealthPremium(inc);
+  let on=Math.max(0,bracketTax(inc,T.on)-oc*T.on[0][1]);on+=Math.max(0,on-T.sur1)*.2+Math.max(0,on-T.sur2)*.36;
+  on=Math.max(0,on-Math.max(0,2*T.onRed-on));on+=onHealthPremium(inc);
   return {tax:fed+on+claw,claw}}
 /* household tax with pension income splitting (up to half of eligible pension income moves to the lower-income spouse) */
 function householdTax(P){if(P.length===2){const [a,b]=P[0].inc>=P[1].inc?[P[0],P[1]]:[P[1],P[0]],t=Math.max(0,Math.min((a.inc-b.inc)/2,.5*(a.split||0)));
@@ -4438,7 +4456,7 @@ function retExtras(c,base,lo,need){const W=c.ret1,yrs=Math.max(0,W-c.age1),pc=v=
   const F=[];const P=base.pools,ar=base.points.find(p=>p.y===base.ry1-1)||base.points[0];
   if(base.firstWdRate!=null&&base.firstWdRate>.045)F.push(['p-r',`In the first year of retirement you'd take out ${(base.firstWdRate*100).toFixed(1)}% of your savings. About 4% or less is the usual sustainable level.`]);
   if(lo.runOut!=null&&lo.runOut-W<20)F.push(['p-y',`If markets are poor, money runs out at ${lo.runOut}. The first years after retiring matter most: plan to hold 1–2 years of spending in cash at ${W}.`]);
-  if(base.clawYears)F.push(['p-y',`OAS clawback in ${base.clawYears} year${base.clawYears===1?'':'s'} (about ${$m(base.clawSum)} in total) because income passes $${TAX26.oasThr.toLocaleString('en-CA')}.${c.strategy!=='meltdown'?' The RRSP meltdown below can lower it.':''}`]);
+  if(base.clawYears)F.push(['p-y',`OAS clawback in ${base.clawYears} year${base.clawYears===1?'':'s'} (about ${$m(base.clawSum)} in total) because income passes $${TAXT().oasThr.toLocaleString('en-CA')}.${c.strategy!=='meltdown'?' The RRSP meltdown below can lower it.':''}`]);
   if(P.total>10000&&P.bmo/P.total>.2)F.push(['p-y',`${pc(P.bmo/P.total)} of your retirement money is in ${[...new Set((S.esop||[]).map(e=>e.employer||'employer'))].join(' and ')} shares. One company doing badly would hurt both your job and your savings.`]);
   if(ar&&ar.real>500000&&ar.rr/ar.real>.7)F.push(['p-y',`About ${pc(ar.rr/ar.real)} of savings at ${W} would be in RRSPs, which are fully taxed when you take money out. Consider TFSA for new saving, or the RRSP meltdown.`]);
   const fl=F.map(([cl,t])=>`<div class="small" style="margin-top:6px"><span class="pill ${cl}" style="font-size:12px">${cl==='p-r'?'Fix':'Watch'}</span> ${esc(t)}</div>`);
@@ -4458,7 +4476,7 @@ function retExtras(c,base,lo,need){const W=c.ret1,yrs=Math.max(0,W-c.age1),pc=v=
     <table class="chg impact"><thead><tr><th></th><th class="n">Standard</th><th class="n">RRSP meltdown</th></tr></thead><tbody>
       ${cmp('Money lasts',std,mel,lastsF,lastsB)}${cmp('Tax over retirement',std.taxSum,mel.taxSum,$m,lowB)}${cmp('OAS clawed back',std.clawSum,mel.clawSum,$m,lowB)}${cmp(`Left at ${c.lifeTo}, after tax`,std.estate,mel.estate,$m,highB)}</tbody></table>
     ${c.strategy==='meltdown'?`<label class="small" style="display:block;margin:8px 0">Take RRSP money up to this taxable income a year: <b data-rv="meltTo">${$m(c.meltTo||58000)}</b><input type="range" min="30000" max="120000" step="1000" value="${c.meltTo||58000}" data-rk="meltTo" style="width:100%;min-height:28px"></label><label class="small" style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-rk="meltDelay" ${c.meltDelay!==false?'checked':''} style="width:18px;min-height:0">Start CPP and OAS at 70</label>`:''}
-    <p class="small muted" style="margin:6px 0 0">Amounts in today's dollars. Estimates with 2026 tax rules, not advice: a fee-only planner can confirm the best order.</p></details>`;
+    <p class="small muted" style="margin:6px 0 0">Amounts in today's dollars. Estimates with ${taxYr()} tax rules, not advice: a fee-only planner can confirm the best order.</p></details>`;
   /* CPP timing */
   const adj=a=>1+(a<65?-.072:.084)*Math.abs(a-65),be=(a,b)=>{const x=adj(a),y=adj(b);return y===x?null:(b*y-a*x)/(y-x)};
   const cppRows=[60,65,70].map(a=>({a,s:retSim(c,{cppAgeO:a})}));
@@ -4497,7 +4515,7 @@ function openRet(k){const c={...retCur()},now=retPct(c),back=`[data-retx="${k}"]
     mix:{title:'Investment mix',sub:c.followProfile!==false?(riskProfile()?`From your ${esc(riskProfile().name)} profile.`:'80% is the usual start. The 4-question quiz under Research can set yours.'):'You picked this mix.',f:[{k:'eqCustom',l:'Stocks in new savings',t:'range',min:0,max:100,step:5,v:eq,fmt:pc},{k:'glide',l:'Get safer before retiring',h:'Moves out of stocks over the last 10 years',t:'check',v:c.glide!==false},{k:'glideDrop',l:'Fewer stocks by retirement',t:'range',min:0,max:40,step:5,fmt:v=>v+' points',show:v=>v.glide}],
       foot:c.followProfile===false?`<button type="button" class="linkbtn" id="retUseProf">Use my profile (${retProfEq()}%)</button>`:''},
     pen:{title:'When CPP and OAS start',sub:'CPP is 7.2% less for each year before 65 and 8.4% more for each year after. OAS is 7.2% more for each year after 65.',f:[{k:'cppAge',l:'CPP (Canada Pension Plan)',t:'range',min:60,max:70,fmt:yr},{k:'oasAge',l:'OAS (Old Age Security)',t:'range',min:65,max:70,fmt:yr}]},
-    cpp:{title:'CPP at 65, a month',sub:`Your real number is in My Service Canada Account. The most anyone gets at 65 is $${CPP_MAX65.toLocaleString('en-CA')} a month (Canada.ca, 2026).`,f:[{k:'cpp1',l:pname(A1),t:'range',min:0,max:Math.round(CPP_MAX65),step:10,fmt:mo},...(two?[{k:'cpp2',l:pname(A2),t:'range',min:0,max:Math.round(CPP_MAX65),step:10,fmt:mo}]:[])]},
+    cpp:{title:'CPP at 65, a month',sub:`Your real number is in My Service Canada Account. The most anyone gets at 65 is $${cppMax().toLocaleString('en-CA')} a month (Canada.ca, ${taxYr()}).`,f:[{k:'cpp1',l:pname(A1),t:'range',min:0,max:Math.round(cppMax()),step:10,fmt:mo},...(two?[{k:'cpp2',l:pname(A2),t:'range',min:0,max:Math.round(cppMax()),step:10,fmt:mo}]:[])]},
     rates:{title:'Returns and inflation',sub:'A year, on average. Lower returns make a safer plan.',f:[{k:'returnPct',l:'Stocks and funds',t:'range',min:4,max:10,step:.1,fmt:pc},{k:'safePct',l:'Savings, bonds and GICs',t:'range',min:0,max:6,step:.1,fmt:pc},{k:'inflation',l:'Inflation',t:'range',min:1,max:5,step:.1,fmt:pc}]},
     raise:{title:'After a raise',sub:`Extra saving from ${esc(c.raiseYear)}, when a raise is expected.`,f:[{k:'raiseExtra',l:'Extra a month',t:'range',min:0,max:20000,step:100,fmt:mo}]},
     debt:{title:'When the debts are gone',f:[{k:'afterDebt',l:'Move debt payments to saving',h:`Once the cards and CRA are paid off, about ${esc(retSim(c).dfy)}`,t:'check'}]},
@@ -5050,7 +5068,7 @@ async function suggestBudget(){SUGED=new Set();SUGORIG={};
   SUBCUT=new Set();const b=$('#sugGo');b.disabled=true;b.textContent='Analyzing…';const out=$('#sugOut');out.hidden=false;out.innerHTML='<p class="muted">Reading your statements, debts and goals…</p>';
   const s=txStats();
   const data={takeHomeMonthly:st.income,currentFixedBills:st.fixed,currentGoalTransfers:st.plan,currentCategoryLimits:st.catBudgets||{},
-    debts:S.debts.filter(d=>(+d.balance||0)>0).map(d=>({name:d.name,kind:d.kind,balance:d.balance,ratePct:d.rate,minimumOrRequiredPayment:d.payment})),
+    debts:S.debts.filter(d=>(+d.balance||0)>0).map(d=>({name:d.name,kind:d.kind,balance:d.balance,ratePct:d.rate,minimumOrRequiredPayment:moPay(d)})),
     debtPaymentsTotal:debtPayments(),goals:S.goals.map(g=>goalData(g,1)),
     employeeSharePlans:esopSummary(),
     investments:(()=>{const P=portfolio();return {totalValue:Math.round(P.value),contributedAllTime:Math.round(P.contributed),growth:Math.round(P.growth),byAccount:Object.fromEntries(Object.entries(P.acct).map(([k,v])=>[k,Math.round(v.value)])),depositsLast90Days:Math.round(S.contribs.filter(c=>c.kind==='deposit'&&Date.parse(c.date)>Date.now()-90*864e5).reduce((a,c)=>a+(+c.amount||0),0)),riskProfile:riskProfile()?.name||'not set'}})(),
@@ -5819,11 +5837,13 @@ function salaryVsDividend(pre,otherIncome){/* pre = money in the corporation bef
   sal.net=S-sal.personal-cppE;
   const corpTax=pre*CORPTAX.sbr,d=pre-corpTax,divP=personTaxDiv(otherIncome,d)-personTax(otherIncome,40,0,0,otherIncome).tax;
   const div={corpTax,personal:divP,cpp:0,net:pre-corpTax-divP};return {sal,div}}
-function corpDeadlines(meta){const ye=(meta.yearEnd||'12-31').split('-').map(Number),now=new Date(),y=now.getFullYear();let end=new Date(y,ye[0]-1,ye[1]);if(end<new Date(y,now.getMonth(),now.getDate()-200))end=new Date(y+1,ye[0]-1,ye[1]);
-  const prevEnd=new Date(end.getFullYear()-1,end.getMonth(),end.getDate()),add=(d,m)=>{const x=new Date(d);x.setMonth(x.getMonth()+m);return x},f=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'});
-  const L=[[add(prevEnd,3),'Pay any corporate tax owing (3 months after year-end for small CCPCs)'],[add(prevEnd,6),'File the T2 corporate return (6 months after year-end)'],[new Date(y+(now.getMonth()>1?1:0),1,28),'Give T4/T5 slips for salary or dividends paid last year (end of February)'],[end,'Year-end: books close for this year']];
-  if(meta.hst&&meta.hst!=='none')L.push([meta.hst==='quarterly'?new Date(now.getFullYear(),Math.floor(now.getMonth()/3)*3+4,0):new Date(y+1,5,15),`HST return (${meta.hst})`]);
-  return L.filter(([d])=>d>=new Date(now.getFullYear(),now.getMonth(),now.getDate()-1)).sort((a,b)=>a[0]-b[0]).map(([d,t])=>({date:f(d),days:Math.round((d-now)/864e5),text:t}))}
+function corpDeadlines(meta){const [ym,yd]=(meta.yearEnd||'12-31').split('-').map(Number),now=new Date(),y=now.getFullYear(),t0=new Date(y,now.getMonth(),now.getDate()-1),
+    eom=yd>=28&&yd>=new Date(2027,ym,0).getDate(),end=k=>new Date(k,ym-1,eom?new Date(k,ym,0).getDate():yd),f=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'});
+  /* each date comes from whichever year-end it is still ahead for, so last year's return stays listed until it is due */
+  const next=n=>[y-1,y,y+1].map(k=>monthShift(end(k),n,eom)).find(d=>d>=t0);
+  const L=[[next(3),'Pay any corporate tax owing (3 months after year-end for small CCPCs)'],[next(6),'File the T2 corporate return (6 months after year-end)'],[new Date(y+(now.getMonth()>1?1:0),2,0),'Give T4/T5 slips for salary or dividends paid last year (end of February)'],[next(0),'Year-end: books close for this year']];
+  if(meta.hst&&meta.hst!=='none'){const w=hstWindow(meta);L.push([new Date((w.prevOpen?w.prevDue:w.curDue)+'T00:00'),`HST return (${meta.hst})`])}
+  return L.filter(([d])=>d>=t0).sort((a,b)=>a[0]-b[0]).map(([d,t])=>({date:f(d),days:Math.round((d-now)/864e5),text:t}))}
 function corpPassive(){const inv=portfolio(),val=inv.value+inv.unvested,est=Math.round(val*.05),cut=Math.max(0,(est-CORPTAX.passiveThr)*5),limit=Math.max(0,CORPTAX.sbdLimit-cut);return {val,est,cut,limit,extraTax:Math.round(Math.min(cut,CORPTAX.sbdLimit)*(CORPTAX.gen-CORPTAX.sbr))}}
 
 /* ---------- Today: corporate snapshot (corp) / your corporations (household) ---------- */
@@ -6053,7 +6073,7 @@ function shlStatus(){const L=[...(S.shloans||[])].sort((a,b)=>String(a.date).loc
   const youOwe=open.reduce((a,o)=>a+o.amount,0);return {owedToYou:Math.round(owedToYou*100)/100,youOwe:Math.round(youOwe*100)/100,open}}
 function corpEquity(){const n=netWorth(),sh=shlStatus();return {eq:n.nw-sh.owedToYou+sh.youOwe,cash:n.cash,inv:n.inv,debt:n.debt,sh}}
 /* where spare money goes, in order: CRA & business debt → operating reserve → opportunity fund → corporate investing */
-function corpFlowSim(monthly){const debts=attackDebts().map(d=>({b:+d.balance||0,r:estRate(d)/1200,m:+d.payment||0}));const costs=corpMonthlyCosts(),res=S.goals.find(g=>g.id==='emergency'),opp=S.goals.find(g=>g.id==='house');
+function corpFlowSim(monthly){const debts=attackDebts().map(d=>({b:+d.balance||0,r:moRate(d),m:moPay(d)}));const costs=corpMonthlyCosts(),res=S.goals.find(g=>g.id==='emergency'),opp=S.goals.find(g=>g.id==='house');
   const resTarget=+res?.target||costs*3,star=(S.opps||[]).filter(o=>o.star&&!o.hidden).sort((a,b)=>(+a.capitalLow||0)-(+b.capitalLow||0))[0],oppTarget=+opp?.target||+star?.capitalLow||0;
   let r=+res?.current||0,o=+opp?.current||0,m=0,debtM=debts.some(d=>d.b>.5)?null:0,resM=resTarget>0&&r>=resTarget?0:null,oppM=!oppTarget||o>=oppTarget?(oppTarget?0:null):null,interest=0;
   while(m<120&&(debtM==null||(resTarget>0&&resM==null)||(oppTarget&&oppM==null))){m++;let cash=Math.max(0,monthly);
@@ -6542,19 +6562,22 @@ function vsTurn(st,step){const open=!!st.querySelector(':scope>.vs-front[open]')
    by year, so a 2027 value starts being used on Jan 1, 2027. */
 const CRA='https://www.canada.ca/en/revenue-agency/services/tax/';
 const TAXRULES={
- 'tax.fed':{help:"The federal tax rate on each slice of income. You only pay a higher rate on the part of your income above each line, not on all of it.",label:'Federal tax brackets',area:'Income tax',who:PK(),fmt:'brackets',src:CRA+'individuals/frequently-asked-questions-individuals/adjustment-personal-income-tax-benefit-amounts.html',v:{2026:[[58523,.14],[117045,.205],[181440,.26],[258482,.29],[null,.33]]}},
- 'tax.fedBPA':{help:"Income up to this amount has no federal tax. Everyone gets it.",label:'Federal basic personal amount',area:'Income tax',who:PK(),fmt:'money',src:CRA+'individuals/frequently-asked-questions-individuals/adjustment-personal-income-tax-benefit-amounts.html',v:{2026:16452}},
- 'tax.on':{help:"Ontario's tax rate on each slice of income, on top of federal tax. Again, a higher rate only applies to the part above each line.",label:'Ontario tax brackets',area:'Income tax',who:PK(),fmt:'brackets',src:'https://www.ontario.ca/page/personal-income-tax',v:{2026:[[53891,.0505],[107785,.0915],[150000,.1116],[220000,.1216],[null,.1316]]}},
- 'tax.onBPA':{help:"Income up to this amount has no Ontario tax.",label:'Ontario basic personal amount',area:'Income tax',who:PK(),fmt:'money',src:'https://www.ontario.ca/page/personal-income-tax',v:{2026:12989}},
- 'tax.oasThr':{help:"In retirement, if your income is above this, part of your Old Age Security is paid back: 15 cents for every dollar above it.",label:'OAS clawback starts at',area:'Retirement',who:PK(),fmt:'money',src:'https://www.canada.ca/en/services/benefits/publicpensions/old-age-security/recovery-tax.html',v:{2026:95323}},
- 'cpp.ympe':{help:"You pay CPP on your pay up to this amount (after the first $3,500). Pay above it has no regular CPP.",label:'CPP max pensionable earnings',area:'CPP & EI',who:['people','corp'],fmt:'money',src:CRA+'registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html',v:{2026:74600}},
- 'cpp.yampe':{help:"A second, smaller CPP contribution (CPP2) applies to pay between the first limit and this one. It adds to your CPP pension later.",label:'CPP2 upper earnings limit',area:'CPP & EI',who:['people','corp'],fmt:'money',src:CRA+'registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html',v:{2026:85000}},
- 'cpp.rate':{help:"The share of your pay that goes to CPP. Your employer pays the same again; if your corporation pays you a salary, it pays both halves.",label:'CPP contribution rate (each of employee and employer)',area:'CPP & EI',who:['people','corp'],fmt:'pct',src:CRA+'businesses/topics/payroll/payroll-deductions-contributions/canada-pension-plan-cpp/cpp-contribution-rates-maximums-exemptions.html',v:{2026:.0595}},
+ 'tax.fed':{help:"The federal tax rate on each slice of income. You only pay a higher rate on the part of your income above each line, not on all of it.",label:'Federal tax brackets',area:'Income tax',who:PK(),fmt:'brackets',src:CRA+'individuals/frequently-asked-questions-individuals/adjustment-personal-income-tax-benefit-amounts.html',v:{2026:[[58523,.14],[117045,.205],[181440,.26],[258482,.29],[null,.33]],2027:[[60044,.14],[120088,.205],[186157,.26],[265203,.29],[null,.33]]}},
+ 'tax.fedBPA':{help:"Income up to this amount has no federal tax. Everyone gets it.",label:'Federal basic personal amount',area:'Income tax',who:PK(),fmt:'money',src:CRA+'individuals/frequently-asked-questions-individuals/adjustment-personal-income-tax-benefit-amounts.html',v:{2026:16452,2027:16879}},
+ 'tax.on':{help:"Ontario's tax rate on each slice of income, on top of federal tax. Again, a higher rate only applies to the part above each line.",label:'Ontario tax brackets',area:'Income tax',who:PK(),fmt:'brackets',src:'https://www.ontario.ca/page/personal-income-tax',v:{2026:[[53891,.0505],[107785,.0915],[150000,.1116],[220000,.1216],[null,.1316]],2027:[[55023,.0505],[110049,.0915],[150000,.1116],[220000,.1216],[null,.1316]]}},
+ 'tax.onBPA':{help:"Income up to this amount has no Ontario tax.",label:'Ontario basic personal amount',area:'Income tax',who:PK(),fmt:'money',src:'https://www.ontario.ca/page/personal-income-tax',v:{2026:12989,2027:13261}},
+ 'tax.oasThr':{help:"In retirement, if your income is above this, part of your Old Age Security is paid back: 15 cents for every dollar above it.",label:'OAS clawback starts at',area:'Retirement',who:PK(),fmt:'money',src:'https://www.canada.ca/en/services/benefits/publicpensions/old-age-security/recovery-tax.html',v:{2026:95323,2027:97801}},
+ 'cpp.max65':{help:"The most CPP pays a month to someone who starts at 65 this year. Most people get less. Your own number is in My Service Canada Account.",label:'Most CPP pays at 65, a month',area:'Retirement',who:PK(),fmt:'money',src:'https://www.canada.ca/en/services/benefits/publicpensions/cpp/amount.html',v:{2026:1507.65,2027:1578.42}},
+ 'oas.max65':{help:"The most Old Age Security pays a month from 65 to 74, for someone who has lived in Canada 40 years as an adult. It is updated every 3 months.",label:'Most OAS pays at 65, a month',area:'Retirement',who:PK(),fmt:'money',src:'https://www.canada.ca/en/services/benefits/publicpensions/old-age-security/payments.html',v:{2026:762.5,2027:765.55}},
+ 'cra.rate':{help:"What the CRA charges on tax you haven't paid. It is added every day, and the CRA sets it again every 3 months.",label:'CRA interest on unpaid tax',area:'Income tax',who:['people','corp'],fmt:'pct',src:CRA+'prescribed-interest-rates.html',v:{2026:.07}},
+ 'cpp.ympe':{help:"You pay CPP on your pay up to this amount (after the first $3,500). Pay above it has no regular CPP.",label:'CPP max pensionable earnings',area:'CPP & EI',who:['people','corp'],fmt:'money',src:CRA+'registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html',v:{2026:74600,2027:76700}},
+ 'cpp.yampe':{help:"A second, smaller CPP contribution (CPP2) applies to pay between the first limit and this one. It adds to your CPP pension later.",label:'CPP2 upper earnings limit',area:'CPP & EI',who:['people','corp'],fmt:'money',src:CRA+'registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html',v:{2026:85000,2027:87400}},
+ 'cpp.rate':{help:"The share of your pay that goes to CPP. Your employer pays the same again; if your corporation pays you a salary, it pays both halves.",label:'CPP contribution rate (each of employee and employer)',area:'CPP & EI',who:['people','corp'],fmt:'pct',src:CRA+'businesses/topics/payroll/payroll-deductions-contributions/canada-pension-plan-cpp/cpp-contribution-rates-maximums-exemptions.html',v:{2026:.0595,2027:.0575}},
  'cpp2.rate':{help:"The CPP2 rate on pay between the two CPP limits. Employer pays the same again.",label:'CPP2 contribution rate',area:'CPP & EI',who:['people','corp'],fmt:'pct',src:CRA+'businesses/topics/payroll/payroll-deductions-contributions/canada-pension-plan-cpp/cpp-contribution-rates-maximums-exemptions.html',v:{2026:.04}},
- 'ei.mie':{help:"You pay Employment Insurance on your pay up to this amount.",label:'EI max insurable earnings',area:'CPP & EI',who:PK(),fmt:'money',src:'https://www.canada.ca/en/employment-social-development/programs/ei/ei-list/ei-employers/premium-reduction-program/2026-maximum-insurable-earnings.html',v:{2026:68900}},
- 'ei.rate':{help:"The share of your pay taken for Employment Insurance, which pays you if you lose your job or take parental leave.",label:'EI premium rate (employee)',area:'CPP & EI',who:PK(),fmt:'pct',src:'https://www.canada.ca/en/employment-social-development/news/2025/09/canada-employment-insurance-commission-sets-the-2026-employment-insurance-premium-rate.html',v:{2026:.0163}},
- 'tfsa.limit':{help:"New TFSA room each of you gets every January. Unused room carries forward forever, and withdrawals come back as room the next year.",label:'TFSA yearly limit (each)',area:'Savings accounts',who:PK(),fmt:'money',src:CRA+'registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html',v:{2026:7000}},
- 'rrsp.limit':{help:"The most RRSP room anyone can get in a year. Your own room is 18% of last year's earned income, up to this.",label:'RRSP dollar limit',area:'Savings accounts',who:PK(),fmt:'money',src:CRA+'registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html',v:{2026:33810}},
+ 'ei.mie':{help:"You pay Employment Insurance on your pay up to this amount.",label:'EI max insurable earnings',area:'CPP & EI',who:PK(),fmt:'money',src:'https://www.canada.ca/en/employment-social-development/programs/ei/ei-list/ei-employers/premium-reduction-program/2026-maximum-insurable-earnings.html',v:{2026:68900,2027:70800}},
+ 'ei.rate':{help:"The share of your pay taken for Employment Insurance, which pays you if you lose your job or take parental leave.",label:'EI premium rate (employee)',area:'CPP & EI',who:PK(),fmt:'pct',src:'https://www.canada.ca/en/employment-social-development/news/2025/09/canada-employment-insurance-commission-sets-the-2026-employment-insurance-premium-rate.html',v:{2026:.0163,2027:.0164}},
+ 'tfsa.limit':{help:"New TFSA room each of you gets every January. Unused room carries forward forever, and withdrawals come back as room the next year.",label:'TFSA yearly limit (each)',area:'Savings accounts',who:PK(),fmt:'money',src:CRA+'registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html',v:{2026:7000,2027:7500}},
+ 'rrsp.limit':{help:"The most RRSP room anyone can get in a year. Your own room is 18% of last year's earned income, up to this.",label:'RRSP dollar limit',area:'Savings accounts',who:PK(),fmt:'money',src:CRA+'registered-plans-administrators/pspa/mp-rrsp-dpsp-tfsa-limits-ympe.html',v:{2026:33810,2027:35390}},
  'rrsp.pct':{help:"Your new RRSP room each year is this share of last year's earned income (salary, not dividends), up to the dollar limit.",label:'RRSP room (% of last year\'s earned income)',area:'Savings accounts',who:PK(),fmt:'pct',src:CRA+'individuals/topics/rrsps-related-plans/contributing-a-rrsp-prpp/contributions-affect-your-rrsp-prpp-deduction-limit.html',v:{2026:.18}},
  'fhsa.annual':{help:"How much each of you can put into an FHSA a year for a first home. It's deductible like an RRSP and tax-free when used for the home.",label:'FHSA yearly limit (each)',area:'Savings accounts',who:PK(),fmt:'money',src:CRA+'individuals/topics/first-home-savings-account.html',v:{2026:8000}},
  'fhsa.life':{help:"The most each of you can ever put into an FHSA.",label:'FHSA lifetime limit (each)',area:'Savings accounts',who:PK(),fmt:'money',src:CRA+'individuals/topics/first-home-savings-account.html',v:{2026:40000}},
@@ -6576,7 +6599,7 @@ function rv(k,y,skip){if(RULEOVR&&k in RULEOVR)return ruleInf(RULEOVR[k]);const 
   const yr=+y||new Date().getFullYear();let pick=ys[0];for(const x of ys)if(x<=yr)pick=x;return ruleInf(h[pick])}
 let TAXC=null;
 function TAXT(){const yr=new Date().getFullYear();if(TAXC&&TAXC.v===RULEVER&&TAXC.y===yr&&!RULEOVR)return TAXC.T;
-  const T={...TAX26,fed:rv('tax.fed'),fedBPA:rv('tax.fedBPA'),on:rv('tax.on'),onBPA:rv('tax.onBPA'),oasThr:rv('tax.oasThr')};if(!RULEOVR)TAXC={v:RULEVER,y:yr,T};return T}
+  const T={...taxFix(),fed:rv('tax.fed'),fedBPA:rv('tax.fedBPA'),on:rv('tax.on'),onBPA:rv('tax.onBPA'),oasThr:rv('tax.oasThr')};if(!RULEOVR)TAXC={v:RULEVER,y:yr,T};return T}
 function withRules(ovr,fn){const prev=RULEOVR;RULEOVR={...(prev||{}),...ovr};try{return fn()}finally{RULEOVR=prev}}
 /* yearly income tax + CPP + EI for an employee */
 function payDeductions(G,age=36){if(G<=0)return 0;const ym=rv('cpp.ympe'),ya=rv('cpp.yampe'),
@@ -6629,7 +6652,7 @@ function ruleCardHTML(c,full){const st=RULE_ST[c.status]||RULE_ST.passed,sets=ru
 const RULES_START='2027-01-01';
 /* household sees personal rules; a corporation sees its own rules plus what decides how much you keep when it pays you */
 function ruleGroups(){const by=a=>Object.keys(TAXRULES).filter(k=>TAXRULES[k].area===a);
-  return CORP?[['Corporation',by('Corporation').filter(k=>!/grossUp|DTC/.test(k))],['Paying yourself',['corp.grossUp','corp.fedDTC','corp.onDTC','cpp.ympe','cpp.yampe','cpp.rate','cpp2.rate','tax.fed','tax.fedBPA','tax.on','tax.onBPA'],'what you keep from a dividend or salary']]
+  return CORP?[['Corporation',[...by('Corporation').filter(k=>!/grossUp|DTC/.test(k)),'cra.rate']],['Paying yourself',['corp.grossUp','corp.fedDTC','corp.onDTC','cpp.ympe','cpp.yampe','cpp.rate','cpp2.rate','tax.fed','tax.fedBPA','tax.on','tax.onBPA'],'what you keep from a dividend or salary']]
     :[['Income tax',by('Income tax')],['CPP & EI',by('CPP & EI')],['Savings accounts',by('Savings accounts')],['Retirement',by('Retirement')]]}
 function renderRules(){const box=$('#rulesBody');if(!box)return;const L=S.rulechg.filter(ruleAffectsMe).sort((a,b)=>(a.state==='new'?0:1)-(b.state==='new'?0:1)||(b.foundAt||0)-(a.foundAt||0)),open=L.filter(c=>c.state==='new'),past=L.filter(c=>c.state!=='new').slice(0,15);
   const set=(id,t)=>{const e=document.getElementById(id);if(e)e.textContent=t};set('sumRules',open.length?open.length+' to review':todayStr()<RULES_START?'checks start Jan 1, 2027':'up to date');
