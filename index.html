@@ -924,7 +924,7 @@ body:has(#menuDim:not([hidden])) #askBtn{display:none!important}
 body.corp :is(#corpToday,#corpPassive,#corpPL,#corpTax,#corpSHL){margin-bottom:14px}body.corp #v-taxes>.row{margin-bottom:12px}:is(#corpPL,#corpPL2,#corpTax,#corpPassive,.esop-top) .kv{display:flex!important;flex-direction:row!important;justify-content:space-between;gap:12px;align-items:baseline;padding:4px 0}:is(#corpPL,#corpTax) .kv b{white-space:nowrap}
 .esop-plans{margin-top:12px}#wMore{display:block;margin:8px auto 0;min-height:44px;font-weight:700}
 body.nowarren :is(#taxBtns,#invWarren,#wReports,#askBtn,#insWarren,#pvAI,[data-askabout],[data-sgask],[data-nwarren],#morePanel a[data-v=coach],#sugGo){display:none!important}
-/* ---------- 2026-12-30d: holdings and Check an investment ---------- */
+/* ---------- 2026-12-30f: holdings and Check an investment ---------- */
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.ck-row{display:flex!important;align-items:center;padding:0!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:none!important;margin:0!important}.ck-row .fl-r{border-top:0!important;padding-left:0!important;flex:1;min-width:0}
 .inv-g{display:flex;flex-direction:column;gap:16px}.inv-g>*,.inv-l>*{min-width:0;margin:0!important}.inv-l{display:contents}#invOverview{order:1!important}.inv-g>div:not(.inv-l){order:2!important}#mixCard{order:3!important}@media(min-width:1000px){.inv-g{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);align-items:start}.inv-l{display:grid;gap:16px;align-content:start}}#gTiles .ghost,#chkOut .ad-2 .ghost,#hvDlg .ghost{border:1px solid light-dark(#8a9184,#5d6458)!important}#chkClose{white-space:nowrap;width:auto!important;flex:none}
 .gb-r{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:var(--fb,15px)}.gb-r b{white-space:nowrap}.gb-r>*{min-width:0}.gb-r>.num,.gb-r>:last-child{flex:none}.fl .pos,.hgroup .pos,.hv-l .pos{color:light-dark(#1f7a38,#5fd17f)}.fl .neg,.hgroup .neg{color:light-dark(#b3122f,#ff8a98)}
@@ -1064,7 +1064,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulati
  .au{display:block;min-height:0}.au-l{padding:max(26px,env(safe-area-inset-top)) 20px 26px;border-radius:0 0 26px 26px}.au-l h1{font-size:34px;margin-top:18px}.au-ph{display:none}.au-r{padding:26px 20px calc(24px + env(safe-area-inset-bottom))}.au-f h2{font-size:28px;margin-bottom:16px}}
 @media(max-width:899px) and (max-height:640px){.hw-top{padding-top:4px}.hw-n{font-size:min(25vw,96px)!important}.hw-a1,.hw-a2{font-size:17px}.hw-a2{min-height:1.25em}.hw-rows{margin-top:2px;gap:0}.hw-note{font-size:13px;margin:0 0 6px!important}.hw .hw-go .hw-ink{min-height:48px!important}.hw .hw-go .hw-out{min-height:44px!important}.hw-cols{padding-top:0;padding-bottom:0}}
 .su-est{display:grid;gap:8px;background:var(--soft);border-radius:14px;padding:12px;margin:10px 0 0}.su-est label{display:grid;gap:4px;font-weight:600;font-size:var(--fs,14px)}
-/* ---------- 2026-12-30d: what's new, money warnings, quick messages ---------- */
+/* ---------- 2026-12-30f: what's new, money warnings, quick messages ---------- */
 .toast,.undo{inset:auto auto 22px 50%;margin:0;border:0;width:max-content;max-width:min(560px,calc(100vw - 24px));box-sizing:border-box;background:light-dark(#141614,#f5f6f3);color:light-dark(#f5f6f3,#141614);border-radius:14px;padding:6px 8px 6px 16px;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:14px;font:600 var(--fb,15px)/1.35 Inter,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);z-index:60;visibility:hidden}.toast{padding-right:16px}.toast:has(button:not([hidden])){padding-right:8px}.toast.on,.undo.on{visibility:visible;pointer-events:auto}.toast.bad{outline:2px solid #ff5d73}.toast.up{bottom:88px}
 .toast button,.undo button{background:none!important;border:0!important;box-shadow:none!important;color:light-dark(#c5fa54,#3d6200)!important;font-weight:800;min-height:44px!important;padding:0 12px;border-radius:10px;flex:none;white-space:nowrap}.toast button[hidden]{display:none}
 @media(max-width:760px){.toast,.undo{width:calc(100vw - 24px)}.toast.up{bottom:calc(150px + env(safe-area-inset-bottom))!important}}
@@ -1104,6 +1104,11 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulati
 .hbp-d,.hbp-r{border:1px solid var(--line);border-radius:12px;margin-top:8px;background:var(--card)}.hbp-d>summary{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:56px;padding:10px 14px;cursor:pointer;list-style:none}.hbp-d>summary::-webkit-details-marker{display:none}.hbp-d>summary span .small{display:block;font-weight:400}.hbp-d>summary .num:after{content:'›';display:inline-block;margin-left:8px;color:var(--acc,light-dark(#365600,#c5fa54))}.hbp-d[open]>summary .num:after{transform:rotate(90deg)}
 .hbp-d .fl-r,.hbp-r .fl-r{padding:10px 14px!important;min-height:44px}.hbp-d .fl-r .small{display:block}.hbp-t{background:var(--soft)!important}.hbp-n{margin:0;padding:12px 14px;border-top:1px solid var(--line)}.hbp-m+.hbp-m{margin-top:10px}.hbp-w{margin:0 10px 10px!important}.hbp-r .fl-r{border-top:0!important}
 #adGain{margin-bottom:0}.al-s{background:var(--soft)!important}#salesFacts .fl-r .small,#payFacts .fl-r .small{display:block}.pj-l .fl-r .small{display:block}.pj-l .fl-r{min-height:44px}#gProj .pkr{display:flex}#gProj .pkr button{flex:1;justify-content:center}#gProj .pkr button[aria-pressed=true]{background:var(--ink)!important;color:var(--card)!important}
+.hba-dn{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-top:8px;color:var(--ink)}.hba-dn b,.hba-dn .small{display:block}.hba-dn .linkbtn{font-size:var(--fc,17px);font-weight:700;min-height:44px;white-space:nowrap}.hba-r{align-items:flex-start!important}.hba-r>span:first-child{display:grid;gap:1px}.hba-m{font-size:var(--fh3,17px)}.hba-r+.hba-r{border-top:1px solid var(--line)!important}.hba-b{width:100%;min-height:48px;margin:10px 0 2px!important}.hba-p{background:light-dark(#365600,#c5fa54)!important;color:light-dark(#fff,#111)!important;border:0;border-radius:12px;font-weight:700}#fsForm:has(.hba-p)>.go{background:none!important;color:var(--ink)!important;border:1px solid var(--line)!important}.hba-h{margin:18px 2px 4px;font-size:var(--fs,15px)}.hba-w{font-size:var(--fh,30px);font-weight:800;margin-top:12px}.hba-l{margin-top:10px}#fsBox:has([data-hbx]),#fsBox:has(.hba){padding:0!important;border:0!important;background:none!important}#fsDlg .hbp-r .fl-r+.fl-r{border-top:1px solid var(--line)!important}#fsDlg .hbp-r .fl-r .small{display:block}
+:root{--rt1:light-dark(#4b7a00,#c5fa54);--rt2:light-dark(#1f6fd6,#7fb3ff);--rt3:light-dark(#a86400,#ffc857);--rt4:light-dark(#7a4fd0,#b79bff)}
+.rt-h{font-size:var(--fh,24px);font-weight:800;letter-spacing:-.02em;line-height:1.2;text-wrap:balance;outline:none!important}#retTip{margin:6px 0 0}.rt-fig{min-height:0!important;height:200px;margin-top:10px}.rt-fig svg{width:100%;height:200px;display:block}.rt-try{padding:12px 14px;border-radius:12px;background:light-dark(#e9f6d8,#1d2217);color:light-dark(#2f5200,#c5fa54);margin:0 0 14px}#retBody .rq-b{margin-top:14px}#retBody .rq-b button{min-height:48px;width:100%}.rt-g>*{min-width:0}.rt-g .rq{margin:16px 0 0}
+.rt-p{max-width:720px}.rt-bar{display:flex;gap:2px;height:28px;border-radius:8px;overflow:hidden;margin:16px 0 0}.rt-bar i{display:block;min-width:4px}.rt-dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px}.rt-on{background:var(--soft)!important}.rt-ck .fl-v{text-align:right}.rt-ck .pill{display:block;width:max-content;margin:4px 0 0 auto}.rt-kn{display:grid;gap:8px;margin-top:10px}#retBackB{border:1px solid light-dark(#8a9184,#5d6458)!important}:root #v-retirement #retCard.card,:root #v-retirement #retCard.card>*{background:none!important;box-shadow:none!important;border:0!important}.rt-kn .rq-n{margin:0!important}.rt-pn:first-child{border-top:0!important}.rt-pn>summary{min-height:52px;list-style:none;cursor:pointer}.rt-pn>summary::before,.rt-pn>summary::-webkit-details-marker{display:none!important}.rt-pn>summary .small{display:block;font-weight:400}.rt-p>.linkbtn.linkbtn{min-height:44px!important}.rt-p .ret-h{margin-top:22px}.rt-p .fl-in{margin:10px 0}
+@media(min-width:1000px){.rt-g{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(320px,1fr);gap:32px;align-items:start}.rt-g>:first-child{position:sticky;top:90px}.rt-g>:last-child>:first-child{margin-top:0!important}.rt-fig,.rt-fig svg{height:300px}}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -1267,6 +1272,27 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <a class="backlink" href="#plan">‹ Plan</a>
   <h2 style="margin:0 0 12px">Retirement</h2>
   <div id="retHost" class="pagelist bare"></div>
+</section>
+
+<section class="view" id="v-retplan">
+  <a class="backlink" href="#retirement">‹ Retirement</a>
+  <h2 style="margin:0 0 12px">Your plan</h2>
+  <div id="rpPlan" class="rt-p"></div>
+</section>
+<section class="view" id="v-retmoney">
+  <a class="backlink" href="#retirement">‹ Retirement</a>
+  <h2 style="margin:0 0 12px">Your money</h2>
+  <div id="rpMoney" class="rt-p"></div>
+</section>
+<section class="view" id="v-retpens">
+  <a class="backlink" href="#retirement">‹ Retirement</a>
+  <h2 style="margin:0 0 12px">Pensions, CPP and OAS</h2>
+  <div id="rpPens" class="rt-p"></div>
+</section>
+<section class="view" id="v-retif">
+  <a class="backlink" href="#retirement">‹ Retirement</a>
+  <h2 style="margin:0 0 12px">What if</h2>
+  <div id="rpIf" class="rt-p"></div>
 </section>
 
 <!-- RESEARCH -->
@@ -1621,7 +1647,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each person signs in with their own login and sees the same household numbers. Every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-30d</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2026-12-30f</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <p class="small" style="margin:0 0 12px">Invite code for your partner: <b class="num" id="hhCode" style="font-size:var(--fe,20px);color:var(--blue)"></b> <span class="muted" id="hhCodeNote"></span> <button type="button" class="lbtn" id="hhNewCode">New code</button></p>
     <div id="hhMembers" style="margin:0 0 12px"></div>
@@ -1760,9 +1786,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast" popover="manual" role="status"><span id="toastT"></span><button type="button" id="toastB" hidden></button></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2026-12-30d"></script>
-<script src="shim.js?v=2026-12-30d"></script>
-<script src="app.js?v=2026-12-30d"></script>
+<script src="config.js?v=2026-12-30f"></script>
+<script src="shim.js?v=2026-12-30f"></script>
+<script src="app.js?v=2026-12-30f"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>
