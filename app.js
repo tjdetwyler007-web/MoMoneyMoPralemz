@@ -142,7 +142,7 @@ function homeParts(){const g=S.goals.find(x=>x.id==='house'),other=+g?.current||
 const goalNow=g=>g.id==='house'&&!CORP?homeParts().total:+g.current||0;
 const isFhsaGoal=g=>!CORP&&/^fhsa-/.test(g.id);
 /* what Warren is told, so he never adds an FHSA twice */
-const goalData=(g,id)=>({...(id?{id:g.id}:{}),name:g.name,current:g.current,target:g.target,due:g.due,...(g.id==='house'&&!CORP&&homeParts().fhsa?{note:`"current" is only the savings outside FHSAs. The app adds the FHSAs by itself (${Math.round(homeParts().fhsa)}), so the home fund stands at ${Math.round(homeParts().total)}. Never put FHSA money in "current".`}:{}),...(isFhsaGoal(g)?{note:'This is contribution room for the year: "current" is what was put in this year, not what the account is worth.'}:{})});
+const goalData=(g,id)=>({...(id?{id:g.id}:{}),name:g.name,current:g.current,target:g.target,due:g.due,...(g.id==='house'&&!CORP&&S.settings?.home?.price?{homePlan:{price:S.settings.home.price,downPayment:S.settings.home.down,mortgageRatePct:S.settings.home.rate,targetIs:'down payment plus land transfer tax and closing costs'}}:{}),...(g.id==='house'&&!CORP&&homeParts().fhsa?{note:`"current" is only the savings outside FHSAs. The app adds the FHSAs by itself (${Math.round(homeParts().fhsa)}), so the home fund stands at ${Math.round(homeParts().total)}. Never put FHSA money in "current".`}:{}),...(isFhsaGoal(g)?{note:'This is contribution room for the year: "current" is what was put in this year, not what the account is worth.'}:{})});
 const fhsaYear=g=>+g.year||+((String(g.name||'')+' '+String(g.due||'')).match(/20\d\d/)||[])[0]||null;
 /* January 1: last year is filed under "past" and the new year opens with its own room plus up to one year of what was left */
 function fhsaNext(g,Y,open){let y=fhsaYear(g);if(!y)return {year:Y};if(y>=Y)return g.year?null:{year:y};
@@ -567,7 +567,7 @@ function render(){
   else if(v==='news') renderNewsView();
   else if(v==='insurance') renderInsurance();
   else if(v==='invest'||(CORP&&v==='research')) {renderInvest();try{renderTips('invest','#investTips')}catch(e){console.warn(e)}try{renderCorpPassive();if(CORP){const g=$('#gProj');if(g)g.innerHTML=corpGrowthHTML()}}catch(e){console.warn(e)}}
-  else if(v==='taxes') {renderTaxes();try{renderRules()}catch(e){console.warn(e)}try{renderCorpTax()}catch(e){console.warn(e)}}
+  else if(v==='taxes') {renderTaxes();try{renderPayFacts();renderSales()}catch(e){console.warn(e)}try{renderRules()}catch(e){console.warn(e)}try{renderCorpTax()}catch(e){console.warn(e)}}
   else if(v==='wealth') renderWealth();
   else if(v==='accounts') {renderAccounts();if(CORP)try{renderCorpSHL()}catch(e){console.warn(e)}}
   else if(v==='budget') {renderBudget();if(CORP)try{renderCorpPL()}catch(e){console.warn(e)}}
@@ -597,16 +597,17 @@ const avc=w=>isPerson(w)?pcolor(w):w==='Claude'?'#00776d':'#ff8a3d';
 /* ---------- Best next dollar: rules first, then rank every use of the next dollar by its first-year, after-tax benefit ---------- */
 const ENG_HIGH=8;
 const engNum=v=>v!=null&&v!==''&&isFinite(+v)?+v:null;
+const engY1=x=>x.y1??x.per,engSay=(x,A)=>x.say?x.say(A):`${x.guar||x.per<=0?'':'about '}${esc($m(Math.round(x.per*A)))} a year`;
 const engPeople=()=>CORP?[profMeta(PROFILE).owner||A1]:PK();
 function engCfg(){const e=S.engine||{};let c={};try{c=retCfg()}catch(x){}
   if(CORP){const ow=engPeople()[0],v=engNum(e.gross?.[ow]),st=S.standing||{},take=+(st.income||{})[ow];
-    return {corp:true,owner:ow,gross:{[ow]:v??Math.round((take||0)*12*1.35)},grossEst:{[ow]:v==null},age:{[ow]:ow===A2?(+c.age2||35):(+c.age1||35)},room:{},retTax:0,growth:engNum(e.growth)??(+c.returnPct||7),passive:engNum(e.passive),aside:engNum(e.aside)}}
+    return {corp:true,owner:ow,gross:{[ow]:v??grossFromNet((take||0)*12)},grossEst:{[ow]:v==null},age:{[ow]:ow===A2?(+c.age2||35):(+c.age1||35)},room:{},retTax:0,growth:engNum(e.growth)??(+c.returnPct||7),passive:engNum(e.passive),aside:engNum(e.aside)}}
   const gross={},grossEst={},age={[A1]:+c.age1||35,[A2]:+c.age2||35},room={};
-  for(const p of PK()){const v=engNum(e.gross?.[p]);grossEst[p]=v==null;gross[p]=v??Math.round((+S.settings?.income?.[p]||0)*12*1.35);
+  const yrs={};for(const p of PK()){const G=grossFor(p),n=retW(p);grossEst[p]=!(G.g>0)||G.src==='take-home pay';gross[p]=G.g;yrs[p]=Math.max(1,(+c['ret'+n]||65)-(+c['age'+n]||35));
     const fg=S.goals.find(g=>g.id===fhsaId(p));
     room[p]={rrsp:engNum(e.room?.[p]?.rrsp),tfsa:engNum(e.room?.[p]?.tfsa),fhsa:engNum(e.room?.[p]?.fhsa)??(fg?Math.max(0,(+fg.target||0)-(+fg.current||0)):null),fhsaGoal:!!fg}}
-  return {gross,grossEst,age,room,retTax:engNum(e.retTax)??(+c.taxPct||22),growth:engNum(e.growth)??(+c.returnPct||7)}}
-/* tax on the next $1,000 of income, from the same 2026 federal + Ontario tables the retirement planner uses */
+  return {gross,grossEst,age,room,yrs,home:Math.max(1,homeYear()-new Date().getFullYear()),homeSet:/^\d{4}/.test(String(S.goals.find(g=>g.id==='house')?.due||'')),retTax:engNum(e.retTax)??(+c.taxPct||22),growth:engNum(e.growth)??(+c.returnPct||7)}}
+/* tax on the next $1,000 of income, from the same federal + Ontario tables the retirement planner uses */
 function engMarg(cfg,p){if(cfg.corp&&p!==cfg.owner)return null;const g=cfg.gross[p];if(!(g>0))return null;return Math.max(0,(personTax(g+1000,cfg.age[p],0,0,g+1000).tax-personTax(g,cfg.age[p],0,0,g).tax)/1000)}
 /* HST to keep aside = HST collected since the last return you filed, minus HST the corporation paid on its own
    business costs (input tax credits). Periods follow the fiscal year (quarters start after the year-end). A period
@@ -660,24 +661,28 @@ function engOptionsCorp(cfg){const o=[],g=cfg.growth/100,pc=x=>Math.round(x*100)
   if(head==null||head>0)o.push({id:'corpinv',kind:'corpinv',name:`Invest inside ${profMeta(PROFILE).name}`,short:'Invest in the corp',per:g*(1-aii),p3:(Math.pow(1+g,3)-1)*(1-aii),lab:'growth, taxed in the corp',cap:head==null||g<=0?Infinity:head/g,roomUnknown:head==null,
     why:`Grows about ${pc(g)} a year, but the corporation pays about ${pc(aii)} tax on investment income (part comes back when dividends are paid). Keep investment income under ${$m(thr)} a year${cfg.passive!=null?`: ${$m(cfg.passive)} so far`:''}.`});
   return o}
-function engOptions(cfg){if(CORP)return engOptionsCorp(cfg);const o=[],g=cfg.growth/100,t=cfg.retTax/100,pc=x=>Math.round(x*100)+'%';
+/* RRSP next to a TFSA, in dollars after tax. $A of your own money: the RRSP gets the refund added too, and is taxed when it comes out.
+   With the same tax rate now and later the two tie. */
+function engRrsp(A,mm,t,g,n){const grow=Math.pow(1+g,n);return {rrsp:A/(1-mm)*grow*(1-t),spent:A*grow*(1-t),tfsa:A*grow,refund:A/(1-mm)*mm,rate:(1+g)*Math.pow((1-t)/(1-mm),1/n)-1}}
+/* Each choice has: per = what it's worth a year, sure = you get it whatever markets do, say() = that in dollars.
+   A one-time refund is spread over the years until the money is needed, so it can sit next to yearly interest. */
+function engOptions(cfg){if(CORP)return engOptionsCorp(cfg);const o=[],g=cfg.growth/100,t=cfg.retTax/100,pc=x=>Math.round(x*100)+'%',yr=(v,A)=>`${esc($m(Math.round(v*A)))} a year`;
   for(const d of S.debts){const b=+d.balance||0;if(b<=0)continue;const r=d.kind==='tax'?Math.pow(1+moRate(d),12)-1:estRate(d)/100;
-    o.push({id:'debt-'+d.id,kind:'debt',name:`Pay down ${d.name}`,short:d.name,per:r,p3:Math.pow(1+r,3)-1,lab:'every year, guaranteed',cap:b,high:d.kind==='tax'||r*100>=ENG_HIGH,guar:true,
-      why:r<=0?'0% interest: no benefit from paying early.':`It charges ${estRate(d).toFixed(estRate(d)%1?2:0)}%${d.kind==='tax'?', added every day':''}${(d.rate==null||d.rate==='')&&d.kind!=='tax'?' (estimated: add the real rate)':''}. Paying it off saves that every year, guaranteed.`})}
-  const uniq=new Set();
-  for(const p of PK()){const m=engMarg(cfg,p),mm=m??.3,est=m==null?' (estimated: add income)':'',R=cfg.room[p];
-    if(R.fhsaGoal||R.fhsa)if(R.fhsa==null||R.fhsa>0)o.push({id:'fhsa-'+p,kind:'fhsa',name:`${pposs(p)} FHSA`,short:`${pposs(p)} FHSA`,per:mm+g,p3:mm+Math.pow(1+g,3)-1,ref:mm,lab:'one-time refund + growth',cap:R.fhsa??Infinity,roomUnknown:R.fhsa==null,
-      why:`Refund at ${pposs(p)} ${pc(mm)} tax rate${est} now, and it grows tax-free for the house.`});
-    if(R.rrsp==null||R.rrsp>0)o.push({id:'rrsp-'+p,kind:'rrsp',name:`${pposs(p)} RRSP`,short:`${pposs(p)} RRSP`,per:Math.max(0,mm-t)+g*(1-t),p3:Math.max(0,mm-t)+(Math.pow(1+g,3)-1)*(1-t),ref:mm,net:1-t,lab:'refund + growth, taxed later',cap:R.rrsp??Infinity,roomUnknown:R.rrsp==null,
-      why:mm>t?`Refund at ${pc(mm)}${est} now, taxed at about ${pc(t)} when you take it out.`:`Your tax rate now (${pc(mm)}) isn't above the ${pc(t)} expected later, so the refund mostly comes back as tax. A TFSA may suit better.`});
-    if(R.tfsa!=null)uniq.add(p)}
+    o.push({id:'debt-'+d.id,kind:'debt',name:`Pay down ${d.name}`,short:d.name,per:r,p3:Math.pow(1+r,3)-1,lab:'every year, guaranteed',cap:b,high:r*100>=ENG_HIGH,tax:d.kind==='tax',guar:true,sure:true,say:A=>r>0?yr(r,A):'$0',
+      why:r<=0?'0% interest: no benefit from paying early.':`${estRate(d).toFixed(estRate(d)%1?2:0)}% interest${d.kind==='tax'?', added every day,':''} you stop paying.${(d.rate==null||d.rate==='')&&d.kind!=='tax'?' Estimated: add the real rate.':''}${r<g&&d.kind!=='tax'?` Less than the ${cfg.growth}% growth you plan for, so it can wait.`:''}`})}
+  for(const p of PK()){const m=engMarg(cfg,p),mm=m??.3,est=m==null?' (estimated: add income)':'',R=cfg.room[p],N=cfg.home||3,n=cfg.yrs?.[p]||20;
+    if(R.fhsaGoal||R.fhsa)if(R.fhsa==null||R.fhsa>0){const q=Math.pow(1+mm,1/N)-1;o.push({id:'fhsa-'+p,kind:'fhsa',name:`${pposs(p)} FHSA`,short:`${pposs(p)} FHSA`,per:q,y1:mm+g,p3:mm+Math.pow(1+g,3)-1,ref:mm,lab:'one-time refund + growth',sure:true,say:A=>`${esc($m(Math.round(mm*A)))} back`,cap:R.fhsa??Infinity,roomUnknown:R.fhsa==null,
+      why:`A tax refund, once${est}. Worth about ${pc(q)} a year if you buy a home in ${N} year${N===1?'':'s'}. It also grows tax-free.`})}
+    if(R.rrsp==null||R.rrsp>0){const X=engRrsp(1,mm,t,g,n);o.push({id:'rrsp-'+p,kind:'rrsp',p,name:`${pposs(p)} RRSP`,short:`${pposs(p)} RRSP`,per:X.rate,p3:Math.pow(1+X.rate,3)-1,ref:mm,net:1-t,lab:'growth, with the refund put in too',say:A=>`about ${yr(X.rate,A)}`,cap:R.rrsp??Infinity,roomUnknown:R.rrsp==null,
+      why:Math.abs(mm-t)<.005?`Ties with a TFSA: your tax rate is about ${pc(t)} now and later.`:mm>t?`Better than a TFSA: ${pc(mm)} tax saved${est} now, about ${pc(t)} paid later.`:`A TFSA suits better: ${pc(mm)} tax saved now, about ${pc(t)} paid later.`})}}
   const tr=PK().reduce((a,p)=>cfg.room[p].tfsa==null?null:a==null?null:a+cfg.room[p].tfsa,0);
-  if(tr==null||tr>0)o.push({id:'tfsa',kind:'tfsa',name:'TFSA',short:'TFSA',per:g,p3:Math.pow(1+g,3)-1,lab:'tax-free growth',cap:tr??Infinity,roomUnknown:tr==null,why:'No refund, but every dollar of growth is tax-free and you can take it out any time.'});
+  if(tr==null||tr>0)o.push({id:'tfsa',kind:'tfsa',name:'TFSA',short:'TFSA',per:g,p3:Math.pow(1+g,3)-1,lab:'tax-free growth',say:A=>`about ${yr(g,A)}`,cap:tr??Infinity,roomUnknown:tr==null,why:'Tax-free, and you can take it out any time.'});
   return o}
-/* rules first: musts, then high-interest debt by rate, then everything else by first-year after-tax value */
+/* order: expensive debt, then everything else you are sure of that beats the growth you plan for, then growth, then cheap debt */
+const engGroup=(x,cfg)=>!x.sure?'hope':x.kind==='debt'&&!x.tax&&x.per<cfg.growth/100?'wait':'sure';
 function engRank(cfg){const o=engOptions(cfg).filter(x=>x.cap>0);
   const hi=o.filter(x=>x.kind==='debt'&&x.high).sort((a,b)=>b.per-a.per),rest=o.filter(x=>!(x.kind==='debt'&&x.high)).sort((a,b)=>b.per-a.per||(a.kind==='debt'?-1:1));
-  return [...hi,...rest]}
+  if(CORP)return [...hi,...rest];const G=k=>rest.filter(x=>engGroup(x,cfg)===k);return [...hi,...G('sure'),...G('hope'),...G('wait')]}
 function engPlan(amount,cfg=engCfg()){const musts=engMusts(cfg),rank=engRank(cfg);let left=amount;const alloc=[];
   for(const x of rank){if(left<=0)break;if(x.per<=0)continue;const a=Math.min(left,x.cap);alloc.push({opt:x,amt:a,value:a*x.per});left-=a}
   return {musts,blocked:musts.find(m=>!m.ok)||null,rank,alloc,left,cfg}}
@@ -689,7 +694,7 @@ let ENGBARS=false;document.addEventListener('toggle',e=>{if(e.target.classList?.
 let ENGAMT=(()=>{try{return +localStorage.getItem('omp-engamt')||1000}catch(e){return 1000}})(),ENGALL=false;
 
 function engHowHtml(cfg){const E=S.engine||{},inp=(id,v,ph,lbl,suf='')=>`<label><span>${lbl}</span><input id="${id}" class="money" type="number" step="any" inputmode="decimal" value="${v??''}" placeholder="${ph}">${suf}</label>`,P=engPeople(),R=cfg.room;
-  const inc=`<div class="small muted">Tax rate on the next dollar, from yearly income before tax${P.some(p=>cfg.grossEst[p])?' (estimated from take-home until you add it)':''}:</div>
+  const inc=`<div class="small muted">Tax rate on the next dollar, from yearly income before tax${P.some(p=>cfg.grossEst[p])?' (worked out from take-home pay until you add it or a T4)':''}:</div>
     ${P.map(p=>{const m=engMarg(cfg,p);return inp('engG-'+p,cfg.grossEst[p]?'':cfg.gross[p],cfg.gross[p]?Math.round(cfg.gross[p]):'Yearly',`${pposs(p)} ${CORP?'other ':''}income before tax`,`<em>${m==null?'—':Math.round(m*1000)/10+'%'}</em>`)}).join('')}`;
   const body=CORP?`${inc}${inp('engGrow',engNum(E.growth),cfg.growth,'Expected yearly growth %')}
     ${inp('engPassive',engNum(E.passive),'—','Investment income so far this year $')}${inp('engAside',engNum(E.aside),'—','HST and tax set aside now $')}
@@ -715,20 +720,21 @@ let shareT=0;function syncCorpShare(){if(!CORP||!RAWDB||!S.loaded||!S.canWrite)r
 let ENGQ=0;const engLater=()=>{clearTimeout(ENGQ);ENGQ=setTimeout(()=>{try{renderEngine()}catch(e){console.error(e)}},0)};
 const engEmpty=()=>!CORP&&!(incSum(S.settings||{})>0)&&!S.debts.some(d=>(+d.balance||0)>0)&&!S.accounts.length&&!S.holdings.length&&!S.goals.some(g=>+g.current>0);
 function renderEngLine(){const el=$('#engLine');if(!el)return;const first=!!SETUP()&&!SETUP().done&&gsSteps().some(x=>!x.done);if(engEmpty()||first){el.hidden=true;return}
-  const P=engPlan(ENGAMT),t=P.blocked?null:P.alloc[0];el.hidden=!P.blocked&&!t;if(el.hidden)return;const v=t?t.opt.per*Math.min(ENGAMT,t.opt.cap):0;
-  el.innerHTML=`<span><span class="small muted">Best next dollar</span><b>${esc(P.blocked?P.blocked.title:t.opt.name)}</b><span class="small muted">${P.blocked?'Do this before anything else':v>0?`${esc($m(Math.min(ENGAMT,t.opt.cap)))} here is worth about ${esc($m(Math.round(v)))} ${t.opt.guar?'a year':'in the first year'}`:esc(t.opt.why)}</span></span><span class="go-c" aria-hidden="true">›</span>`}
+  const P=engPlan(ENGAMT),t=P.blocked?null:P.alloc[0];el.hidden=!P.blocked&&!t;if(el.hidden)return;const v=t?t.opt.per:0;
+  el.innerHTML=`<span><span class="small muted">Best next dollar</span><b>${esc(P.blocked?P.blocked.title:t.opt.name)}</b><span class="small muted">${P.blocked?'Do this before anything else':v>0?`${esc($m(Math.min(ENGAMT,t.opt.cap)))} here: ${engSay(t.opt,Math.min(ENGAMT,t.opt.cap))}`:esc(t.opt.why)}</span></span><span class="go-c" aria-hidden="true">›</span>`}
 /* a refresh from the server must not wipe numbers being typed under "How we worked it out", or fold it shut */
 let ENGEDIT=false,ENGHOW=null;document.addEventListener('input',e=>{if(e.target.closest?.('#engHow'))ENGEDIT=true});document.addEventListener('toggle',e=>{if(e.target.id==='engHow')ENGHOW=e.target.open},true);addEventListener('hashchange',()=>{ENGEDIT=false;ENGHOW=null});
-function renderEngine(){try{renderEngLine()}catch(e){console.error(e)}const el=$('#engCard');if(!el)return;if(ENGEDIT&&$('#engHow')?.checkVisibility())return;if(engEmpty()){el.hidden=false;el.innerHTML='<h3 style="margin:0 0 4px">Best next dollar</h3><p class="small muted" style="margin:0">Add your pay, debts or savings and we\'ll suggest the best place for your next dollar.</p>';return}{const a=document.activeElement;if(a&&el.contains(a)&&a!==document.body){a.blur()}}el.hidden=false;
-  const A=ENGAMT,P=engPlan(A),cfg=P.cfg,val=x=>x.per*Math.min(A,x.cap),fmtV=v=>v>0?'+'+$m(Math.round(v)):$m(0);
+function renderEngine(){try{renderEngLine();renderPayFacts();renderSales()}catch(e){console.error(e)}const el=$('#engCard');if(!el)return;if(ENGEDIT&&$('#engHow')?.checkVisibility())return;if(engEmpty()){el.hidden=false;el.innerHTML='<h3 style="margin:0 0 4px">Best next dollar</h3><p class="small muted" style="margin:0">Add your pay, debts or savings and we\'ll suggest the best place for your next dollar.</p>';return}{const a=document.activeElement;if(a&&el.contains(a)&&a!==document.body){a.blur()}}el.hidden=false;
+  const A=ENGAMT,P=engPlan(A),cfg=P.cfg,val=x=>engY1(x)*Math.min(A,x.cap),fmtV=v=>v>0?'+'+$m(Math.round(v)):$m(0);
   const top=P.blocked?null:P.alloc[0],list=P.rank.filter(x=>!top||x!==top.opt),show=ENGALL?list:list.slice(0,3);
   const chips=[500,1000,5000].map(v=>`<button type="button" class="eng-chip${A===v?' on':''}" data-engamt="${v}">${$m(v)}</button>`).join('')+`<input id="engOther" class="eng-chip eng-otherin${[500,1000,5000].includes(A)?'':' on'}" type="number" step="any" inputmode="decimal" min="50" value="${[500,1000,5000].includes(A)?'':A}" placeholder="Other $" aria-label="Other amount">`;
   const musts=P.musts.map(m=>`<span class="eng-must${m.ok?'':' eng-no'}">${m.ok?'✓':'✗'} ${esc(m.label)}</span>`).join('');
   const topHtml=P.blocked?`<div class="eng-top must"><div class="k">DO THIS FIRST</div><div class="t">${esc(P.blocked.title)}</div><div class="w">${esc(P.blocked.why)}</div></div>`
-   :top?`<div class="eng-top"><div class="k">DO THIS FIRST</div><div class="eng-tg"><div><div class="t">${esc(top.opt.name)}</div><div class="w">${esc(top.opt.why)}${top.opt.kind==='debt'&&top.opt.cap>A?` About ${Math.ceil(top.opt.cap/A)} more payments of ${$m(A)} clears it.`:''}</div></div><div class="v">${fmtV(val(top.opt))}<small>${top.opt.guar?'a year, guaranteed':'first year'}</small></div></div></div>`
+   :top?`<div class="eng-top"><div class="k">DO THIS FIRST</div><div class="eng-tg"><div><div class="t">${esc(top.opt.name)}</div><div class="w">${esc(top.opt.why)}${top.opt.kind==='debt'&&top.opt.cap>A?` About ${Math.ceil(top.opt.cap/A)} more payments of ${$m(A)} clears it.`:''}</div></div><div class="v">${engSay(top.opt,Math.min(A,top.opt.cap))}<small>${top.opt.sure||top.opt.guar?'a sure thing':'could go down'}</small></div></div></div>`
    :`<div class="eng-top"><div class="t">Nothing to rank yet</div><div class="w">Add your debts, goals and income in Budget setup.</div></div>`;
   const split=P.alloc.length>1&&!P.blocked?`<p class="eng-split">Your ${$m(A)}: ${P.alloc.map(a=>`<b>${$m(a.amt)}</b> to ${esc(a.opt.short)}`).join(', ')}${P.left>0?`, ${$m(P.left)} left over`:''}.</p>`:'';
-  const rows=show.map((x,i)=>`<li class="eng-opt${x.per<=0?' zero':''}"><span class="n">${i+(top||P.blocked?2:1)}</span><span><b>${esc(x.name)}</b>${x.cap<A&&isFinite(x.cap)?` <span class="eng-cap">${$m(x.cap)} ${x.kind==='debt'?'left':'of room'}</span>`:''}<span class="small muted">${esc(x.why)}${x.roomUnknown?' Add your room below.':''}</span></span><span class="amt">${fmtV(val(x))}</span></li>`).join('');
+  let g0=P.blocked||!top?'':engGroup(top.opt,cfg);const GH={sure:['Sure things','You get this whatever markets do'],hope:['Hoped-for growth','<span class="pill p-y">Could go down</span> An average over many years'],wait:['Can wait','Costs less than the growth you plan for']},head=x=>{if(CORP)return '';const k=engGroup(x,cfg);if(k===g0)return '';g0=k;return `<li class="eng-gh"><b>${GH[k][0]}</b><span class="small muted">${GH[k][1]}</span></li>`};
+  const rows=show.map((x,i)=>`${head(x)}<li class="eng-opt${x.per<=0?' zero':''}"><span class="n">${i+(top||P.blocked?2:1)}</span><span><b>${esc(x.name)}</b>${x.cap<A&&isFinite(x.cap)?` <span class="eng-cap">${$m(x.cap)} ${x.kind==='debt'?'left':'of room'}</span>`:''}<span class="small muted">${esc(x.why)}${x.roomUnknown?' Add your room below.':''}${x.kind==='rrsp'?` <button type="button" class="linkbtn" data-engwhy="${esc(x.p)}">RRSP or TFSA?</button>`:''}</span></span><span class="amt">${engSay(x,Math.min(A,x.cap))}</span></li>`).join('');
   /* the chart lists choices in the same order as the plan; year 1 and 3 years side by side, bar = 3-year value */
   const val3=x=>(x.p3??x.per*3)*Math.min(A,x.cap),shown=P.rank.filter(x=>val(x)>0).slice(0,6),max3=Math.max(1,...shown.map(val3));
   const bars=shown.length?`<div class="eng-bar eng-bh"><span></span><span>Year 1</span><span>3 years</span></div>`+shown.map((x,i)=>`<div class="eng-bar"><span class="nm"><b>${i+1} · ${esc(x.short)}</b>${x.lab?`<small>${esc(x.lab)}</small>`:''}</span><span class="y1">${fmtV(val(x))}</span><span class="y3">${fmtV(val3(x))}</span><span class="eng-track"><span class="eng-fill ${x.kind}" style="width:${Math.max(3,val3(x)/max3*100)}%"></span></span></div>`).join(''):'';
@@ -745,9 +751,21 @@ function renderEngine(){try{renderEngLine()}catch(e){console.error(e)}const el=$
    <div class="eng-head"><h3>Best next dollar</h3><div class="eng-chips" role="group" aria-label="Amount">${chips}</div></div>
    <div class="eng-musts">${musts}</div>${topHtml}${split}${engExtras()}
    <details class="eng-more"${ENGMORE?' open':''}><summary>Why this, and other choices${CHEV}</summary><ol class="eng-list">${rows}</ol>
-   <div class="eng-foot"><span class="small muted">Estimates per ${$m(A)}: year 1, and 3 years if left in place. ${CORP?'Corp choices: check with your accountant.':'Education, not financial or tax advice.'}</span>${list.length>3?`<button type="button" class="linkbtn" id="engAll">${ENGALL?'Show fewer':`See all ${list.length+(top?1:0)}`}</button>`:''}</div></details></div>
+   <div class="eng-foot"><span class="small muted">Estimates per ${$m(A)}. A debt goes ahead of investing when its rate is higher than the ${cfg.growth}% growth you plan for. ${CORP?'Corp choices: check with your accountant.':'Education, not financial or tax advice.'}</span>${list.length>3?`<button type="button" class="linkbtn" id="engAll">${ENGALL?'Show fewer':`See all ${list.length+(top?1:0)}`}</button>`:''}</div></details></div>
    <div class="eng-side"${ENGMORE?'':' hidden'}>${bars?`<details class="eng-box eng-bars"${matchMedia('(max-width:899px)').matches&&!ENGBARS?'':' open'}><summary class="lbl">What ${$m(A)} is worth</summary>${bars}${alt?`<p class="eng-alt">Or: put it in ${esc(alt.c.short)} and send the ~${$m(Math.round(alt.R/10)*10)} refund to ${esc(alt.d.short)} in spring. About ${$m(Math.round(alt.v/10)*10)} over 3 years instead of ${$m(Math.round(alt.base/10)*10)}, but only if the refund goes to the card.</p>`:bigger?`<p class="small muted" style="margin:8px 0 0">${esc(bigger.short)} is worth more in year one, but ${esc(P.rank[0].short)}'s ${Math.round(P.rank[0].per*100)}% saving repeats every year, so it's worth more over 3 years. The room for ${esc(bigger.short)} waits for you.</p>`:''}</details>`:''}
    ${engHowHtml(cfg)}${engBridgeHtml()}</div></div>`}
+/* RRSP or TFSA, side by side, for one person */
+function openRrspWhy(p){const cfg=engCfg(),A=ENGAMT,m=engMarg(cfg,p),mm=m??.3,t=cfg.retTax/100,g=cfg.growth/100,n=cfg.yrs[p],X=engRrsp(A,mm,t,g,n),mx=Math.max(X.rrsp,X.tfsa),pc=x=>(x*100).toFixed(x*100%1>.05?1:0)+'%',bar=(l,v,s,c)=>`<div class="rt-r"><div class="row"><b>${l}</b><b class="num">${esc($m(Math.round(v)))}</b></div><div class="meter" style="height:8px;margin:6px 0"><i style="width:${Math.max(3,v/mx*100)}%;background:${c}"></i></div><span class="small muted">${s}</span></div>`;
+  const d=X.rrsp-X.tfsa,tie=Math.abs(d)<X.tfsa*.01;
+  openFs({title:`${pname(p)}: RRSP or TFSA?`,sub:`${esc($m(A))} of your own money, after ${n} year${n===1?'':'s'} at ${cfg.growth}% a year.`,back:`[data-engwhy="${p}"]`,html:`<div class="ad-box" style="margin-top:12px">${bar('RRSP',X.rrsp,`With the ${esc($m(Math.round(X.refund)))} refund put in too, after tax when you take it out`,'#3fbf5f')}${bar('TFSA',X.tfsa,'No tax when you take it out','#3157ff')}</div>
+    <div class="fl fl-in" style="margin-top:12px"><div class="fl-r"><span>Tax rate now${m==null?' (a guess: add your pay)':''}</span><b>${pc(mm)}</b></div><div class="fl-r"><span>Tax rate when retired, about</span><b>${pc(t)}</b></div></div>
+    <p style="margin:12px 0 0"><b>${tie?'They tie.':d>0?'The RRSP wins because your tax rate drops later.':'The TFSA wins because your tax rate goes up later.'}</b> ${tie?'Your tax rate is about the same now and later.':'With the same rate now and later, they would tie.'}</p>${d>0&&!tie?`<p class="rq-n"><b>Only if you put the refund in too.</b> If you spend it, the RRSP leaves you ${esc($m(Math.round(X.spent)))}.</p>`:''}<p class="small muted" style="margin:10px 0 0">Growth is an average and could be lower. Change the rates under “How we worked it out”.</p>`})}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-engwhy]');if(b)openRrspWhy(b.dataset.engwhy)});
+/* Taxes: the pay figure every page uses */
+function renderPayFacts(){const el=$('#payFacts');if(!el)return;const L=CORP?[]:PK().map(w=>[w,grossFor(w)]);el.hidden=!L.length;if(!L.length)return;const h=`<h3 class="fl-h" style="border-top:0">Pay before tax</h3>${L.map(([w,G])=>fRow(`data-paygross="${esc(w)}"`,esc(pname(w)),!G.g?'Add take-home pay or a T4':G.typed?'You typed it':/^T4/.test(G.src)?`From the ${esc(G.src.slice(3))} T4`:'Worked out from take-home pay. A T4 makes it exact',G.g?`${G.src==='take-home pay'?'about ':''}${esc($m(G.g))}`:'Add')).join('')}<p class="small muted" style="margin:0;padding:10px 16px 14px;border-top:1px solid var(--line)">Used for refunds, RRSP room, Best next dollar and Taxes.</p>`;if(el.innerHTML!==h)el.innerHTML=h}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-paygross]');if(!b)return;const w=b.dataset.paygross,G=grossFor(w),auto=(()=>{const k=S.engine;S.engine={...(k||{}),gross:{...(k?.gross||{}),[w]:null}};try{return grossFor(w)}finally{S.engine=k}})();
+  openFs({title:`${pposs(w)} pay before tax`,sub:auto.g?`Leave it blank to use ${esc($m(auto.g))}, ${/^T4/.test(auto.src)?'from the '+esc(auto.src.slice(3))+' T4':'worked out from take-home pay'}.`:'A year, before any tax comes off.',back:`[data-paygross="${w}"]`,fields:[{k:'g',l:'A year',t:'money',big:true,min:0,v:G.typed?G.g:'',ph:auto.g?String(auto.g):''}],
+    save:async v=>{S.engine={...(S.engine||{}),gross:{...(S.engine?.gross||{}),[w]:v.g>0?v.g:null}};await db.doc('app/engine').set(S.engine);renderPayFacts();engLater();toast('Saved')}})});
 async function engSave(){ENGEDIT=false;const v=id=>engNum($('#'+id)?.value);const prev=S.engine||{};
   const next=CORP?{gross:Object.fromEntries(engPeople().map(p=>[p,v('engG-'+p)])),growth:v('engGrow'),passive:v('engPassive'),aside:v('engAside'),open:true,at:new Date().toISOString()}:{gross:Object.fromEntries(PK().map(p=>[p,v('engG-'+p)])),retTax:v('engRet'),growth:v('engGrow'),room:Object.fromEntries(PK().map(p=>[p,{rrsp:v(`engR-${p}-rrsp`),tfsa:v(`engR-${p}-tfsa`),fhsa:v(`engR-${p}-fhsa`)}])),open:true,at:new Date().toISOString()};
   S.engine={...prev,...next};engLater();try{await db.doc('app/engine').set(S.engine);syncCorpShare();toast('Saved. Best next dollar is updated.')}catch(e){toast('Could not save. Try again.')}}
@@ -1003,6 +1021,7 @@ function renderOne(){const e=$('#odDlg');if(!OD||!e)return;const d=S.debts.find(
   const notes=[io?`Your payment covers the interest${co?` (you ${$m(moPay(d))}, ${dCoPayer(d)||'someone else'} ${$m(co)})`:''}, so the balance ${M.prin>1?`drops by only about ${$m(M.prin)} a month`:'stays the same'}. ${(m=>m?`An extra $1,000 a month would clear it in about ${Math.ceil(m/12)} years.`:'')(monthsToClear(M.bal,moRate(d)*1200,M.int+1000))}`:'',d.convertDate?`Interest-only ends ${d.convertDate}. Payments will rise.`:'',pt==='none'&&!(+d.payment)?'No set payment. Pay it in full, or set up a payment arrangement with the CRA. Interest grows daily until it’s paid.':'',CORP&&d.guaranteed?'You guaranteed this one personally.':'',debtNote(d)&&!coNote(d)?debtNote(d):''].filter(x=>x.trim());
   const h=`<div class="wn-h"><button type="button" class="linkbtn" data-odx>‹ Back</button>${ro?'':`<button type="button" class="linkbtn" data-dedit="${esc(d.id)}">Edit details</button>`}</div><h2 id="odT" tabindex="-1">${esc(d.name)}</h2>
    <div class="od-b"><small>${CORP||SOLO()?'You owe':own==='Joint'?'You both owe':esc(pname(own))+' owes'}</small><b class="num">${esc($c(M.bal))}</b>${pendNote(d,'d')}${off>=1&&st>0?`<div class="od-m" role="img" aria-label="${Math.round(off/st*100)}% paid off"><i style="width:${Math.min(100,off/st*100).toFixed(1)}%"></i></div><small>${esc($m(off))} less than the ${esc($m(st))} you started with</small>`:''}</div>
+   ${(()=>{const x=missedInt(d);return x&&x.int>=1?`<p class="rq-n"><b>No payment in ${x.days} days</b><br>About ${esc($m(x.int))} of interest has probably been added at ${estRate(d)}%, so it may be closer to ${esc($m(M.bal+x.int))}.${d.kind==='card'?' A late fee may be too.':''} This goes away when you add a payment or a new balance.</p>`:''})()}
    ${ro?'':`<div class="od-a">${M.bal>0?`<button type="button" class="go" data-dpay="${esc(d.id)}">${apOn(d)?'Log extra payment':'Log a payment'}</button>`:''}<button type="button" class="ghost" data-balx="d:${esc(d.id)}">Update balance</button></div>`}
    ${ap}
    ${M.bal>0?`<div class="od-l">${kv(`Pay in ${MW}`,`<b class="num">${esc($m(o.total))}</b>`,`<small>${esc([o.ex>=1?`${o.min?$m(o.min)+' minimum + ':''}${$m(o.ex)} extra`:'',o.paid>=1?o.todo<1?'Paid':`${$m(o.paid)} paid so far`:''].filter(Boolean).join('. '))}</small>`)}${o.total>0&&int>.5?kv('Of that, interest',`${M.known?'':'about '}${esc($m(int))}`):''}${o.total>0&&!io?kv('Comes off the balance',esc($m(Math.max(0,o.total+co-int)))):''}${kv('Interest rate',M.known?`${esc(d.rate)}%${dVariable(d)?' variable':''}`:ro?'Not set':`<button type="button" class="linkbtn" data-dedit="${esc(d.id)}">Add it</button>`,M.known?'':`<small>Using ${estRate(d)}% until then</small>`)}${kv(io?'Balance':'Gone by',esc(en?.t||'—'))}${kv('Paid automatically',apOn(d)?`${esc($m(apAmt(d)))} ${esc(apWhen(d))}`:'No',ro?'':`<button type="button" class="linkbtn" data-ap="${esc(d.id)}">${apOn(d)?'Change':'Set it up'}</button>`)}${+d.limit>0?kv('Credit limit',esc($m(d.limit)),overBy(d)>=1?`<small class="od-o">${esc($m(overBy(d)))} over the limit</small>`:''):''}</div>`:''}
@@ -1010,6 +1029,9 @@ function renderOne(){const e=$('#odDlg');if(!OD||!e)return;const d=S.debts.find(
    <details class="dq-z" data-acck="odh" ${openAcc.has('odh')?'open':''}><summary><b>Payments</b> <span class="small muted">${n||'none yet'}</span></summary><div class="scroll editing">${payHistory(d)}</div></details>
    ${ro?'':`<p class="editing od-d">${X('debts/'+d.id,'debt')}<span class="small muted">Delete this debt</span></p>`}`;
   const b=$('#odIn');if(b.dataset.h!==h){b.dataset.h=h;const f=document.activeElement,k=b.contains(f)?['data-odx','data-dpay','data-balx','data-ap','data-dedit'].find(a=>f.hasAttribute(a)):'';b.innerHTML=h;if(k)b.querySelector(`[${k}]`)?.focus({preventScroll:true})}}
+/* no payment since the balance was last checked: about how much interest has been added. Shown only, never saved */
+function missedInt(d){const b=+d.balance||0,r=estRate(d);if(!(b>0)||!(r>0)||!/^\d{4}-/.test(d.asOf||'')||apOn(d))return null;if((S.payments||[]).some(p=>p.debtId===d.id&&(p.date||'')>=d.asOf))return null;
+  if(Object.values(S.months||{}).some(m=>(m.items||[]).some(t=>!t.manual&&t.link==='d:'+d.id&&+t.amt<0&&t.date>d.asOf)))return null;const days=-dDiff(d.asOf);return days>=35?{days,int:b*(d.kind==='tax'?Math.pow(1+r/36500,days)-1:r/36500*days),from:d.asOf}:null}
 /* this month's automatic payments on one debt, with "didn't go through" and "skip" */
 function apRows(d){const t=todayStr(),k=t.slice(0,7),end=acDue({day:31},k),R=(S.payments||[]).filter(p=>p.auto&&p.debtId===d.id&&(p.date||'').startsWith(k)).map(p=>({date:p.date,amt:+p.amount||0,p}));
   if(apOn(d)&&(+d.balance||0)>0)for(const date of apDates(d,[k+'-01',d.autopay.since||t].sort().pop(),end)){const key=apKey(d,date);if((S.payments||[]).some(p=>p.id===apId(d,date)))continue;const m=apManual(d,apAmt(d),date),sk=d.autopay.skip?.[key];if(date<=t&&!m&&!sk)continue;R.push({date,amt:m?+m.amount:apAmt(d),key,m,sk})}
@@ -1619,7 +1641,7 @@ function warrenContext(){const st=S.settings||{};return {...catRenames(),today:t
   budget:{income:st.income,bills:(st.fixed||[]).map(f=>({name:f.name,amount:f.amount})),transfers:(st.plan||[]).map(p=>({id:p.id,name:p.name,amount:p.amount})),limits:st.catBudgets||{},plan:st.strategy?.key||null},
   holdings:S.holdings.map(h=>({id:h.id,account:h.account,ticker:h.ticker,units:h.units,price:h.price,bookCost:h.cost})),accounts:ACCTS(),
   esop:(S.esop||[]).map(e=>({person:e.person,sharesTotal:e.sharesTotal,sharesVested:e.sharesVested,contribEmp:e.contribEmp,contribMatch:e.contribMatch,pct:e.pct,bbr:e.bbr})),
-  retirement:(()=>{try{const c=retCfg();return {people:PPL().map((p,i)=>({slot:i+1,name:p.name,age:i?c.age2:c.age1,retireAt:i?c.ret2:c.ret1,cppMonthly:i?c.cpp2:c.cpp1})),ret1:c.ret1,...(SOLO()?{}:{ret2:c.ret2}),lifeTo:c.lifeTo,mode:c.mode,yearlyIncome:retTarget(c),stockReturnPct:c.returnPct,safeReturnPct:c.safePct,stockPctNewSavings:retEq(c),followsInvestorProfile:c.followProfile!==false,glidePath:c.glide!==false?`${c.glideDrop} points fewer stocks over the 10 years before retiring`:'off',blendedReturnPct:retBlend(c),mixCheck:retMixCheck(c),goodPoorRangePct:retRange(c),inflation:c.inflation,taxPct:c.taxPct,cppAge:c.cppAge,oasAge:c.oasAge,cpp1:c.cpp1,...(SOLO()?{}:{cpp2:c.cpp2}),saveMonthly:c.saveMonthly,saveTo:c.saveTo,strategy:c.strategy,meltTo:c.meltTo,raiseYear:c.raiseYear,raiseExtra:c.raiseExtra,downsize:c.downsize,accountsToday:(()=>{const P=retPools();return {rrsp:P.rr,tfsa:P.tf,nonRegistered:P.nr,bmoShares:P.bmo}})()}}catch(e){return null}})(),
+  retirement:(()=>{try{const c=retCfg();return {people:PPL().map((p,i)=>({slot:i+1,name:p.name,age:i?c.age2:c.age1,retireAt:i?c.ret2:c.ret1,cppMonthly:i?c.cpp2:c.cpp1})),ret1:c.ret1,...(SOLO()?{}:{ret2:c.ret2}),lifeTo:c.lifeTo,mode:c.mode,yearlyIncome:retTarget(c),stockReturnPct:c.returnPct,safeReturnPct:c.safePct,growthFrom:c.growth==='guide'?'planner guidelines less fees':'their own numbers',debtsStillOwedWhenRetiring:retDebts(c).map(x=>({name:x.d.name,balance:x.left,plan:{paid:'paid off by then',keep:'still there',lump:'paid from savings that day'}[x.pick]||'not decided, counted as still there'})),stockPctNewSavings:retEq(c),followsInvestorProfile:c.followProfile!==false,glidePath:c.glide!==false?`${c.glideDrop} points fewer stocks over the 10 years before retiring`:'off',blendedReturnPct:retBlend(c),mixCheck:retMixCheck(c),goodPoorRangePct:retRange(c),inflation:c.inflation,taxPct:c.taxPct,cppAge:c.cppAge,oasAge:c.oasAge,cpp1:c.cpp1,...(SOLO()?{}:{cpp2:c.cpp2}),saveMonthly:c.saveMonthly,saveTo:c.saveTo,strategy:c.strategy,meltTo:c.meltTo,raiseYear:c.raiseYear,raiseExtra:c.raiseExtra,downsize:c.downsize,accountsToday:(()=>{const P=retPools();return {rrsp:P.rr,tfsa:P.tf,nonRegistered:P.nr,bmoShares:P.bmo}})()}}catch(e){return null}})(),
   openTasks:S.tasks.filter(t=>!t.done).map(t=>({id:t.id,title:t.title})),categories:FLEXCATS.filter(c=>!NODBL.has(c))}}
 function warrenUpdateRules(){const A=wAreas(),on=Object.entries(A).filter(([,v])=>v).map(([k])=>k);
   return `\n\nUPDATING THE TRACKER: If the user tells you a new fact or a decision about their money (a new balance, a payment they made, a new goal target, a bill that changed, units they bought, a task done), suggest tracker updates. Rules: only use numbers the user said in this chat (or simple arithmetic on them, explained); if anything is unclear (which card, which account, what amount, what date) ask a short question instead of suggesting; never suggest something they didn't ask for or clearly imply; use ids from TRACKER. Allowed areas: ${on.join(', ')||'none'}. Types:
@@ -1706,7 +1728,7 @@ async function applyUpdates(mi){const m=chatMsgs[mi];if(!m?.rows)return;const se
       log.push({label:r.label,from:r.now,to:r.after,fmt:'text'})}
     const prev=pickBudget(st),w=await budQuiet(()=>saveBudgetChange(fields));if(!w){toast('Budget changes not applied');log.length=0}else undo.push(()=>write('app/settings',w==='now'?prev:{pending:null},true))}
   const ret=sel.filter(r=>r.a.type==='retire.one');
-  if(ret.length){const prev=S.settings?.retire||null,nx={...retCfg()};for(const r of ret){nx[r.a.k]=r.a.v;log.push({label:r.label,from:r.now,to:r.after,fmt:'text'})}
+  if(ret.length){const prev=S.settings?.retire||null,nx={...retCfg()};if(ret.some(r=>['returnPct','safePct','inflation'].includes(r.a.k)))nx.growth='own';for(const r of ret){nx[r.a.k]=r.a.v;log.push({label:r.label,from:r.now,to:r.after,fmt:'text'})}
     try{await write('app/settings',{retire:nx},true);undo.push(()=>write('app/settings',{retire:prev},true))}catch(e){toast('Retirement changes not saved')}}
   for(const r of sel){const a=r.a;if(a.type==='retire.one')continue;try{switch(a.type){
     case 'debt.update':case 'goal.update':case 'holding.update':case 'esop.update':{const col={'debt.update':'debts','goal.update':'goals','holding.update':'holdings','esop.update':'esop'}[a.type];const {id,f,v}=a._one;
@@ -1931,7 +1953,14 @@ const isCashH=h=>h.cls==='Cash / GIC / HISA'&&!(+h.price);
 const hCur=h=>String(h.currency||(h.market==='US'?'USD':'CAD')).toUpperCase();
 const hVal=h=>isCashH(h)?(+h.units||+h.cost||0):(+h.units||0)*(+h.price||0)*(hCur(h)==='USD'?fxRate():1);
 const hCost=h=>isCashH(h)?(+h.cost||+h.units||0):(+h.cost||0);
-const hDay=h=>h.prevClose&&h.price?(+h.price-(+h.prevClose))*(+h.units||0)*(hCur(h)==='USD'?fxRate():1):0;
+const fxPrev=()=>+S.invest.usdcadPrev>0?+S.invest.usdcadPrev:fxRate();
+const hDay=h=>h.prevClose&&h.price?(hCur(h)==='USD'?+h.price*fxRate()-(+h.prevClose)*fxPrev():+h.price-(+h.prevClose))*(+h.units||0):0;
+/* What a US holding cost in US dollars, when the exchange rate it was bought at is known for that exact cost (h.fx, h.fxCost).
+   A statement that changes the cost makes the rate unknown again, so the split is never guessed. */
+const hUsd=h=>hCur(h)==='USD'&&+h.fx>0&&hCost(h)>0&&Math.abs((+h.fxCost||0)-hCost(h))<1?hCost(h)/h.fx:null;
+const hSplit=h=>{const u=hUsd(h);if(u==null||!(+h.price>0))return null;const fx=fxRate();return {fx:+h.fx,share:((+h.price)*(+h.units||0)-u)*fx,rate:u*(fx-h.fx),paid:u}};
+/* USD to CAD on a day: today's rate for today, else looked up. null when it can't be */
+const FXDAY={};async function fxOn(date){if(!date||date>=todayStr())return fxRate();if(FXDAY[date])return FXDAY[date];try{const r=await window.OMP?.fx?.(date);return r&&+r.rate>0?FXDAY[date]=Math.round(r.rate*1e4)/1e4:null}catch(e){return null}}
 const pct=(a,b)=>b?(a/b*100):0;
 const sgn=v=>(v>=0?'+':'−')+$m(Math.abs(v));
 /* Portfolio totals.
@@ -2039,17 +2068,30 @@ function renderPortfolio(){
   /* long-term money only: FHSA is house money (spent when you buy), so it's left out; ESOP payroll keeps going in every month */
   const fhsa=S.holdings.filter(h=>/FHSA/i.test(h.account||'')).reduce((a,h)=>a+hVal(h),0),startV=P.value+P.unvested-fhsa;
   const planInv=+((S.settings?.plan||[]).find(x=>x.id==='invest')?.amount||0),clash=esopBudgetClash(),esopMo=esopTotalMonthly(),monthly=(clash?0:planInv)+esopMo,RY=(()=>{let c={};try{c=retCfg()}catch(e){}const Y=new Date().getFullYear();return [...new Set(PK().map((k,i)=>Y+(+(i?c.ret2:c.ret1)-+(i?c.age2:c.age1))))].sort((a,b)=>a-b)})(),yrs=yrsUntil(RY[0]),yrs2=yrsUntil(RY[RY.length-1]);
-  $('#gProj').innerHTML=`<div class="small muted">Starting from ${esc($m(startV))}${fhsa?` (leaves out ${esc($m(fhsa))} in FHSAs, which is house money)`:''} and adding ${esc($m(monthly))} a month: ${esopMo?`${esc($m(esopMo))} through the share plan (you + match, every payday)`:''}${esopMo&&planInv&&!clash?' + ':''}${planInv&&!clash?`${esc($m(planInv))} from Budget setup → Investing`:''}${!monthly?'nothing yet (set it under Budget setup → Investing)':''}. Nobody knows the future, so we show three speeds of growth.</div>
-   <div class="grid g3" style="margin-top:8px">${[[.04,'Slow: 4%'],[.06,'Medium: 6%'],[.08,'Fast: 8%']].map(([r,l])=>`<div class="card" style="padding:12px;box-shadow:none"><div class="small muted">${l} a year</div><div class="num" style="font-size:var(--fe,20px)">${esc($m(project(startV,monthly,r,yrs)))}</div><div class="small muted">by ${RY[0]}${RY.length>1?` · ${esc($m(project(startV,monthly,r,yrs2)))} by ${RY[RY.length-1]}`:''}</div></div>`).join('')}</div>
-   <p class="small muted" style="margin:6px 0 0">A guess, not a promise: real growth goes up and down every year, and fees, taxes and rising prices aren't included.</p>`;
+  drawProj({startV,monthly,fhsa,planInv,clash,esopMo,RY,yrs,yrs2});
   renderMix(p);if(typeof CHK!=='undefined'&&!CHK)drawChkForm();
   renderHoldList();
   // contributions
   const cs=[...S.contribs].sort((a,b)=>a.date<b.date?1:-1);
   $('#cList').innerHTML=cs.length?cs.slice(0,SHOWALL.has('contribs')?100:5).map(c=>`<button type="button" class="crow" data-en="${esc(c.id)}" aria-label="Open ${esc(CKIND[c.kind]||c.kind)}, ${esc(c.account)}, ${esc(c.date)}"><span class="cr-t"><b>${esc(c.account)}</b><span class="small muted">${esc(dLong(c.date))} · ${esc(CKIND[c.kind]||c.kind)}${c.auto?', automatic':''}${c.note&&!c.auto?' · '+esc(c.note):''}</span></span><b class="num${c.kind==='withdrawal'?' neg':''}">${c.kind==='withdrawal'?'−':''}${esc($c(c.amount))}</b></button>`).join('')+showAllBtn('contribs',5,Math.min(cs.length,100),'entries'):'<p class="muted small">Nothing yet. Tap Add money when you put money into an investment account.</p>';
-  {const e=$('#pxWhen'),at=+S.invest?.priceAt||0;if(e)e.textContent=`${at?`Checked ${isoDay(at)===todayStr()?'today':dShort(isoDay(at))} at ${new Date(at).toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'})}. `:''}Prices update by themselves every 30 minutes while the market is open, then once after it closes. They can be 15 minutes behind.`}
+  {const e=$('#pxWhen'),at=+S.invest?.priceAt||0;if(e)e.textContent=`${at?`Checked ${isoDay(at)===todayStr()?'today':dShort(isoDay(at))} at ${new Date(at).toLocaleTimeString('en-CA',{hour:'numeric',minute:'2-digit'}).replace(/\.$/,'')}. `:''}Prices update by themselves every 30 minutes while the market is open, then once after it closes. They can be 15 minutes behind.`}
   if(autoTried&&!priceBusy)snapValue();
 }
+/* what it could grow to: the growth and inflation from the retirement plan, so both pages agree */
+let PROJT=(()=>{try{return localStorage.getItem('omp-projt')!=='f'}catch(e){return true}})(),PROJ=null;
+function drawProj(o){PROJ=o||PROJ;const el=$('#gProj'),P=PROJ;if(!el||!P)return;let c={};try{c=retCfg()}catch(e){}const g=retBlend(c)/100,inf=(+c.inflation||0)/100,w=retRange(c)/100,n=P.yrs>0?P.yrs:P.yrs2>0?P.yrs2:20,y0=new Date().getFullYear(),yy=y0+n,real=(v,k)=>v/Math.pow(1+inf,k),at=(r,k)=>project(P.startV,P.monthly,r,k),V=at(g,n),R=real(V,n),show=(v,k)=>PROJT?real(v,k):v;
+  const pts=[...Array(n+1)].map((_,k)=>[at(g,k),real(at(g,k),k)]),mx=Math.max(1,V),X=k=>(k/n*320+3).toFixed(1),Y=v=>(120-v/mx*108).toFixed(1),line=i=>pts.map((p,k)=>`${k?'L':'M'}${X(k)},${Y(p[i])}`).join('');
+  el.innerHTML=`${segHTML('data-projt',[['t','Today’s dollars'],['f','Future dollars']],PROJT?'t':'f','Show growth in')}
+   <p class="small muted" style="margin:12px 0 0">By ${yy}, in ${n} year${n===1?'':'s'}</p><div class="num" style="font-size:var(--fh,28px);font-weight:800">about ${esc($m(Math.round((PROJT?R:V)/1000)*1000))}</div>
+   <p class="small muted" style="margin:0">${PROJT?`That is what it would buy today. The account would say about ${esc($m(Math.round(V/1000)*1000))}.`:`That is what the account would say. It would buy what about ${esc($m(Math.round(R/1000)*1000))} buys today.`}</p>
+   <svg viewBox="0 0 326 140" style="width:100%;height:auto;max-width:560px;display:block;margin:8px 0" role="img" aria-label="Growth to ${yy}: about ${esc($m(Math.round(V)))} in future dollars, ${esc($m(Math.round(R)))} in today’s dollars"><path d="M3 120H323" stroke="currentColor" opacity=".15"/><path d="${line(PROJT?0:1)}" fill="none" stroke="currentColor" opacity=".45" stroke-width="1.6" stroke-dasharray="5 5"/><path d="${line(PROJT?1:0)}" fill="none" stroke="#3fbf5f" stroke-width="3"/><text x="3" y="136" font-size="12" fill="currentColor" opacity=".7">${y0}</text><text x="323" y="136" text-anchor="end" font-size="12" fill="currentColor" opacity=".7">${yy}</text></svg>
+   <p class="small muted" style="margin:0 0 6px">Green: ${PROJT?'today’s':'future'} dollars. Dashed: ${PROJT?'future':'today’s'} dollars.</p>
+   <div class="fl fl-in pj-l"><div class="fl-r"><span>You have now${P.fhsa?` <span class="small muted">leaves out ${esc($m(P.fhsa))} in FHSAs, which is house money</span>`:''}</span><b>${esc($m(P.startV))}</b></div>
+   <div class="fl-r"><span>You add a month <span class="small muted">${P.esopMo?`${esc($m(P.esopMo))} through the share plan (you + match, every payday)`:''}${P.esopMo&&P.planInv&&!P.clash?' + ':''}${P.planInv&&!P.clash?`${esc($m(P.planInv))} from Budget setup → Investing`:''}${!P.monthly?'nothing yet (set it under Budget setup → Investing)':''}</span></span><b>${esc($m(P.monthly))}</b></div>
+   <div class="fl-r"><span>Growth a year <span class="small muted">same as your retirement plan</span></span><b>${(g*100).toFixed(1)}%</b></div><div class="fl-r"><span>Inflation a year</span><b>${(inf*100).toFixed(1)}%</b></div>
+   <div class="fl-r"><span>In poor markets, about</span><b>${esc($m(Math.round(show(at(g-w,n),n)/1000)*1000))}</b></div><div class="fl-r"><span>In good markets, about</span><b>${esc($m(Math.round(show(at(g+w,n),n)/1000)*1000))}</b></div></div>
+   <p class="rq-n" style="margin-bottom:0"><b>This is a hope, not a promise.</b> Real growth goes up and down every year, and tax isn’t included. Money you need within 3 years shouldn’t be in stocks.</p>`}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-projt]');if(!b)return;PROJT=b.dataset.projt==='t';try{localStorage.setItem('omp-projt',PROJT?'t':'f')}catch(x){}drawProj();$(`[data-projt="${PROJT?'t':'f'}"]`)?.focus({preventScroll:true})});
 /* what it is made of: one bar and how much is in stocks, against the person's target */
 function renderMix(p){const el=$('#mixCard');if(!el)return;const by={},emp=new Set((S.esop||[]).map(e=>String(e.ticker||'').toUpperCase()).filter(Boolean));let tot=0;for(const h of S.holdings){const v=hVal(h);if(!(v>0))continue;tot+=v;const t=String(h.ticker||'').toUpperCase(),k=emp.has(t)?t+' shares':clsOf(h);by[k]=(by[k]||0)+v}
   const L=Object.entries(by).sort((a,b)=>b[1]-a[1]),M=stockMix(),col=k=>ACOL[k]||'#ff6b7d',nm=k=>({'All-in-one ETF':'All-in-one ETFs','Target-date fund':'Target-date fund','Cash / GIC / HISA':'Cash, GICs, savings'}[k]||k);el.hidden=!L.length;if(!L.length)return;
@@ -2067,7 +2109,7 @@ async function updatePrices(auto){
   if(priceBusy)return;priceBusy=true;const chg=[];const b=$('#hPrices');b.disabled=true;b.textContent='Updating prices…';let n=0,missing=[];
   try{
     if(window.OMP?.prices){const r=await window.OMP.prices(list.map(h=>({ticker:h.ticker,market:h.market||'TSX'})));
-      if(r.usdcad&&Math.abs(r.usdcad-fxRate())>.0001)await write('app/invest',{...S.invest,usdcad:r.usdcad});
+      if(r.usdcad&&(Math.abs(r.usdcad-fxRate())>.0001||r.usdcadPrev&&Math.abs(r.usdcadPrev-(+S.invest.usdcadPrev||0))>.0001))await write('app/invest',{...S.invest,usdcad:r.usdcad,usdcadPrev:r.usdcadPrev||null});
       for(const h of list){const q=r.quotes?.[String(h.ticker).toUpperCase()];if(q){chg.push({label:`${h.ticker} (${h.account})`,from:+h.price||null,to:+q.price});/* the older price service sent a "previous close" from about a week back; only trust one that names its day */
         const d={price:+q.price,prevClose:q.prevDate?q.prevClose??null:null,currency:q.currency||'',priceAsOf:q.asOf||todayStr()};if(Object.keys(d).some(k=>(h[k]??null)!==d[k]))await write('holdings/'+h.id,d,true);n++}else missing.push(h)}
       if(n)await write('app/invest',{...S.invest,priceAt:Date.now()});}
@@ -2155,7 +2197,7 @@ function holdNote(){const c=$('#hfCls').value,cash=c==='Cash / GIC / HISA',usd=$
   lt('hfPriceL',`Today's price ${cur} (filled in by Update prices)`);lt('hfPaidL',`Paid per unit ${cur} (optional)`);
   const u=+$('#hfUnits').value||0,p=+$('#hfPrice').value||0,fx=fxRate();
   $('#hfNote').innerHTML=esc(cash?`Worth ${$m(u||+$('#hfCost').value||0)}.`:u&&p?(usd?`Worth about US${$m(u*p)} ≈ ${$m(u*p*fx)} in Canadian dollars (at ${fx.toFixed(4)}).`:`Worth about ${$m(u*p)}.`)+(HEDIT?.name?' '+HEDIT.name+'.':''):'Add units, then tap Save. Update prices fills in today\'s price so this counts in your totals.')+(HEDIT?.typeNote?`<br><b>${esc(HEDIT.typeNote)}</b>`:'')}
-function holdPaid(){const u=+$('#hfUnits').value||0,pp=+$('#hfPaid').value||0;if(!u||!pp)return;const usd=$('#hfMkt').value==='US';$('#hfCost').value=Math.round(u*pp*(usd?fxRate():1)*100)/100;HEDIT.costNote=usd?'Book cost worked out in Canadian dollars at today\'s exchange rate. Use your statement\'s book value if you have it.':''}
+function holdPaid(){const u=+$('#hfUnits').value||0,pp=+$('#hfPaid').value||0;if(!u||!pp)return;const usd=$('#hfMkt').value==='US';$('#hfCost').value=Math.round(u*pp*(usd?+HEDIT.fx||fxRate():1)*100)/100;HEDIT.costNote=usd?'Book cost worked out in Canadian dollars at today\'s exchange rate. Use your statement\'s book value if you have it.':''}
 function holdHelpInit(){if($('#holdDlg').dataset.help)return;$('#holdDlg').dataset.help='1';for(const [id,t] of Object.entries(HOLDHELP)){const inp=$('#'+id),lab=inp?.closest('label');if(!lab)continue;
   const b=document.createElement('button');b.type='button';b.className='ib';b.dataset.info=id;b.setAttribute('aria-label','What does this mean?');b.setAttribute('aria-expanded','false');b.textContent='i';
   const t0=lab.firstChild,row=document.createElement('span'),tx=document.createElement('span');row.className='lt';tx.className='ltx';tx.textContent=t0.nodeType===3?t0.textContent:'';if(t0.nodeType===3)t0.remove();row.append(tx,b);lab.insertBefore(row,lab.firstChild);
@@ -2293,15 +2335,15 @@ function drawAdd(){const A=ADD,d=sheetDlg('adDlg','adT'),sell=A.mode==='sell',H=
   ${sell?(h0&&holdCash(h0)?'':`<div class="ad-lb">Where is the money now?</div><div class="ad-chs">${chip(A.src==='cash','data-adsrc="cash"','Cash in this account')}${chip(A.src==='out','data-adsrc="out"','I took it out')}</div>`)
     :`${A.lines.length<4&&(H.length||multi)?`<button type="button" class="linkbtn" data-admore style="justify-self:start">+ Split across more than one</button>`:''}${cash>0&&!A.lines.some(adCash)?`<div class="ad-lb">Where did the money come from?</div><div class="ad-chs">${chip(A.src==='dep','data-adsrc="dep"','New deposit')}${chip(A.src==='cash','data-adsrc="cash"',`Cash already here (${$m(cash)})`)}</div>`:''}`}
   <div class="ad-box" id="adBox" aria-live="polite" hidden></div><p class="small" id="adErr" role="alert" hidden></p><button type="submit" class="go">Save</button></form></div>`;adCalc()}
-function adCalc(){const A=ADD;if(!A)return;A.lines.forEach((l,i)=>{const u=$(`[data-ad="${i}|units"]`),hint=$(`[data-adhint="${i}"]`);if(!u)return;const fx=adUSD(l)?fxRate():1;
+function adCalc(){const A=ADD;if(!A)return;A.lines.forEach((l,i)=>{const u=$(`[data-ad="${i}|units"]`),hint=$(`[data-adhint="${i}"]`);if(!u)return;const fx=adUSD(l)?l.fx||fxRate():1;
     if(l.auto){l.units=l.px>0&&+l.amt>0?String(Math.round(+l.amt/(l.px*fx)*1e4)/1e4):'';if(document.activeElement!==u)u.value=l.units}
     if(hint)hint.textContent=l.px>0?`worked out at ${adUSD(l)?'US':''}${$c(l.px)}${l.pxd&&l.pxd!==todayStr()?' on '+dLong(l.pxd):''}, change if needed`:l.pick==='new'&&!l.t?'':'type them from your order'});
-  const b=$('#adBox'),R=adRows();if(b){b.hidden=!R.length;b.innerHTML=R.length?`<b>After you save</b>${R.map(([k,f,t])=>`<div class="row"><span>${esc(k)}</span><span>${f!=null?esc(f)+' → ':''}<b>${esc(t)}</b></span></div>`).join('')}`:''}}
+  const b=$('#adBox'),R=adRows();if(b){b.hidden=!R.length;b.innerHTML=R.length?`<b>After you save</b>${R.map(([k,f,t])=>`<div class="row"><span>${esc(k)}</span><span>${f!=null?esc(f)+' → ':''}<b>${esc(t)}</b></span></div>`).join('')}`:'';let g=$('#adGain');const gh=adSaleHTML();if(!g&&gh){g=document.createElement('div');g.id='adGain';g.className='ad-box';b.before(g)}if(g){g.hidden=!gh;g.innerHTML=gh}}}
 /* what the entry will do: used for both the preview and the save */
 function adOps(){const A=ADD,O=[],sell=A.mode==='sell',tot=c2sum(A.lines.map(l=>+l.amt||0));
   for(const l of A.lines){const amt=+l.amt||0,h=adHold(l);if(adCash(l)){O.push({h:h?.id||null,cash:true,u:sell?-amt:amt,c:sell?-amt:amt,amt,t:sell?'out':'in'});continue}
     const u=+l.units||0;if(sell){const all=h&&u>=(+h.units||0)-1e-6;O.push({h:h.id,u:-u,c:all?-hCost(h):-r2(hCost(h)*u/(+h.units||1)),amt,t:'sell'})}
-    else O.push({h:h?.id||null,nw:h?null:l,u,c:h&&!(hCost(h)>0)&&+h.units>0?0:amt,amt,t:'buy'})}
+    else O.push({h:h?.id||null,nw:h?null:l,u,c:h&&!(hCost(h)>0)&&+h.units>0?0:amt,amt,t:'buy',...(adUSD(l)&&l.fx?{fx:l.fx}:{})})}
   if(A.src==='cash'&&!A.lines.some(adCash)){const h=acctCash(A.acct);O.push({h:h?.id||null,cash:true,u:sell?tot:-tot,c:sell?tot:-tot,amt:tot,t:sell?'in':'out'})}
   return O}
 const c2sum=L=>r2(L.reduce((a,x)=>a+x,0));
@@ -2310,13 +2352,22 @@ function adRows(){const A=ADD,tot=c2sum(A.lines.map(l=>+l.amt||0));if(!(tot>0)||
   for(const o of adOps()){const h=o.h?hById(o.h):null,k=o.h||(o.cash?'cash':'new'+o.nw?.t),b=seen[k]||(seen[k]={u:h?(o.cash?(+h.units||+h.cost||0):+h.units||0):0,c:h?hCost(h):0}),nm=h?holdNm(h):o.cash?'Cash':String(o.nw.t).toUpperCase();
     if(o.cash)R.push([nm==='Cash'?`Cash in ${A.acct}`:nm,$m(b.u),$m(Math.max(0,b.u+o.u))]);else{R.push([`${nm} units`,n(b.u),n(b.u+o.u)]);R.push(['What you paid',h&&!(hCost(h)>0)&&+h.units>0?null:$m(b.c),h&&!(hCost(h)>0)&&+h.units>0?'not known yet':$m(b.c+o.c)])}b.u+=o.u;b.c+=o.c}
   const lg=adLogged();if(lg)R.push(['Contributions log',null,`${$m(tot)} ${lg} added`]);return R}
+/* what a sale means for tax, before it is saved */
+function adSaleHTML(){const A=ADD;if(A.mode!=='sell'||adProblem())return '';const o=adOps().find(o=>o.t==='sell');if(!o)return '';const h=hById(o.h),cost=-o.c,row=(a,b,c='')=>`<div class="row"><span>${a}</span><b class="${c}">${b}</b></div>`,k=acctTax(A.acct);
+  if(!(cost>0))return `<b>The gain</b><p class="small" style="margin:4px 0 0">What you paid isn’t known yet, so the gain can’t be worked out. Add it under Fix details first.</p>`;
+  const g=r2(o.amt-cost);let t=`<b>The gain</b>${row('You get',esc($m(o.amt)))}${row('What they cost you',esc($m(cost)))}${row('Gain',esc(sgn(Math.round(g))),g>0?'pos':g<0?'neg':'')}`;
+  if(k==='free')return t+'<p class="small" style="margin:6px 0 0">No tax. It was sold inside a TFSA or FHSA.</p>';if(k==='later')return t+`<p class="small" style="margin:6px 0 0">No tax on the sale. ${/RESP|RDSP/i.test(A.acct)?'Tax can apply when money comes out of the plan.':'It’s taxed later, when you take money out.'}</p>`;
+  const y=A.date.slice(0,4),m=saleRate(A.acct),tk=String(h?.ticker||'').toUpperCase(),others=S.holdings.some(x=>x.id!==h?.id&&!x.sold&&String(x.ticker||'').toUpperCase()===tk&&tk&&acctTax(x.account)==='yes'&&!holdPlan(x));
+  if(g>0)t+=row('Half is taxed',esc($m(g/2)))+(m!=null?row(`Tax, about`,esc($m(g/2*m))):'')+`<p class="small muted" style="margin:6px 0 0">${m!=null?`At ${(m*100).toFixed(1)}%. `:''}Due with the ${y} return. ${salesIn(y).some(x=>x.known&&x.gain<0)?'Losses this year lower it. ':''}</p>`;
+  else if(g<0){const back=S.holdings.some(x=>String(x.ticker||'').toUpperCase()===tk&&tk&&(x.log||[]).some(l=>l.t==='buy'&&dDiffAbs(l.date,A.date)<=30));t+=`<p class="small${back?' rq-n':' muted'}" style="margin:6px 0 0">${back?`<b>You bought ${esc(tk)} within 30 days of this sale.</b> The CRA usually doesn’t count this loss yet.`:'No tax. This loss can lower tax on other gains, unless you buy it back within 30 days.'}</p>`}
+  return t+(others?`<p class="small muted" style="margin:6px 0 0">You hold ${esc(tk)} in another taxable account too. The CRA averages the cost across them, so your exact gain may differ.</p>`:'')}
 function adProblem(){const A=ADD,sell=A.mode==='sell';if(!/^\d{4}-\d\d-\d\d$/.test(A.date)||A.date>todayStr())return 'Pick a date, today or earlier.';
   for(const l of A.lines){const h=adHold(l);if(!(+l.amt>0))return 'Type the amount.';if(l.pick==='new'&&!l.t.trim())return 'Type the name or ticker of what you bought.';if(!adCash(l)&&!(+l.units>0))return `Type how many units you ${sell?'sold':'bought'}.`;
     if(sell&&!adCash(l)&&+l.units>(+h?.units||0)+1e-6)return `You have ${(+h.units).toLocaleString('en-CA',{maximumFractionDigits:4})} units. Sell that many or fewer.`;
     if(sell&&adCash(l)&&+l.amt>cashIn(A.acct)+.005)return `There is ${$c(cashIn(A.acct))} in cash. Take out that much or less.`}
   if(!sell&&A.src==='cash'&&!A.lines.some(adCash)&&c2sum(A.lines.map(l=>+l.amt||0))>cashIn(A.acct)+.005)return `${A.acct} has ${$c(cashIn(A.acct))} in cash. Choose New deposit, or lower the amount.`;return ''}
 /* the price on the day it was bought: today's price for today, that day's close for an earlier date */
-async function adPrice(i){const A=ADD,l=A?.lines[i];if(!l||adCash(l))return;const h=adHold(l),t=h?h.ticker:l.t.trim().toUpperCase(),m=h?h.market||'TSX':l.m,set=(p,d)=>{if(ADD===A&&A.lines[i]===l){l.px=+p||0;l.pxd=d||'';adCalc()}};
+async function adPrice(i){const A=ADD,l=A?.lines[i];if(!l||adCash(l))return;if(adUSD(l)){l.fx=null;const day=A.date;fxOn(day).then(v=>{if(ADD===A&&A.lines[i]===l&&A.date===day){l.fx=v;adCalc()}})}else l.fx=null;const h=adHold(l),t=h?h.ticker:l.t.trim().toUpperCase(),m=h?h.market||'TSX':l.m,set=(p,d)=>{if(ADD===A&&A.lines[i]===l){l.px=+p||0;l.pxd=d||'';adCalc()}};
   if(h&&A.date>=(h.priceAsOf||todayStr())){set(h.price,h.priceAsOf||todayStr());return}if(h)set(h.price,h.priceAsOf);else set(0);
   if(!t||t.length<2||m==='Other'||!window.OMP?.daily)return;const k=t+'|'+m,dt=A.date;try{const C=ADDPX[k]||(ADDPX[k]=(await OMP.daily(t,m))?.closes||[]),hit=[...C].filter(x=>x.d<=dt&&dDiffAbs(x.d,dt)<=7).sort((a,b)=>a.d<b.d?1:-1)[0];if(hit&&A.date===dt)set(hit.c,hit.d)}catch(e){}}
 const dDiffAbs=(a,b)=>Math.abs(Date.parse(a)-Date.parse(b))/864e5;
@@ -2326,13 +2377,14 @@ async function txApply(tx,ops,date,acct){const before={},W={},at=Date.now();
   for(const o of ops){let id=o.h;if(!id){const k=o.cash?'cash':'n:'+String(o.nw.t).toUpperCase().trim();id=Object.keys(W).find(x=>W[x].__k===k);if(!id){id=uid();const l=o.nw,fx=l&&l.m==='US'?fxRate():1;before[id]=null;
         W[id]={__k:k,madeBy:tx,account:acct,log:[],units:0,cost:0,...(o.cash?{ticker:'',market:'TSX',cls:'Cash / GIC / HISA',price:0}:{ticker:String(l.t).toUpperCase().trim(),market:l.m,cls:l.c,price:l.px>0?l.px:r2(o.amt/o.u/fx),priceAsOf:l.pxd||date,currency:l.m==='US'?'USD':'CAD',...(l.nm?{name:l.nm}:{})})}}}
     else if(!W[id]){const {id:_i,...d}=hById(id);before[id]=d;W[id]={...d,log:[...(d.log||[])]};if(o.cash)W[id].units=+d.units||+d.cost||0}
-    const w=W[id];w.units=r6(Math.max(0,(+w.units||0)+o.u));w.cost=r2(Math.max(0,(+w.cost||0)+o.c));if(!w.units)w.cost=0;w.log.push({tx,at,date,t:o.t,u:r6(o.u),c:r2(o.c),amt:r2(o.amt)});if(!o.cash){w.sold=!w.units;w.paid=null}}
-  for(const [id,{__k,...w}] of Object.entries(W)){if(before[id])await write('holdings/'+id,{units:w.units,cost:w.cost,log:w.log,...(w.sold!==undefined?{sold:w.sold}:{}),...(w.paid===null?{paid:null}:{})},true);else await write('holdings/'+id,w)}
+    const w=W[id];if(!o.cash&&hCur(w)==='USD'){/* the average rate paid, kept in step with the cost */const u0=+w.cost>0?hUsd(w):0,c1=r2(Math.max(0,(+w.cost||0)+o.c));if(o.t==='buy'){const u1=u0==null||!o.fx||!(o.c>0)?null:u0+o.c/o.fx;w.fx=u1?c1/u1:null}else if(u0==null)w.fx=null;w.fxCost=w.fx?c1:null}
+    w.units=r6(Math.max(0,(+w.units||0)+o.u));w.cost=r2(Math.max(0,(+w.cost||0)+o.c));if(!w.units)w.cost=0;w.log.push({tx,at,date,t:o.t,u:r6(o.u),c:r2(o.c),amt:r2(o.amt),...(o.fx?{fx:o.fx}:{})});if(!o.cash){w.sold=!w.units;w.paid=null}}
+  for(const [id,{__k,...w}] of Object.entries(W)){if(before[id])await write('holdings/'+id,{units:w.units,cost:w.cost,log:w.log,...(w.sold!==undefined?{sold:w.sold}:{}),...(w.paid===null?{paid:null}:{}),...(w.fxCost!==undefined?{fx:w.fx??null,fxCost:w.fxCost??null}:{})},true);else await write('holdings/'+id,w)}
   return before}
 /* take an entry's effect back out of the holdings */
 async function txRemove(tx){const before={};let kept=0;for(const h of txHolds(tx)){const {id,...d}=h,L=(d.log||[]).filter(l=>l.tx===tx),rest=(d.log||[]).filter(l=>l.tx!==tx),mine=L.filter(l=>l.at>(+d.setAt||0));before[id]=d;if(mine.length<L.length)kept++;
     const u=r6(Math.max(0,(holdCash(h)?+d.units||+d.cost||0:+d.units||0)-mine.reduce((a,l)=>a+l.u,0))),c=r2(Math.max(0,(+d.cost||0)-mine.reduce((a,l)=>a+l.c,0)));
-    if(!u&&d.madeBy===tx&&!rest.length)await db.doc('holdings/'+id).delete();else await write('holdings/'+id,{units:u,cost:u?c:0,log:rest,...(holdCash(h)?{}:{sold:!u})},true)}
+    if(!u&&d.madeBy===tx&&!rest.length)await db.doc('holdings/'+id).delete();else await write('holdings/'+id,{units:u,cost:u?c:0,log:rest,...(holdCash(h)?{}:{sold:!u}),...(hUsd(h)!=null&&u&&mine.every(l=>l.t!=='buy'||l.fx)?(()=>{const usd=hUsd(h)-mine.reduce((a,l)=>a+l.c/(l.t==='buy'?l.fx:h.fx),0);return usd>0?{fx:c/usd,fxCost:c}:{fx:null,fxCost:null}})():'fx'in d?{fx:null,fxCost:null}:{})},true)}
   return {before,kept}}
 const txRestore=async b=>{for(const [id,d] of Object.entries(b)){if(d)await write('holdings/'+id,d);else await db.doc('holdings/'+id).delete()}setTimeout(snapValue,400)};
 /* an account with nothing logged counts what its holdings cost as money put in. Its first log entry would replace that, so
@@ -2349,11 +2401,33 @@ async function saveAdd(){if(ADBUSY||!ADD)return;const A=ADD,p=adProblem(),er=$('
 function openHoldView(h){const d=sheetDlg('hvDlg','hvT'),cs=holdCash(h),v=hVal(h),mine=holdMine(h),g=v-mine,L=[...(h.log||[])].sort((a,b)=>a.date===b.date?b.at-a.at:a.date<b.date?1:-1),n=x=>Math.abs(+x||0).toLocaleString('en-CA',{maximumFractionDigits:4}),base=r2(hCost(h)-L.reduce((a,l)=>a+(l.at>(+h.setAt||0)?l.c:0),0)),W={buy:'Bought',sell:'Sold',in:'Added',out:'Taken out'};
   d.innerHTML=`<div class="dlg"><div class="row" style="flex-wrap:nowrap"><h2 id="hvT">${esc(holdNm(h))} <span class="small muted">in ${esc(h.account||'')}</span></h2><button type="button" class="linkbtn" data-hvx>Close</button></div>
    <div class="row" style="margin-top:8px;align-items:baseline"><span class="num hv-v">${esc($m(v))}</span>${!cs&&mine>0&&!(hCost(h)-mine>.5)?`<b class="${g>=0?'pos':'neg'}">${esc(sgn(Math.round(g)))} since you bought</b>`:''}</div>
-   <p class="small muted" style="margin:0">${cs?'Cash in this account':`${n(h.units)} units × ${hCur(h)==='USD'?'US':''}${esc($c(+h.price||0))} · ${mine>0?`you paid ${esc($m(mine))}`:'what you paid isn\'t known yet'}`}</p>${cs?'':`<p class="small muted" style="margin:2px 0 0">${[mine>0&&+h.units>0&&!(hCost(h)-mine>.5)?`Average ${$c(hCost(h)/(+h.units)/(hCur(h)==='USD'?fxRate():1))} a unit`:'',hCost(h)-mine>.5?`Your employer paid ${$m(hCost(h)-mine)}. ${Math.abs(v-hCost(h))<.5?'No market change yet':`The market did ${sgn(Math.round(v-hCost(h)))}`}`:'',Math.abs(hDay(h))>=.5?`${sgn(Math.round(hDay(h)))} ${h.priceAsOf===todayStr()||!h.priceAsOf?'today':'on '+dShort(h.priceAsOf)}`:'',h.priceAsOf?`Price from ${dLong(h.priceAsOf)}`:'',(()=>{const e=eqShare(h);return e.p!=null&&/^(All-in-one|Target|Other)/.test(clsOf(h))?`${e.est?'About ':''}${e.p}% stocks`:''})()].filter(Boolean).map(esc).join(' · ')}</p>`}
+   <p class="small muted" style="margin:0">${cs?'Cash in this account':`${n(h.units)} units × ${hCur(h)==='USD'?'US':''}${esc($c(+h.price||0))} · ${mine>0?`you paid ${esc($m(mine))}`:'what you paid isn\'t known yet'}`}</p>${cs?'':`<p class="small muted" style="margin:2px 0 0">${[mine>0&&+h.units>0&&!(hCost(h)-mine>.5)?`Average ${hCur(h)==='USD'?'US':''}${$c(hCost(h)/(+h.units)/(hCur(h)==='USD'?(hUsd(h)!=null?+h.fx:fxRate()):1))} a unit`:'',hCost(h)-mine>.5?`Your employer paid ${$m(hCost(h)-mine)}. ${Math.abs(v-hCost(h))<.5?'No market change yet':`The market did ${sgn(Math.round(v-hCost(h)))}`}`:'',Math.abs(hDay(h))>=.5?`${sgn(Math.round(hDay(h)))} ${h.priceAsOf===todayStr()||!h.priceAsOf?'today':'on '+dShort(h.priceAsOf)}`:'',h.priceAsOf?`Price from ${dLong(h.priceAsOf)}`:'',(()=>{const e=eqShare(h);return e.p!=null&&/^(All-in-one|Target|Other)/.test(clsOf(h))?`${e.est?'About ':''}${e.p}% stocks`:''})()].filter(Boolean).map(esc).join(' · ')}</p>`}
+   ${(()=>{const x=hSplit(h),us=hCur(h)==='USD'&&!cs&&!h.pension&&!holdPlan(h)&&hCost(h)>0,gn=t=>`<b class="num ${t>=.5?'pos':t<=-.5?'neg':''}">${esc(sgn(Math.round(t)))}</b>`;if(!us)return '';const rt=S.canWrite===false?'':`<button type="button" class="hv-l hv-b" data-hvfx="${esc(h.id)}"><span><b>${x?`Bought at ${(+x.fx).toFixed(2)}`:'Add the exchange rate when you bought'}</b><span class="small muted">${x?'Canadian dollars for one US dollar. Tap to change':'Shows how much came from the shares and how much from the US dollar'}</span></span><span aria-hidden="true">›</span></button>`;
+      return x?`<h3 class="hv-h">Where the gain came from</h3><div class="hv-l"><span><b>Share price</b><span class="small muted">US${esc($c(x.paid/(+h.units)))} to US${esc($c(+h.price))}</span></span>${gn(x.share)}</div><div class="hv-l"><span><b>Exchange rate</b><span class="small muted">${(+x.fx).toFixed(2)} to ${fxRate().toFixed(2)}</span></span>${gn(x.rate)}</div>${rt}`:rt})()}
    ${h.pension?'<p class="small" style="margin:12px 0 0">This updates when you upload a pension statement.</p>':S.canWrite===false?'':`<div class="ad-2" style="margin-top:14px"><button type="button" class="go" data-hvbuy="${esc(h.id)}">${cs?'Add cash':'Bought more'}</button><button type="button" class="ghost" data-hvsell="${esc(h.id)}">${cs?'Take some out':'Sold some'}</button></div>`}
    ${L.length?`<h3 class="hv-h">History</h3>${L.slice(0,12).map(l=>`<div class="hv-l"><span><b>${W[l.t]||'Changed'}${cs?'':` ${n(l.u)} units`}</b><span class="small muted">${esc(dLong(l.date))}</span></span><span class="num">${esc($c(l.amt))}<button type="button" class="linkbtn" data-txrm="${esc(l.tx)}" aria-label="Remove this entry from ${esc(dLong(l.date))}">Remove</button></span></div>`).join('')}${base>0?`<div class="hv-l"><span>${h.setAt?'From your last statement or edit':'Before that'}</span><span class="num">${esc($c(base))}</span></div>`:''}`:''}
    <button type="button" class="hv-l hv-b" data-hvfix="${esc(h.id)}"><span><b>Fix details</b><span class="small muted">Account, type, units, what you paid, or delete it</span></span><span aria-hidden="true">›</span></button></div>`;
   if(!d.open)d.showModal()}
+function openHoldFx(h){const x=hUsd(h)!=null?+h.fx:'';openFs({title:`When you bought ${holdNm(h)}`,sub:'The average, if you bought more than once.',back:`[data-hedit="${h.id}"]`,fields:[{k:'date',l:'Date',t:'date',v:h.boughtOn||''},{k:'fx',l:'Exchange rate that day',t:'num',min:0,v:x?x.toFixed(4):'',ph:'looked up from the date',h:'Canadian dollars for one US dollar, like 1.3650. Leave it blank to look it up.'}],
+    box:v=>{const k=+v.fx;if(!(k>.5&&k<3))return '';const y=hSplit({...h,fx:k,fxCost:hCost(h)});return y?`<div class="row"><span>Share price</span><b>${esc(sgn(Math.round(y.share)))}</b></div><div class="row"><span>Exchange rate</span><b>${esc(sgn(Math.round(y.rate)))}</b></div>`:''},
+    save:async v=>{let k=+v.fx||0;if(!k){if(!v.date)return 'Pick the date, or type the rate.';if(v.date>todayStr())return 'Pick a date, today or earlier.';k=await fxOn(v.date);if(!k)return 'The rate for that day could not be looked up. Type it in: it is on your order or statement.'}if(!(k>.5&&k<3))return 'That does not look like a US dollar rate. It is usually between 1.00 and 1.60.';
+      await write('holdings/'+h.id,{fx:k,fxCost:hCost(h),boughtOn:v.date||null},true);toast(`Saved at ${k.toFixed(4)}`);const n=hById(h.id);if(n)setTimeout(()=>openHoldView(n),120)}})}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-hvfx]');if(b){const h=hById(b.dataset.hvfx);$('#hvDlg')?.close();if(h)openHoldFx(h)}});
+/* ---------- selling: the gain, the tax on it, and the year's list for the tax return ---------- */
+const acctTax=a=>/TFSA|FHSA/i.test(a||'')?'free':/RRSP|RRIF|LIRA|\bLIF\b|DPSP|\bRPP\b|pension|RESP|RDSP/i.test(a||'')?'later':'yes';
+const saleRate=a=>{if(CORP)return rv('corp.aii');const o=acctOwner(a);try{const c=engCfg(),w=PK().includes(o)?[o]:PK(),L=w.map(p=>engMarg(c,p)).filter(x=>x!=null);return L.length?L.reduce((x,y)=>x+y,0)/L.length:null}catch(e){return null}};
+/* every sale in a taxable account in one year. A loss is held back when the same investment was bought within 30 days either side, in any account here */
+function salesIn(y){const out=[],buys={};for(const h of S.holdings||[])for(const l of h.log||[])if(l.t==='buy')(buys[String(h.ticker||'').toUpperCase()]=buys[String(h.ticker||'').toUpperCase()]||[]).push(l);
+  for(const h of S.holdings||[]){if(isCashH(h)||holdPlan(h)||h.pension||acctTax(h.account)!=='yes')continue;for(const l of h.log||[]){if(l.t!=='sell'||!String(l.date||'').startsWith(String(y)))continue;const cost=-(+l.c||0),known=cost>0,gain=known?r2(l.amt-cost):null,tk=String(h.ticker||'').toUpperCase(),wash=known&&gain<0&&(buys[tk]||[]).some(b=>b.tx!==l.tx&&dDiffAbs(b.date,l.date)<=30);
+      out.push({h,date:l.date,units:Math.abs(+l.u||0),got:+l.amt||0,cost,gain,known,wash,nm:holdNm(h),acct:h.account})}}
+  return out.sort((a,b)=>a.date<b.date?-1:1)}
+const saleSum=L=>L.reduce((a,x)=>a+(x.known&&!x.wash?x.gain:0),0);
+function salesText(y,L){return [`Investments sold in ${y}`,...L.map(x=>`${x.date}\t${x.nm}\t${x.units.toLocaleString('en-CA',{maximumFractionDigits:4})} units\t${x.acct}\tgot ${$c(x.got)}\tcost ${x.known?$c(x.cost):'not known'}\tgain ${x.known?(x.gain<0?'-':'')+$c(Math.abs(x.gain)):'not known'}${x.wash?'\t(bought again within 30 days: loss may not count)':''}`),`Net gain\t${saleSum(L)<0?'-':''}${$c(Math.abs(saleSum(L)))}`].join('\n')}
+function salesHTML(y){const L=salesIn(y);if(!L.length)return '';const t=saleSum(L),g=v=>`<b class="num ${v>0?'pos':v<0?'neg':''}">${esc(sgn(Math.round(v)))}</b>`;
+  return `<h3 class="fl-h" style="border-top:0">Investments sold in ${y}</h3>${L.map(x=>`<div class="fl-r"><span><b>${esc(x.nm)}, ${esc(x.units.toLocaleString('en-CA',{maximumFractionDigits:2}))} units</b><span class="small muted">${esc(dLong(x.date))} · ${esc(x.acct)}${x.wash?'. Bought again within 30 days, so this loss usually doesn’t count yet':''}</span></span>${x.known?g(x.gain):'<span class="small muted">Cost not known</span>'}</div>`).join('')}
+   <div class="fl-r al-s"><span><b>Net gain</b><span class="small muted">${t>0?`Half of it, ${esc($m(t/2))}, is taxed`:t<0?'A net loss can lower gains from the last 3 years or any later year':'Nothing to tax'}</span></span>${g(t)}</div><button type="button" class="fl-r fl-add" data-salecopy="${y}"><span><b>Copy the list for my accountant</b></span></button>`}
+function renderSales(){const el=$('#salesFacts');if(!el)return;const y=new Date().getFullYear(),h=[y,y-1].map(salesHTML).join('');el.hidden=!h;if(el.innerHTML!==h)el.innerHTML=h}
+document.addEventListener('click',async e=>{const b=e.target.closest?.('[data-salecopy]');if(!b)return;const y=b.dataset.salecopy;try{await navigator.clipboard.writeText(salesText(y,salesIn(y)));toast('Copied. Paste it into an email')}catch(x){toast('Could not copy. Select the list and copy it by hand')}});
 /* one line of the log */
 let ENT=null;
 function openEntry(c){ENT=c||null;const d=sheetDlg('enDlg','enT'),lk=c?txHolds(c.id):[],kept=lk.length&&lk.every(h=>(h.log||[]).filter(l=>l.tx===c.id).every(l=>l.at<=(+h.setAt||0))),A=[...new Set([...addAccts(),...(c?[c.account]:[])])],wd=c?.kind==='withdrawal';
@@ -3443,8 +3517,59 @@ function fhsaRow(k){const g=S.goals.find(x=>x.id===fhsaId(k)),Y=todayStr().slice
 function goalsHTML(){const L=goalOrder().filter(g=>!isFhsaGoal(g)),rows=CORP?'':PK().map(fhsaRow).join(''),Y=todayStr().slice(0,4),room=rows?`<div class="gl-room"><b>FHSA room used in ${Y}</b>${rows}</div>`:'';
   const one=g=>{const v=goalNow(g),t=+g.target||0,home=g.id==='house'&&!CORP,H=home?homeParts():null,by=goalBy(g),col=GCOL[g.id]||'#e08a00';
     return `<div class="gl"><button type="button" class="gl-b" data-goal="${esc(g.id)}"><span class="gl-t"><b>${esc(goalTitle(g))}</b><span class="go-c" aria-hidden="true">›</span></span><span class="gl-t"><span><b class="num${home?' gl-n':''}">${esc($m(v))}</b> <span class="muted">of ${t>0?esc($m(t)):'no target yet'}</span></span><span class="small muted">${t>0?esc(goalPct(v,t)):''}${by?`${t>0?' · ':''}${esc(by)}`:''}</span></span>${goalBar(home?[[H.fhsa,FHC],[H.other,GCOL.house]]:[[v,col]],t)}
-     ${home&&H.fh.length?`<span class="small muted gl-k"><span><i style="background:${FHC}"></i>FHSAs ${esc($m(H.fhsa))}</span><span><i style="background:${GCOL.house}"></i>Other savings ${esc($m(H.other))}</span></span>`:''}</button>${home?room:''}</div>`};
+     ${home&&H.fh.length?`<span class="small muted gl-k"><span><i style="background:${FHC}"></i>FHSAs ${esc($m(H.fhsa))}</span><span><i style="background:${GCOL.house}"></i>Other savings ${esc($m(H.other))}</span></span>`:''}</button>${home?`<button type="button" class="gl-r gl-hm" data-homeplan><span><b>${S.settings?.home?.price?`For a ${esc($m(S.settings.home.price))} home`:SOLO()?'What can I buy?':'What can we buy?'}</b><span class="small muted">Cash you need, and the cost each month</span></span><span class="go-c" aria-hidden="true">›</span></button>${room}`:''}</div>`};
   const has=L.some(g=>g.id==='house');return (!has&&room?`<div class="gl">${room}</div>`:'')+L.map(one).join('')||'<p class="muted">No goals yet.</p>'}
+/* ---------- buying a home: price, cash needed, monthly cost and the two tests a lender uses (Ontario resale home) ----------
+   Sources: CMHC premium table and CMHC Purchase (minimum down payment, 39%/44%, the higher of rate + 2% or 5.25%), Ontario and
+   City of Toronto land transfer tax with first-time buyer refunds of $4,000 and $4,475, Ontario's 8% sales tax on the premium. */
+const HOME={ltt:[[55000,.005],[250000,.01],[400000,.015],[2000000,.02],[Infinity,.025]],refOn:4000,refTo:4475,pst:.08,gds:.39,tds:.44,floor:5.25,insMax:1500000,max:2500000};
+const homeMinDown=p=>p>=HOME.insMax?p*.2:Math.min(p,500000)*.05+Math.max(0,p-500000)*.1;
+const homeLtt=p=>bracketTax(p,HOME.ltt);
+/* Canadian fixed mortgages compound twice a year */
+const homePay=(L,rate,years)=>{if(!(L>0))return 0;const i=Math.pow(1+rate/200,1/6)-1,n=years*12;return i>0?L*i/(1-Math.pow(1+i,-n)):L/n};
+function homeCalc(x){const p=+x.price||0,down=Math.min(p,+x.down||0),loan=p-down,q=p?down/p:1,min=homeMinDown(p),ins=loan>0&&q<.2-1e-9,okIns=!ins||p<HOME.insMax,
+    prem=ins&&okIns?loan*((q>=.15-1e-9?.028:q>=.1-1e-9?.031:.04)+(+x.years>25?.002:0)):0,M=loan+prem,pay=homePay(M,+x.rate||0,+x.years||25),qr=Math.max((+x.rate||0)+2,HOME.floor),test=homePay(M,qr,+x.years||25),
+    tax=p*(+x.taxPct||0)/1200,heat=+x.heat||0,condo=+x.condo||0,on=homeLtt(p),to=x.toronto?on:0,refOn=x.first?Math.min(on,HOME.refOn):0,refTo=x.first?Math.min(to,HOME.refTo):0,pst=prem*HOME.pst,close=+x.close||0,
+    inc=(+x.gross||0)/12,home=test+tax+heat+condo/2,g=inc>0?home/inc:null,t=inc>0?(home+(+x.debts||0))/inc:null;
+  return {p,down,loan,min,ins,prem,M,pay,qr,tax,heat,condo,on,to,refOn,refTo,pst,close,cash:down+on-refOn+to-refTo+pst+close,month:pay+tax+heat+condo,g,t,inc,
+    downOk:down>=min-1,yearsOk:!ins||+x.years<=25||!!x.first,incOk:g!=null&&g<=HOME.gds+1e-9&&t<=HOME.tds+1e-9}}
+/* the highest price with the same down payment that still passes */
+function homeMax(x){const ok=p=>{const c=homeCalc({...x,price:p});return c.downOk&&c.yearsOk&&c.incOk};let lo=0,hi=HOME.max;if(!ok(50000))return 0;if(ok(hi))return hi;for(let i=0;i<40;i++){const m=(lo+hi)/2;ok(m)?lo=m:hi=m}return Math.floor(lo/5000)*5000}
+/* what lenders count for other debts: the payments on file, and at least 3% of a card's balance */
+const homeDebts=()=>S.debts.filter(d=>(+d.balance||0)>0).reduce((a,d)=>a+(d.kind==='card'?Math.max(moPay(d),(+d.balance||0)*.03):moPay(d)),0);
+const homeRent=()=>{const f=(S.settings?.fixed||[]).find(f=>/\brent\b/i.test(f.name||'')&&!/car|storage|parking/i.test(f.name||''));return f?+f.amount||0:null};
+function homeCfg(){const st=S.settings?.home||{},have=homeParts().total,d={toronto:true,first:true,rate:4.5,years:25,taxPct:.77,heat:100,condo:0,close:3500,...st},base={...d,gross:PK().reduce((a,w)=>a+grossFor(w).g,0),debts:homeDebts()};
+  if(!(+d.down>0))base.down=Math.max(40000,Math.round(have/5000)*5000);if(!(+d.price>0)){const m=homeMax(base);base.price=Math.max(200000,Math.min(m||500000,650000))}return base}
+/* when the cash is ready, on the plan as it is now */
+function homeReady(cash){const k=S.goals,g=k.find(x=>x.id==='house');S.goals=g?k.map(x=>x===g?{...x,target:cash}:x):[...k,{id:'house',current:0,target:cash}];try{return forecast(currentAmounts(),curMethod()).home}finally{S.goals=k}}
+let HMOPEN=new Set();document.addEventListener('toggle',e=>{const k=e.target.dataset?.hm;if(k)e.target.open?HMOPEN.add(k):HMOPEN.delete(k)},true);
+function homeBox(x){const c=homeCalc(x),m=$m,E=v=>esc(m(Math.round(v))),row=(a,b,s='',cl='')=>`<div class="fl-r ${cl}"><span>${a}${s?`<span class="small muted">${s}</span>`:''}</span><span class="fl-v">${b}</span></div>`;
+  const mx=homeMax(x),H=homeParts(),have=H.total,left=Math.max(0,c.cash-have),mo=currentAmounts().house,rd=left>0?homeReady(c.cash):0,rent=homeRent(),b=budgetNums();
+  let v,s,k='';if(!(c.inc>0)){v='Add your pay to get an answer';s='A lender compares the cost with what you earn before tax. Add take-home pay or a T4.';k='w'}
+  else if(!c.downOk){v='The down payment is too small';s=`At this price the least allowed is ${E(c.min)}.`;k='w'}
+  else if(!c.yearsOk){v='30 years isn’t allowed here';s='With less than 20% down, 30 years is only for first-time buyers. Choose 25.';k='w'}
+  else if(!c.incOk){v='A lender would likely say no';s=mx?`With ${E(c.down)} down, the highest price they would likely allow is about ${E(mx)}.`:'Your other debts use up what a lender allows. Paying them down comes first.';k='w'}
+  else{v='A lender would likely say yes';s=`With ${E(c.down)} down, the highest price they would likely allow is about ${E(mx)}.`}
+  const pct=x=>Math.round(x*100)+'%',det=(id,t,val,sub,body)=>`<details class="fl hbp-d" data-hm="${id}"${HMOPEN.has(id)?' open':''}><summary><span><b>${t}</b><span class="small muted">${sub}</span></span><b class="num">${val}</b></summary>${body}</details>`,
+    meter=(l,a,cap)=>`<div class="hbp-m"><div class="row"><span>${l}</span><span><b>${pct(a)}</b> <span class="small muted">of ${pct(cap)} allowed</span></span></div><div class="meter" style="height:8px"><i style="width:${Math.min(100,a/cap*100)}%;background:${a<=cap+1e-9?'#3fbf5f':'#ff5d73'}"></i></div></div>`;
+  const spare=Math.round(b.income-b.fixed-b.debt-(b.useLimits?b.limits:baseSpend())),extra=c.month-(rent||0),after=spare-extra,c50=homeCalc({...x,price:Math.max(50000,x.price-50000)}),loc=S.debts.some(d=>d.kind==='loc'&&(+d.balance||0)>0);
+  return `<div class="hbp-v ${k}"><b>${v}</b><br>${s}</div>
+   ${det('cash','Cash you need',E(c.cash),`You have ${E(have)}`,row('Down payment',E(c.down),`${(c.down/c.p*100).toFixed(1).replace(/\.0$/,'')}%. The least allowed is ${E(c.min)}`)+row('Ontario land transfer tax',E(c.on-c.refOn),c.refOn?`${E(c.on)} less ${E(c.refOn)} for a first home`:'')+(x.toronto?row('Toronto land transfer tax',E(c.to-c.refTo),c.refTo?`${E(c.to)} less ${E(c.refTo)} for a first home`:'Toronto charges its own as well'):'')+(c.prem?row('Tax on mortgage insurance',E(c.pst),`Paid in cash. The ${E(c.prem)} of insurance joins the mortgage`):'')+row('Lawyer, inspection, title',E(c.close),'A guess. Change it when you have quotes')
+      +row('<b>Total</b>',`<b>${E(c.cash)}</b>`,'','hbp-t')+(H.fhsa>0?row('Your FHSAs','−'+E(H.fhsa)):'')+row(H.fhsa>0?'Other home savings':'Home savings',(H.other>0?'−':'')+E(H.other))+row('<b>Still to save</b>',`<b>${E(left)}</b>`,'','hbp-t')+'<p class="small muted hbp-n">Moving costs and furniture aren’t in here. Keep your emergency fund separate. A new-build home also has HST.</p>')}
+   ${det('month','Cost each month',E(c.month),rent?`${E(Math.abs(extra))} ${extra>=0?'more':'less'} than your rent`:'Mortgage, tax and heating',row('Mortgage',E(c.pay),`${E(c.M)} at ${x.rate}%${c.prem?', with insurance':''}`)+row('Property tax',E(c.tax),`About ${x.taxPct}% of the price`)+row('Heating',E(c.heat))+(c.condo?row('Condo fees',E(c.condo)):'')
+      +(c.g!=null?`<div class="hbp-n"><b>The lender’s tests</b><p class="small muted" style="margin:2px 0 8px">They check you could still pay if your rate were ${c.qr}%.</p>${meter('Home costs',c.g,HOME.gds)}${meter('Home and other debts',c.t,HOME.tds)}${loc?'<p class="small muted" style="margin:6px 0 0">Many lenders count more than your real payment on a line of credit, so yours may say less.</p>':''}</div>`:'')
+      +(b.income>0?`<div class="hbp-n"><b>In your own budget</b></div>`+row('Left after bills and spending now',(spare<0?'−':'')+E(Math.abs(spare)))+row(rent?'Extra for the home':'Cost of the home','−'+E(Math.max(0,extra)))+row('<b>Left after buying</b>',`<b class="${after<0?'neg':''}">${after<0?'−':''}${E(Math.abs(after))}</b>`,'a month, for repairs and savings','hbp-t')+(after<800&&c.incOk?`<p class="rq-n hbp-w"><b>A lender’s yes isn’t the same as comfortable.</b> At ${E(c50.p)} you would have ${spare-(c50.month-(rent||0))<0?'−':''}${E(Math.abs(spare-(c50.month-(rent||0))))}.</p>`:''):''))}
+   <div class="fl hbp-r">${row('<b>Cash ready by</b>',`<b>${left<=0?'Now':rd==null?'Not within 8 years':esc(addMonths(rd))}</b>`,left<=0?'You have enough':`At ${E(mo)} a month, plus what frees up as debts end`)}</div>`}
+function openHome(){const c=homeCfg(),g=S.goals.find(x=>x.id==='house'),was={home:S.settings?.home||null,target:g?.target};
+  const mk=v=>({...c,...v,price:+v.price||0,down:+v.down||0,rate:+v.rate||0,years:+v.years||25,taxPct:+v.taxPct||0,heat:+v.heat||0,condo:+v.condo||0,close:+v.close||0});
+  openFs({title:'Buying a home',sub:'Try a price. An estimate, not a mortgage approval.',back:'[data-homeplan]',saveL:v=>`Make ${$m(Math.round(homeCalc(mk(v)).cash))} my goal`,
+    fields:[{k:'price',l:'Home price',t:'range',min:200000,max:HOME.max,step:5000,v:c.price,fmt:$m},{k:'down',l:'Down payment',t:'money',min:0,v:c.down},{k:'rate',l:'Mortgage rate, %',t:'num',min:0,v:c.rate,h:'Type in one you’ve been offered.'},
+      {k:'toronto',l:'In the City of Toronto',h:'Toronto has its own land transfer tax',t:'check',v:!!c.toronto,more:true},{k:'first',l:'First home for you both',h:'Both of you: citizens or permanent residents who never owned a home',t:'check',v:!!c.first,more:true},{k:'years',l:'Paid over',t:'sel',v:String(c.years),opts:[['25','25 years'],['30','30 years'],['20','20 years'],['15','15 years']],more:true},
+      {k:'taxPct',l:'Property tax, % of the price a year',t:'num',min:0,v:c.taxPct,h:'Toronto is about 0.77%. Many other cities are about 1%.',more:true},{k:'heat',l:'Heating a month',t:'money',min:0,v:c.heat,more:true},{k:'condo',l:'Condo fees a month',t:'money',min:0,v:c.condo,more:true},{k:'close',l:'Lawyer, inspection, title',t:'money',min:0,v:c.close,more:true}].map(f=>SOLO()&&f.k==='first'?{...f,l:'This is my first home',h:'You are a citizen or permanent resident who never owned a home'}:f),
+    box:v=>homeBox(mk(v)),
+    save:async v=>{const x=mk(v),k=homeCalc(x);if(!k.downOk)return `The down payment has to be at least ${$m(Math.round(k.min))} at this price.`;const {gross,debts,...keep}=x,t=Math.round(k.cash);await write('app/settings',{home:keep},true);await write('goals/house',{...(g?{}:{name:'Home fund',current:0,kind:'house'}),target:t},!!g);logEntry(`set the home goal to ${$m(t)}`).catch(()=>{});
+      offerUndo(`Home goal is now ${$m(t)}`,async()=>{await write('app/settings',{home:was.home},true);if(g)await write('goals/house',{target:was.target??0},true);else await db.doc('goals/house').delete()})}})}
+document.addEventListener('click',e=>{if(e.target.closest?.('[data-homeplan]')){$('#gsDlg')?.close();openHome()}});
 let GOALED=null;
 function openGoal(ref){const fk=ref.startsWith('fhsa:')?ref.slice(5):null,g=S.goals.find(x=>x.id===(fk?fhsaId(fk):ref));if(ref==='retire'&&!CORP){goTo('#retirement');return}if(!g&&!fk)return;GOALED={ref,fk,id:fk?fhsaId(fk):ref};
   let d=$('#gsDlg');if(!d){d=document.createElement('dialog');d.id='gsDlg';d.className='sheet';d.setAttribute('aria-labelledby','gsT');document.body.append(d)}
@@ -3457,7 +3582,7 @@ function openGoal(ref){const fk=ref.startsWith('fhsa:')?ref.slice(5):null,g=S.go
   }else{const home=g.id==='house'&&!CORP,H=home?homeParts():null,v=goalNow(g),t=+g.target||0,link=S.accounts.filter(a=>a.linkGoal===g.id);title=esc(goalTitle(g));sub=t>0?`${esc($m(v))} of ${esc($m(t))}${v<t?` · ${esc($m(t-v))} to go`:' · Reached'}`:`${esc($m(v))} saved`;const yr=(String(g.due||'').match(/20\d\d/)||[])[0]||'';
     body=`${home?H.fh.map(x=>ln(x.k?`${esc(pposs(x.k))} FHSA`:'FHSA',x.held?'From your holdings, at today’s value':x.value>0?'What was put in. Add it to Holdings to see its value':'Nothing in holdings yet',esc($m(x.value)))).join(''):''}
     ${link.length?ln(home?'Other savings':'Saved so far',`From ${link.map(a=>esc(a.name)).join(', ')}`,esc($m(+g.current||0))):inp('gsCur',home&&H.fh.length?'Other savings':'Saved so far',+g.current||0,home&&H.fh.length?'Money for the home that is not in an FHSA.':'')}
-    ${inp('gsTgt','Target',t||'')}<label>By (year)<input id="gsYr" type="number" inputmode="numeric" min="${Y}" max="2100" value="${esc(yr)}" placeholder="No date"></label>`}
+    ${home?'<button type="button" class="ghost" data-homeplan>Work out the target from a home price</button>':''}${inp('gsTgt','Target',t||'')}<label>By (year)<input id="gsYr" type="number" inputmode="numeric" min="${Y}" max="2100" value="${esc(yr)}" placeholder="No date"></label>`}
   d.innerHTML=`<div class="dlg"><div class="row" style="flex-wrap:nowrap"><h2 id="gsT" tabindex="-1">${title}</h2><button type="button" class="linkbtn" data-gsx>Close</button></div><p class="small muted" style="margin:2px 0 6px">${sub}</p><form id="gsForm">${body}<button type="submit" class="pri">Save</button></form>
    ${fk?`<p class="small muted" style="margin:10px 0 0">On January 1 this starts again for ${+Y+1}. Up to $8,000 of unused room carries over.</p>`:''}
    <div class="row dd-f">${!fk&&g.id==='house'&&!CORP&&homeParts().fh.some(x=>x.held)?'<a class="linkbtn" href="#invest" data-gsx>Open holdings</a>':'<span></span>'}${g?'<button type="button" class="linkbtn dd-rm" data-gsrm>Remove goal</button>':''}</div></div>`;
@@ -4252,6 +4377,32 @@ function retDefaults(){const st=S.settings||{},rp=riskProfile(),eq=rp?rp.equity:
   return {v:4,age1:pa(A1),age2:pa(A2),ret1:65,ret2:65,lifeTo:95,mode:'income',custom:null,
     returnPct:7,safePct:3,followProfile:true,eqCustom:eq,glide:true,glideDrop:20,inflation:2.5,taxPct:22,cppAge:65,oasAge:65,cpp1:Math.round(cppMax()*.7),cpp2:Math.round(cppMax()*.7),oas:oasMax(),
     saveMonthly:Math.round(inv),saveTo:'split',strategy:'standard',meltTo:58000,meltDelay:true,afterDebt:true,raiseYear:new Date().getFullYear()+3,raiseExtra:0,downsize:false,downAge:65,downAmount:300000}}
+/* Growth to plan for. New households start on what certified planners use (FP Canada and the Institute of Financial Planning,
+   April 2026: US shares 6.4%, bonds 3.2%, inflation 2.1%), less half a point for fees. Numbers someone already had stay theirs. */
+const GROWTH={year:2026,returnPct:5.9,safePct:2.7,inflation:2.1};
+const retGrow=c=>c.growth==='guide'?{...c,returnPct:GROWTH.returnPct,safePct:GROWTH.safePct,inflation:GROWTH.inflation}:c;
+/* CPP in the settings is the "if you work to 65" figure Service Canada shows. Stopping sooner leaves years with nothing paid in.
+   CPP counts the years from 18 to when it starts and drops the lowest 17%, so 39 full years at 65 earn the whole amount. */
+const retW=w=>w===A1?1:2;
+function cppKeep(c,w,A=65){const n=retW(w),now=+(c.__age0?.[w]??c['age'+n]),R=+c['ret'+n],top=Math.min(+A,65);if(now>=R)return 1;const s=cppFrom(c,w),cnt=(top-18)*.83,full=Math.min(39,65-s);
+  if(!(full>0))return 1;return Math.max(0,Math.min(1,(Math.min(cnt,Math.max(0,Math.min(R,top)-s))/cnt)/(full/39)))}
+const cppFrom=(c,w)=>{const n=retW(w);return +c['work'+n]||Math.max(22,+c['stay'+n]||0)};
+const cppAdj=a=>1+(a<65?-.072:.084)*Math.abs(a-65);
+const cppAt=(c,w,A)=>+c['cpp'+retW(w)]*cppKeep(c,w,A)*cppAdj(A);
+/* OAS: 1/40 for each year in Canada after 18, at least 10 of them, and 10% more from 75 */
+const oasYears=(c,w)=>{const m=+c['stay'+retW(w)]||0;return m>18?Math.max(0,Math.min(40,65-m)):40};
+const oasAt=(c,w,age,A)=>{const y=oasYears(c,w);return y<10?0:+c.oas*y/40*(1+.072*Math.max(0,Math.min(70,A)-65))*(age>=75?1.1:1)};
+/* Debts on a schedule that would still be there when the first of you stops working. A line of credit on interest-only never
+   shrinks. What happens to each is the household's answer (retire.debts); until then the plan keeps paying it. */
+function retDebts(c){if(CORP)return [];const now=new Date(),Y=now.getFullYear(),a0=w=>+(c.__age0?.[w]??c['age'+retW(w)]),W=SOLO()?[A1]:[A1,A2],kE=Math.max(0,Math.min(...W.map(w=>+c['ret'+retW(w)]-a0(w)))),n=Math.max(0,kE*12-now.getMonth()),L=[];
+  for(const d of S.debts||[]){const b0=+d.balance||0;if(!(b0>0)||d.group==='attack')continue;const q=moRate(d),M=dMath(d),co=dCoPay(d),io=dPtype(d)==='interest-only',step=b=>io?b:Math.max(0,b*(1+q)-M.total);
+    let b=b0;for(let m=0;m<n&&b>0;m++)b=step(b);if(b<50)continue;
+    const need=n?(q>0?b0*q/(1-Math.pow(1+q,-n)):b0/n):b0,mine=Math.max(0,need-co),pay=moPay(d),own=io&&M.known?Math.max(0,M.int-co):pay,yr=[];
+    if(io)yr.push(own*12);else{let x=b;for(let j=0;j<70&&x>0;j++){let t=0;for(let m=0;m<12&&x>0;m++){const y=x*(1+q),p=Math.min(y,M.total);if(!(p>0)){x=0;break}t+=Math.max(0,p-co);x=y-p}yr.push(t)}}
+    L.push({d,id:d.id,left:Math.round(b),io,need,mine,pay,own,yr,kE,n,co,year:Y+kE,pick:(c.debts||{})[d.id]||''})}
+  return L}
+/* what those debts add to a year's spending, k years from now, in today's dollars */
+const retDebtCost=(L,k,i)=>L.reduce((t,x)=>{if(k<x.kE||x.pick==='paid')return t;const v=x.pick==='lump'?(k===x.kE?x.left:0):x.io?x.yr[0]:x.yr[k-x.kE]||0;return t+v/Math.pow(1+i,k)},0);
 /* saved settings from before people were data used each person's name inside the key (e.g. "<name>Age", "cpp<Name>");
    map them onto person slots 1 and 2 by matching each person's own key, so nothing here names anyone */
 function retLegacy(st){if(st.v>=4)return st;const o={...st};PK().forEach((k,i)=>{const n=i+1,sl=pslug(k),take=(from,to)=>{if(from in o){if(!(to in o))o[to]=o[from];delete o[from]}};
@@ -4294,7 +4445,8 @@ let PENRR=false;async function penReread(){if(PENRR||CORP||!S.canWrite||!window.
     let res='none';for(const f of kf){try{const url=await OMP.files.url(f.path),bl=await (await fetch(url)).blob();res=await readPensionDoc(new File([bl],f.name,{type:bl.type||f.type||''}),w,true,true)}catch(e){res='error'}if(res==='offered'||res==='no-funds')break}
     if(res!=='error')await savePension(w,{fundsChecked:kf[0].id});if(res==='offered')break}}catch(e){}}
 const retCur=()=>retDraft?{...retDraft,pension:penStore()}:retCfg();
-function retCfg(){let st={...(S.settings?.retire||{}),pension:penStore()};const ver=+st.v||0;if(ver<2){delete st.saveMonthly;delete st.income}if(ver<3){delete st.returnPct}st=retLegacy(st);st.v=4;if(Object.values(TAXRULES['oas.max65'].v).includes(+st.oas))delete st.oas; /* an old official maximum follows the current one */return {...retDefaults(),...st}}
+function retCfg(){let st={...(S.settings?.retire||{}),pension:penStore()};const ver=+st.v||0;if(ver<2){delete st.saveMonthly;delete st.income}if(ver<3){delete st.returnPct}st=retLegacy(st);st.v=4;if(Object.values(TAXRULES['oas.max65'].v).includes(+st.oas))delete st.oas; /* an old official maximum follows the current one */
+  const c={...retDefaults(),...st};if(!c.growth)c.growth=S.settings?.retire&&Object.keys(S.settings.retire).length?'own':'guide';return retGrow(c)}
 /* stock share for new savings: your investor profile unless you set your own */
 const retProfEq=()=>{const rp=riskProfile();return rp?rp.equity:80};
 const retEq=c=>c.followProfile!==false?retProfEq():Math.max(0,Math.min(100,+(c.eqCustom??retProfEq())));
@@ -4325,13 +4477,13 @@ function onHealthPremium(i){if(i<=20000)return 0;if(i<=36000)return Math.min(300
    Also: the federal basic personal amount shrinks across the fourth bracket,
    and Ontario's low-income tax reduction (twice the basic reduction, less Ontario tax) applies to everyone. */
 const CPP_EXEMPT=3500,CPP_FIRST=.01; /* the first $3,500 has no CPP; the first enhancement is 1 point of the rate, the rest is the base */
-function empCredits(emp){if(!(emp>0))return {cred:0,ded:0,empAmt:0};
+function empCredits(emp,eiPay=emp){if(!(emp>0))return {cred:0,ded:0,empAmt:0};
   const ym=rv('cpp.ympe'),ya=rv('cpp.yampe'),pens=Math.max(0,Math.min(emp,ym)-CPP_EXEMPT);
-  const base=pens*(rv('cpp.rate')-CPP_FIRST),enh=pens*CPP_FIRST+Math.max(0,Math.min(emp,ya)-ym)*rv('cpp2.rate'),ei=Math.min(emp,rv('ei.mie'))*rv('ei.rate');
+  const base=pens*(rv('cpp.rate')-CPP_FIRST),enh=pens*CPP_FIRST+Math.max(0,Math.min(emp,ya)-ym)*rv('cpp2.rate'),ei=Math.min(eiPay,rv('ei.mie'))*rv('ei.rate');
   return {cred:base+ei,ded:enh,empAmt:Math.min(taxFix().empAmt,emp)}}
-function personTax(inc,age,penElig=0,oas=0,emp=0){if(inc<=0)return {tax:0,claw:0};const T=TAXT(),old=age>=65;
-  const E=empCredits(Math.min(emp,inc));inc=Math.max(0,inc-E.ded);
-  const claw=old&&oas>0?Math.min(oas,Math.max(0,(inc-T.oasThr)*.15)):0;
+function personTax(inc,age,penElig=0,oas=0,emp=0,eiPay=emp){if(inc<=0)return {tax:0,claw:0};const T=TAXT(),old=age>=65;
+  const E=empCredits(Math.min(emp,inc),Math.min(eiPay,inc));inc=Math.max(0,inc-E.ded);
+  const claw=old&&oas>0?Math.min(oas,Math.max(0,(inc-T.oasThr)*.15)):0;inc-=claw; /* OAS paid back isn't taxed as well (line 23500) */
   const b4=T.fed[2][0],b5=T.fed[3][0],bpa=inc<=b4?T.fedBPA:T.fedBPA-(T.fedBPA-T.fedBPAmin)*Math.min(1,(inc-b4)/(b5-b4));
   let fc=bpa;if(old){fc+=Math.max(0,T.fedAge-.15*Math.max(0,inc-T.fedAgeThr))}fc+=Math.min(T.fedPen,penElig)+E.cred+E.empAmt;
   const fed=Math.max(0,bracketTax(inc,T.fed)-fc*T.fed[0][1]);
@@ -4372,10 +4524,10 @@ function retEsopFor(w,y){/* yearly share-plan money (you + match) for person w i
 /* ---------- the year-by-year plan, in today's dollars ----------
    Working years: share plan, other saving (to RRSP/TFSA as set), DC pensions and growth.
    Retired years: spend the target after tax. CPP, OAS and pensions come first; RRIF minimums from 72;
-   then non-registered, then RRSP/RRIF, TFSA last. Taxes use 2026 federal + Ontario rules with pension splitting
+   then non-registered, then RRSP/RRIF, TFSA last. Taxes use this year's federal + Ontario rules with pension splitting
    from 65 and the OAS recovery tax. "RRSP meltdown" also draws RRSPs early up to a target income each year
    (moving any extra into TFSAs) and, by default, starts CPP and OAS at 70. */
-function retSim(c,{rOff=0,extra=0,start=null,attack:attackO=null,dfy:dfyO=null,strategy=null,cppAgeO=null}={}){
+function retSim(c,{rOff=0,extra=0,start=null,attack:attackO=null,dfy:dfyO=null,strategy=null,cppAgeO=null,alone=null}={}){
   if(SOLO())c={...c,age2:c.age1,ret2:c.ret1};
   const now=new Date(),Y0=now.getFullYear(),i=+c.inflation/100,rG=(1+(+c.returnPct+rOff)/100)/(1+i)-1,rS=(1+(+(c.safePct??3))/100)/(1+i)-1;
   const strat=strategy||c.strategy||'standard',melt=strat==='meltdown',cppAge=cppAgeO??(melt&&c.meltDelay!==false?70:+c.cppAge),oasAge=cppAgeO&&!melt?+c.oasAge:(melt&&c.meltDelay!==false?70:+c.oasAge),meltTo=+(c.meltTo||58000);
@@ -4383,9 +4535,10 @@ function retSim(c,{rOff=0,extra=0,start=null,attack:attackO=null,dfy:dfyO=null,s
     eqAt=(w,y)=>{const ry=w===A1?ry1:ry2,gs=ry-10;return Math.max(0,y<gs?eq0:y<ry?eq0-drop*(y-gs)/10:eq0-drop)},glideOn=(w,y)=>drop>0&&y>=(w===A1?ry1:ry2)-10,
     end=Math.max(Y0+(+c.lifeTo-+c.age1),Y0+(+c.lifeTo-+c.age2)),dfy=dfyO??retDebtFreeYear();
   const st=S.settings||{},inc1=+st.income?.[A1]||0,inc2=+st.income?.[A2]||0,attack=attackO??+((st.plan||[]).find(p=>p.id==='attack')?.amount||0);
-  const T=retTarget(c),adjC=a=>1+(a<65?-.072:.084)*Math.abs(a-65),adjO=a=>1+.072*Math.max(0,Math.min(70,a)-65);
+  const T=retTarget(c),RD=retDebts(c),k0=start!=null&&c.__age0?+c.ret1-+c.__age0[A1]:0,share=alone?(+c.aloneShare||70)/100:1,gone=alone?(alone.w===A1?A2:A1):null,yGone=alone?Y0+(+alone.age-+(alone.w===A1?c.age1:c.age2)):Infinity;
   const PN={[A1]:pensionFor(A1,c),[A2]:pensionFor(A2,c)};if(start!=null)for(const w of [A1,A2])if(PN[w]?.dc)PN[w]=PN[w].db?{...PN[w],dc:false}:null;
-  const pools=start!=null?null:retPools(),W=SOLO()?[A1]:[A1,A2],K=['rr','tf','nr'];
+  const pools=start!=null?null:retPools(),K=['rr','tf','nr'];
+  let W=SOLO()?[A1]:[A1,A2],runY=null;
   const mixOk=c.__mix&&W.some(w=>K.some(k=>c.__mix[w]?.[k]>0)),B={};
   for(const w of W){B[w]={};for(const k of K)B[w][k]=start!=null?{g:start*(mixOk?(c.__mix[w][k]||0):(k==='rr'?.5:0)),s:0}:{...pools.B[w][k]}}
   for(const w of W)if(PN[w]?.dc)B[w].rr.g+=PN[w].poolBal||0;
@@ -4398,19 +4551,26 @@ function retSim(c,{rOff=0,extra=0,start=null,attack:attackO=null,dfy:dfyO=null,s
     for(const w of W)for(const k of K){B[w][k].g*=Math.pow(1+rG,fr);B[w][k].s*=Math.pow(1+rS,fr)}
     /* glide path: from 10 years before each person retires, rebalance toward the safer retirement mix, then hold it */
     for(const w of W)if(glideOn(w,y)||(start!=null&&drop===0&&y===Y0)){const e=eqAt(w,y);for(const k of K){const o=B[w][k],t=o.g+o.s;o.g=t*e;o.s=t*(1-e)}}
-    if(c.downsize&&age[A1]===+c.downAge){const e=eqAt(A1,y);B[A1].nr.g+=+c.downAmount*e;B[A1].nr.s+=+c.downAmount*(1-e)} /* home sale proceeds are tax-free; invested outside registered accounts */
+    /* one of you is on your own: savings pass to the other without tax */
+    const solo=y>=yGone;if(solo&&W.length>1){for(const k of K)for(const x of ['g','s']){B[alone.w][k][x]+=B[gone][k][x];B[gone][k][x]=0}W=[alone.w]}
+    if(c.downsize&&age[A1]===+c.downAge){const e=eqAt(A1,y),dw=W[0];B[dw].nr.g+=+c.downAmount*e;B[dw].nr.s+=+c.downAmount*(1-e)} /* home sale proceeds are tax-free; invested outside registered accounts */
     /* saving while working */
+    if(solo)wk[gone]=false;
     if(start==null){for(const w of W){if(!wk[w])continue;const e=retEsopFor(w,y);for(const k of K)B[w][k].g+=e[k]*fr;if(PN[w]?.dc&&PN[w].annual){const e=eqAt(w,y);B[w].rr.g+=PN[w].annual*fr*e;B[w].rr.s+=PN[w].annual*fr*(1-e)}}
       if(wk[A1]||wk[A2]){let m=(+c.saveMonthly+extra)*12;if(c.afterDebt&&y>=dfy)m+=attack*12;if(y>=+c.raiseYear)m+=+c.raiseExtra*12;m*=fr;
         const sh=wk[A1]&&wk[A2]?{[A1]:inc1/((inc1+inc2)||1),[A2]:inc2/((inc1+inc2)||1)}:wk[A1]?{[A1]:1,[A2]:0}:{[A1]:0,[A2]:1},to=c.saveTo||'split';
         for(const w of W){const a=m*sh[w],e=eqAt(w,y),put=(k,x)=>{B[w][k].g+=x*e;B[w][k].s+=x*(1-e)};if(to==='rrsp')put('rr',a);else if(to==='tfsa')put('tf',a);else{put('rr',a/2);put('tf',a/2)}}}}
     /* spending once anyone is retired */
-    let need=0;if(!wk[A1]||!wk[A2]){need=T;if(wk[A2])need=Math.max(0,T-inc2*12);if(wk[A1])need=Math.max(0,T-inc1*12)}
+    let need=0;const Ty=T*(solo?share:1)+retDebtCost(RD,y-Y0+k0,i);if(!wk[A1]||!wk[A2]){need=Ty;if(wk[A2])need=Math.max(0,Ty-inc2*12);if(wk[A1])need=Math.max(0,Ty-inc1*12)}
     need*=fr;
     if(need>0||W.some(w=>!wk[w]&&bal(w,'rr')>0&&(rrifMin(age[w])>0||melt))){
-      const inc={},oas={},elig={},split={};
+      const inc={},oas={},elig={},split={},det={cpp:0,oas:0,db:0};
       for(const w of W){if(wk[w]){inc[w]=0;oas[w]=0;elig[w]=0;split[w]=0;continue}const ry=w===A1?ry1:ry2,P=PN[w];
-        const cpp=age[w]>=cppAge?(w===A1?+c.cpp1:+c.cpp2)*12*adjC(cppAge):0,o=age[w]>=oasAge?+c.oas*12*adjO(oasAge):0,db=P?.db&&P.annualAt?P.annualAt*(P.indexed?1:Math.pow(1+i,-(y-ry))):0;
+        let cpp=age[w]>=cppAge?cppAt(c,w,cppAge)*12:0,db=P?.db&&P.annualAt?P.annualAt*(P.indexed?1:Math.pow(1+i,-(y-ry))):0;const o=age[w]>=oasAge?oasAt(c,w,age[w],oasAge)*12:0;
+        if(solo&&w===alone.w){/* CPP survivor's pension: 60% of theirs at 65 (37.5% before), less 40% of the smaller one, and never past one full CPP. A workplace pension usually pays 60% */
+          const his=+c['cpp'+retW(gone)]*cppKeep(c,gone)*12,sv=his*(age[w]>=65?.6:.375),own=cpp;if(age[w]>=60||his>0)cpp=own>0?Math.max(own,Math.min(own+sv-.4*Math.min(own,sv),Math.max(own,cppMax()*12))):sv;
+          const Q=PN[gone],rg=gone===A1?ry1:ry2;if(Q?.db&&Q.annualAt)db+=.6*Q.annualAt*(Q.indexed?1:Math.pow(1+i,-Math.max(0,y-rg)))}
+        det.cpp+=cpp;det.oas+=o;det.db+=db;
         inc[w]=(cpp+o+db)*fr;oas[w]=o*fr;elig[w]=db*fr;split[w]=db*fr}
       const drawn={[A1]:{rr:0,tf:0,nr:0},[A2]:{rr:0,tf:0,nr:0}};
       /* RRIF minimums and meltdown draws */
@@ -4430,16 +4590,16 @@ function retSim(c,{rOff=0,extra=0,start=null,attack:attackO=null,dfy:dfyO=null,s
       const tx=taxNow();taxSum+=tx.tax;clawSum+=tx.claw;if(tx.claw>1)clawYears++;
       for(const w of W)if(!wk[w])maxTaxable=Math.max(maxTaxable,inc[w]+.2*drawn[w].nr);
       const cash=cashNow(),surplus=cash-need;
-      if(surplus>1){/* extra from RRIF minimums or meltdown: into TFSAs (up to $7,000 each a year), the rest stays invested */let left=surplus;for(const w of W){const a=Math.min(left,rv('tfsa.limit')*fr);B[w].tf.g+=a;left-=a}if(left>0)B[A1].nr.g+=left}
-      if(short>1&&runOut==null&&need>0)runOut=age[A1];
+      if(surplus>1){/* extra from RRIF minimums or meltdown: into TFSAs (up to $7,000 each a year), the rest stays invested */let left=surplus;for(const w of W){const a=Math.min(left,rv('tfsa.limit')*fr);B[w].tf.g+=a;left-=a}if(left>0)B[W[0]].nr.g+=left}
+      if(short>1&&runOut==null&&need>0){runOut=age[A1];runY=y}
       const wdTot=W.reduce((a,w)=>a+drawn[w].rr+drawn[w].nr+drawn[w].tf,0);
       if(firstWdRate==null&&need>0&&!wk[A1]){const t0=tot()+wdTot;firstWdRate=t0>0?wdTot/t0:null}
-      rows.push({y,a1:age[A1],need,tax:tx.tax,claw:tx.claw,rr:drawn[A1].rr+drawn[A2].rr,nr:drawn[A1].nr+drawn[A2].nr,tf:drawn[A1].tf+drawn[A2].tf,gov:W.reduce((a,w)=>a+(wk[w]?0:inc[w]-drawn[w].rr),0)})}
+      rows.push({y,a1:age[A1],...det,living:T*(solo?share:1),need,tax:tx.tax,claw:tx.claw,rr:drawn[A1].rr+drawn[A2].rr,nr:drawn[A1].nr+drawn[A2].nr,tf:drawn[A1].tf+drawn[A2].tf,gov:W.reduce((a,w)=>a+(wk[w]?0:inc[w]-drawn[w].rr),0)})}
     const t=tot();
     if(y===ry1-1||(y===Y0&&ry1<=Y0)){atRetire=t;const m={};for(const w of W){m[w]={};for(const k of K)m[w][k]=t>0?bal(w,k)/t:0}mix=m}
     out.push({y,a1:age[A1],real:Math.max(0,t),rr:W.reduce((a,w)=>a+bal(w,'rr'),0),tf:W.reduce((a,w)=>a+bal(w,'tf'),0),nr:W.reduce((a,w)=>a+bal(w,'nr'),0)})}
-  const last=out[out.length-1]||{rr:0,tf:0,nr:0},estate=Math.max(0,last.tf+last.nr+last.rr-personTax(last.rr,95).tax);
-  return {points:out,atRetire:atRetire??out[0]?.real??0,runOut,ry1,ry2,dfy,T,pools:pools||{total:start,grow:start,safe:0,unvested:0},mix,taxSum,clawSum,clawYears,firstWdRate,rows,estate,maxTaxable,cppAge,oasAge,strategy:strat}}
+  const last=out[out.length-1]||{rr:0,tf:0,nr:0},kEnd=end-Y0+k0,owed=RD.reduce((t,x)=>t+(x.io&&(x.pick===''||x.pick==='keep')?x.left/Math.pow(1+i,kEnd):0),0),estate=Math.max(0,last.tf+last.nr+last.rr-personTax(last.rr,95).tax-owed);
+  return {points:out,atRetire:atRetire??out[0]?.real??0,runOut,runY,Y0,ry1,ry2,debts:RD,dfy,T,pools:pools||{total:start,grow:start,safe:0,unvested:0},mix,taxSum,clawSum,clawYears,firstWdRate,rows,estate,maxTaxable,cppAge,oasAge,strategy:strat}}
 function retNeeded(c){/* smallest savings at person 1's retirement (today's $) that pay the target to the end, with expected returns and today's account mix */
   const mix=retSim(c).mix;let lo=0,hi=40e6;
   const lasts=x=>{const cc={...c,age1:+c.ret1,age2:+c.age2+(+c.ret1-+c.age1),__age0:{[A1]:+c.age1,[A2]:+c.age2},__mix:mix};return retSim({...cc,saveMonthly:0,raiseExtra:0,afterDebt:false},{start:x}).runOut==null};
@@ -4481,7 +4641,7 @@ function retExtras(c,base,lo,need){const W=c.ret1,yrs=Math.max(0,W-c.age1),pc=v=
   const adj=a=>1+(a<65?-.072:.084)*Math.abs(a-65),be=(a,b)=>{const x=adj(a),y=adj(b);return y===x?null:(b*y-a*x)/(y-x)};
   const cppRows=[60,65,70].map(a=>({a,s:retSim(c,{cppAgeO:a})}));
   const cppT=`<details class="acc" data-acck="retcpp" ${openAcc.has('retcpp')?'open':''} style="margin-top:8px"><summary><b>When to start CPP</b> <span class="small muted">now: ${c.cppAge}</span></summary>
-    <table class="chg"><thead><tr><th>Start at</th><th class="n">${esc(PPL().map(p=>p.name).join(' / '))} a month</th><th class="n">Money lasts · left at ${c.lifeTo}</th></tr></thead><tbody>${cppRows.map(({a,s})=>`<tr><td><b>${a}</b>${a===+c.cppAge?' <span class="pill">yours</span>':''}</td><td class="n">${esc($m(c.cpp1*adj(a)))} / ${esc($m(c.cpp2*adj(a)))}</td><td class="n">${esc(lastsF(s))} · ${esc(shortM(s.estate))}</td></tr>`).join('')}</tbody></table>
+    <table class="chg"><thead><tr><th>Start at</th><th class="n">${esc(PPL().map(p=>p.name).join(' / '))} a month</th><th class="n">Money lasts · left at ${c.lifeTo}</th></tr></thead><tbody>${cppRows.map(({a,s})=>`<tr><td><b>${a}</b>${a===+c.cppAge?' <span class="pill">yours</span>':''}</td><td class="n">${esc($m(cppAt(c,A1,a)))}${SOLO()?'':` / ${esc($m(cppAt(c,A2,a)))}`}</td><td class="n">${esc(lastsF(s))} · ${esc(shortM(s.estate))}</td></tr>`).join('')}</tbody></table>
     <p class="small muted" style="margin:6px 0 0">Waiting from 65 to 70 pays off if you live past about <b>${Math.round(be(65,70))}</b>; starting at 60 instead of 65 comes out ahead only if you live to about <b>${Math.round(be(60,65))}</b> or less. Delaying usually suits a couple retiring with good savings: spend savings first, then get bigger inflation-protected cheques.</p></details>`;
   /* checkpoints */
   const ex=retExtraNeeded(c,need),track=ex?retSim(c,{extra:ex}):base,ages=[40,45,50,W].filter((a,j,A)=>a>+c.age1&&a<=W&&A.indexOf(a)===j);
@@ -4500,13 +4660,25 @@ function retFacts(c,base){const eq=retEq(c),two=!SOLO(),same=!two||+c.ret1===+c.
     ['save','Saving each month',sp?`${esc($m(sp))} share plan${ot?` + ${esc($m(ot))} other`:''}`:ot?'':'Nothing yet',$m(sp+ot)],
     ['life','Plan covers you until age','',c.lifeTo],
     ['mix','Investment mix',`About ${retBlend(c)}% a year`,eq+'% stocks'],
-    ['pen','CPP and OAS start at','',+c.cppAge===+c.oasAge?c.cppAge:`${c.cppAge} and ${c.oasAge}`]];
-  const more=[['cpp','CPP amounts','a month, at 65',[c.cpp1,...(two?[c.cpp2]:[])].map(v=>$m(v)).join(' and ')],['rates','Returns and inflation','stocks, savings, prices',`${c.returnPct}%, ${c.safePct}%, ${c.inflation}%`],
-    ['raise','After a raise',`from ${esc(c.raiseYear)}`,`+${$m(c.raiseExtra)} a month`],['debt','When the debts are gone','move those payments to saving',c.afterDebt?'Yes':'No'],['down','Downsize the home','',c.downsize?`at ${c.downAge}`:'No']];
+    ['pen','CPP and OAS',`From ${+c.cppAge===+c.oasAge?c.cppAge:`${c.cppAge} and ${c.oasAge}`}`,$m(PK().reduce((t,w)=>t+cppAt(c,w,+c.cppAge)+oasAt(c,w,65,+c.oasAge),0))+' a month'],
+    ['rates','Growth to plan for',c.growth==='guide'?'Planner guidelines, less fees':'Your own numbers',c.returnPct+'% a year']];
+  {const D=retDebts(c),any=(S.debts||[]).some(d=>d.group!=='attack'&&(+d.balance||0)>0),open=D.filter(x=>x.pick!=='paid'),amt=open.reduce((t,x)=>t+x.left,0);
+    if(any)main.splice(2,0,['rdebt','Debts when you retire',!D.length?'All paid off by then':open.length?esc(open.map(x=>x.d.name).join(', ')):`${esc(D.map(x=>x.d.name).join(', '))} gone by ${D[0].year}`,open.length?$m(amt):'None'])}
+  const more=[['raise','After a raise',`from ${esc(c.raiseYear)}`,`+${$m(c.raiseExtra)} a month`],['debt','When the debts are gone','move those payments to saving',c.afterDebt?'Yes':'No'],['down','Downsize the home','',c.downsize?`at ${c.downAge}`:'No']];
   const R=L=>L.map(([k,t,s,v])=>fRow(`data-retx="${k}"`,t,s,esc(v))).join('');
-  return `<div class="fl fl-in" id="retFacts"><h3 class="fl-h">What this is based on</h3>${R(main)}<details class="fl-m" data-acck="retvars" ${openAcc.has('retvars')?'open':''}><summary><b>${more.length} more details</b><span class="small muted">returns, debts, home</span></summary>${R(more)}<p class="small muted" style="margin:0;padding:12px 16px">Tax is worked out each year with 2026 federal and Ontario rates, pension splitting from 65 and the OAS clawback. Estimates only, not advice.</p></details></div>`}
-async function retSave(ch){const d={...retCur(),...ch,v:3};delete d.pension;if('eqCustom'in ch&&!('followProfile'in ch))d.followProfile=false;retDraft=null;clearTimeout(retSaveT);await write('app/settings',{retire:d},true);renderRetire();toast('Saved')}
-function openRet(k){const c={...retCur()},now=retPct(c),back=`[data-retx="${k}"]`,yr=v=>String(v),pc=v=>v+'%',mo=v=>$m(v),two=!SOLO(),eq=retEq(c);
+  return `<div class="fl fl-in" id="retFacts"><h3 class="fl-h">What this is based on</h3>${R(main)}<details class="fl-m" data-acck="retvars" ${openAcc.has('retvars')?'open':''}><summary><b>${more.length} more details</b><span class="small muted">raise, debts, home</span></summary>${R(more)}<p class="small muted" style="margin:0;padding:12px 16px">Tax is worked out each year with ${taxYr()} federal and Ontario rates, pension splitting from 65 and the OAS clawback. Estimates only, not advice.</p></details></div>`}
+/* the question about a debt that outlasts work, or a nudge when payments don't match the answer */
+function retDebtCard(c){return retDebts(c).map(x=>{const nm=esc(x.d.name),pay=Math.ceil(x.mine);
+    if(!x.pick)return `<div class="fl fl-in rq"><div class="fl-p"><b>${nm} won’t be gone by ${x.year}</b><p class="small muted" style="margin:4px 0 0">${x.io?`Your ${esc($m(x.pay))} a month covers only the interest, so it never shrinks.`:`At ${esc($m(x.pay))} a month, about ${esc($m(x.left))} is still owed when you stop working.`} The plan keeps paying it.</p>${S.canWrite===false?'':'<button type="button" class="go" data-retx="rdebt">Choose what happens</button>'}</div></div>`;
+    if(x.pick==='paid'&&x.n&&x.pay+1<x.mine)return `<div class="fl fl-in rq rq-w"><div class="fl-p"><b>${nm} is off its date</b><p class="small" style="margin:4px 0 0">You said it would be gone by ${x.year}. ${x.io?`At ${esc($m(x.pay))} a month it won’t shrink.`:`At ${esc($m(x.pay))} a month, ${esc($m(x.left))} would be left.`}</p>${S.canWrite===false?'':`<div class="rq-b"><button type="button" class="go" data-retpay="${esc(x.id)}">Pay ${esc($m(pay))} a month</button><button type="button" class="ghost" data-retx="rdebt">Change my answer</button></div>`}</div></div>`;
+    return ''}).join('')}
+/* move a debt's regular payment to what clears it in time */
+async function retPayDebt(id,quiet){const x=retDebts(retCfg()).find(x=>x.id===id);if(!x)return;const d=x.d,was={payment:+d.payment||0,ptype:dPtype(d),estPayment:!!d.estPayment,...(d.autopay?{autopay:{...d.autopay}}:{})},m=Math.ceil(x.mine),k=apOn(d)&&d.autopay.every==='2wk'?26/12:1,each=Math.ceil(m/k);
+  await write('debts/'+id,{payment:each,estPayment:false,...(x.io?{ptype:'amortizing'}:{}),...(apOn(d)&&d.autopay.how==='set'?{autopay:{...d.autopay,amt:each}}:{})},true);logEntry(`set ${d.name} to ${$m(m)} a month`).catch(()=>{});renderRetire();
+  offerUndo(`${d.name} is now ${$m(m)} a month here. Change it at your bank too`,async()=>{await write('debts/'+id,was,true);renderRetire()})}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-retpay]');if(b){b.disabled=true;retPayDebt(b.dataset.retpay).catch(()=>{b.disabled=false;toast('Could not save. Try again.')})}});
+async function retSave(ch){const d={...retCur(),...ch,v:3};delete d.pension;if('eqCustom'in ch&&!('followProfile'in ch))d.followProfile=false;if(['returnPct','safePct','inflation'].some(k=>k in ch)&&!('growth'in ch))d.growth='own';retDraft=null;clearTimeout(retSaveT);await write('app/settings',{retire:d},true);renderRetire();toast('Saved')}
+function openRet(k){if(k==='rdebt')return openRetDebts();if(k==='alone')return openAlone();if(k==='pen')return openPens();const c={...retCur()},now=retPct(c),back=`[data-retx="${k}"]`,yr=v=>String(v),pc=v=>v+'%',mo=v=>$m(v),two=!SOLO(),eq=retEq(c);
   const S0={ret:{title:'When do you want to retire?',f:[{k:'ret1',l:two?pname(A1):'Age',t:'range',min:45,max:70,fmt:yr},...(two?[{k:'ret2',l:pname(A2),t:'range',min:45,max:70,fmt:yr}]:[])],
       lab:(a,x)=>two&&+x.ret1!==+x.ret2?`At ${x.ret1} and ${x.ret2}`:`At ${x.ret1}`,saveL:v=>two&&v.ret1!==v.ret2?`Save ${v.ret1} and ${v.ret2}`:`Save ${v.ret1}`},
     spend:{title:'What will you spend each year?',sub:'After tax, in today’s money.',f:[{k:'mode',l:'Based on',hideL:true,t:'radio',opts:[['income','What you live on now',`${esc($m(retLivingNow()))} a year: take-home pay without debt payments and savings`],['lifestyle','What you actually spend',`${esc($m(retLifestyle()))} a year on bills and everyday life, rent included`],['custom','Pick an amount','']]},{k:'custom',l:'A year',t:'range',min:40000,max:400000,step:5000,fmt:mo,v:+c.custom||Math.round(retTarget(c)/5000)*5000,show:v=>v.mode==='custom'}]},
@@ -4514,17 +4686,52 @@ function openRet(k){const c={...retCur()},now=retPct(c),back=`[data-retx="${k}"]
     life:{title:'Plan until what age?',sub:'The money should last at least this long. Planning longer is safer.',f:[{k:'lifeTo',l:'Age',t:'range',min:85,max:100,fmt:yr}]},
     mix:{title:'Investment mix',sub:c.followProfile!==false?(riskProfile()?`From your ${esc(riskProfile().name)} profile.`:'80% is the usual start. The 4-question quiz under Research can set yours.'):'You picked this mix.',f:[{k:'eqCustom',l:'Stocks in new savings',t:'range',min:0,max:100,step:5,v:eq,fmt:pc},{k:'glide',l:'Get safer before retiring',h:'Moves out of stocks over the last 10 years',t:'check',v:c.glide!==false},{k:'glideDrop',l:'Fewer stocks by retirement',t:'range',min:0,max:40,step:5,fmt:v=>v+' points',show:v=>v.glide}],
       foot:c.followProfile===false?`<button type="button" class="linkbtn" id="retUseProf">Use my profile (${retProfEq()}%)</button>`:''},
-    pen:{title:'When CPP and OAS start',sub:'CPP is 7.2% less for each year before 65 and 8.4% more for each year after. OAS is 7.2% more for each year after 65.',f:[{k:'cppAge',l:'CPP (Canada Pension Plan)',t:'range',min:60,max:70,fmt:yr},{k:'oasAge',l:'OAS (Old Age Security)',t:'range',min:65,max:70,fmt:yr}]},
-    cpp:{title:'CPP at 65, a month',sub:`Your real number is in My Service Canada Account. The most anyone gets at 65 is $${cppMax().toLocaleString('en-CA')} a month (Canada.ca, ${taxYr()}).`,f:[{k:'cpp1',l:pname(A1),t:'range',min:0,max:Math.round(cppMax()),step:10,fmt:mo},...(two?[{k:'cpp2',l:pname(A2),t:'range',min:0,max:Math.round(cppMax()),step:10,fmt:mo}]:[])]},
-    rates:{title:'Returns and inflation',sub:'A year, on average. Lower returns make a safer plan.',f:[{k:'returnPct',l:'Stocks and funds',t:'range',min:4,max:10,step:.1,fmt:pc},{k:'safePct',l:'Savings, bonds and GICs',t:'range',min:0,max:6,step:.1,fmt:pc},{k:'inflation',l:'Inflation',t:'range',min:1,max:5,step:.1,fmt:pc}]},
+    rates:{title:'How much growth to plan for',sub:'A lower number is a safer plan. If markets do better, you can stop work sooner.',lab:(a,x)=>a?x.growth==='guide'?'Planner guidelines':'Your own numbers':`At ${c.returnPct}% now`,f:[{k:'growth',l:'Based on',hideL:true,t:'radio',opts:[['guide','Planner guidelines',`${GROWTH.returnPct}% for stocks, ${GROWTH.safePct}% for savings and bonds, ${GROWTH.inflation}% inflation. What certified planners in Canada use, less 0.5% for fees.`],['own','My own numbers','You set growth and inflation.']]},{k:'returnPct',show:v=>v.growth==='own',l:'Stocks and funds',t:'range',min:4,max:10,step:.1,fmt:pc},{k:'safePct',show:v=>v.growth==='own',l:'Savings, bonds and GICs',t:'range',min:0,max:6,step:.1,fmt:pc},{k:'inflation',show:v=>v.growth==='own',l:'Inflation',t:'range',min:1,max:5,step:.1,fmt:pc}]},
     raise:{title:'After a raise',sub:`Extra saving from ${esc(c.raiseYear)}, when a raise is expected.`,f:[{k:'raiseExtra',l:'Extra a month',t:'range',min:0,max:20000,step:100,fmt:mo}]},
     debt:{title:'When the debts are gone',f:[{k:'afterDebt',l:'Move debt payments to saving',h:`Once the cards and CRA are paid off, about ${esc(retSim(c).dfy)}`,t:'check'}]},
     down:{title:'Downsize the home',f:[{k:'downsize',l:'Downsize later',t:'check'},{k:'downAge',l:`${pposs(A1)} age then`,t:'range',min:55,max:85,fmt:yr,show:v=>v.downsize},{k:'downAmount',l:'Money freed up, in today’s money',t:'range',min:0,max:1500000,step:25000,fmt:mo,show:v=>v.downsize}]}}[k];if(!S0)return;
   const ch=v=>{const o={};for(const f of S0.f)if(String(v[f.k])!==String(f.v))o[f.k]=v[f.k];if(k==='spend'&&v.mode==='custom')o.custom=v.custom;return o};
   const fields=S0.f.map(f=>({...f,v:f.v??c[f.k]}));S0.f=fields;
-  openFs({title:S0.title,sub:S0.sub,fields,back,foot:S0.foot,saveL:S0.saveL,box:v=>{const d=ch(v);if(!Object.keys(d).length)return `<div class="row"><span>Now</span><b>${Math.min(now,999)}% on track</b></div>`;const x={...c,...d};if('eqCustom'in d)x.followProfile=false;const p=retPct(x),L=S0.lab;
+  openFs({title:S0.title,sub:S0.sub,fields,back,foot:S0.foot,saveL:S0.saveL,box:v=>{const d=ch(v);if(!Object.keys(d).length)return `<div class="row"><span>Now</span><b>${Math.min(now,999)}% on track</b></div>`;const x=retGrow({...c,...d});if('eqCustom'in d)x.followProfile=false;const p=retPct(x),L=S0.lab;
       return `<div class="row"><span>${esc(L?L(0,c):'Now')}</span><span>${Math.min(now,999)}% on track</span></div><div class="row"><b>${esc(L?L(1,x):'With this change')}</b><b class="${p>now?'pos':p<now?'neg':''}">${Math.min(p,999)}% on track</b></div>`},
     save:async v=>{const d=ch(v);if(Object.keys(d).length)await retSave(d)}})}
+const trk=p=>`<b>${Math.min(p,999)}% on track</b>`;
+/* what happens to each debt that outlasts work */
+function openRetDebts(){const c={...retCur()},L=retDebts(c),now=retPct(c);if(!L.length){openFs({title:'Debts when you retire',back:'[data-retx="rdebt"]',html:'<p>At today’s payments, every debt is paid off by the time you stop working. Nothing to choose.</p>'});return}
+  const one=L.length===1,pick=v=>Object.fromEntries(L.map(x=>[x.id,v['d_'+x.id]]).filter(x=>x[1]));
+  openFs({title:one?`${L[0].d.name} when you retire`:'Debts when you retire',back:'[data-retx="rdebt"]',
+    sub:one?`You owe ${esc($m(L[0].d.balance))} now${L[0].d.rate!=null&&L[0].d.rate!==''?` at ${esc(String(L[0].d.rate))}%`:''}.`:'',
+    fields:L.flatMap(x=>{const need=Math.ceil(x.mine),more=need-Math.round(x.pay),oth=x.co?` ${esc(dCoPayer(x.d)||'Someone else')} pays another ${esc($m(x.co))}.`:'';return [{k:'d_'+x.id,l:x.d.name,hideL:one,t:'radio',v:x.pick,opts:[
+        ...(x.n?[['paid','Paid off by then',`Needs about ${esc($m(need))} a month from you, from now to ${x.year}${more>0?`. That is ${esc($m(more))} more than you pay today`:''}.${oth}`]]:[]),
+        ['keep','Still there',x.io?`Adds ${esc($m(x.yr[0]))} a year of interest to what you live on.`:`Adds ${esc($m(x.yr[0]||0))} a year until it’s paid.`],['lump','Paid off with savings that day',`Takes ${esc($m(x.left))} out of your savings when you stop working.`]]},
+      ...(more>0&&x.n?[{k:'p_'+x.id,l:`Change my payment to ${$m(need)} a month`,h:'You also need to change it at your bank.',t:'check',v:false,show:v=>v['d_'+x.id]==='paid'}]:[])]}),
+    box:v=>{const d=pick(v);if(!Object.keys(d).length)return `<div class="row"><span>Counted as still there</span>${trk(now)}</div>`;const p=retPct({...c,debts:{...(c.debts||{}),...d}});return `<div class="row"><span>Now</span><span>${Math.min(now,999)}% on track</span></div><div class="row"><b>With this</b>${trk(p)}</div>`},
+    save:async v=>{const d=pick(v);if(Object.keys(d).length<L.length)return 'Pick one for each debt.';await retSave({debts:{...(c.debts||{}),...d}});for(const x of L)if(d[x.id]==='paid'&&v['p_'+x.id])await retPayDebt(x.id)}})}
+/* CPP and OAS, one person at a time */
+function openPens(){const c={...retCur()},now=retPct(c),two=!SOLO(),P=PK(),yr=v=>String(v);const F=[];if(two)F.push({k:'who',l:'Whose',hideL:true,t:'radio',v:'1',opts:P.map((w,i)=>[String(i+1),pname(w),''])});
+  P.forEach((w,i)=>{const n=i+1,on=v=>!two||v.who===String(n);F.push({k:'cpp'+n,l:'CPP a month if you work to 65',t:'money',min:0,v:+c['cpp'+n]||'',show:on},{k:'here'+n,l:'In Canada since 18 or younger',h:'OAS needs 40 years here after 18 for the full amount',t:'check',v:!(+c['stay'+n]>18),show:on},
+    {k:'stay'+n,l:'Age you moved to Canada',t:'range',min:19,max:64,v:+c['stay'+n]>18?+c['stay'+n]:30,fmt:yr,show:v=>on(v)&&!v['here'+n]},{k:'work'+n,l:'Age you started paying into CPP',t:'range',min:18,max:60,v:cppFrom(c,w),fmt:yr,show:on})});
+  F.push({k:'cppAge',l:two?'Start CPP at (both of you)':'Start CPP at',t:'range',min:60,max:70,v:+c.cppAge,fmt:yr},{k:'oasAge',l:two?'Start OAS at (both of you)':'Start OAS at',t:'range',min:65,max:70,v:+c.oasAge,fmt:yr});
+  const mk=v=>{const x={...c,cppAge:v.cppAge,oasAge:v.oasAge};P.forEach((w,i)=>{const n=i+1;x['cpp'+n]=Math.min(+v['cpp'+n]||0,cppMax());x['stay'+n]=v['here'+n]?0:v['stay'+n];x['work'+n]=v['work'+n]});return x};
+  const f0=JSON.stringify(mk(Object.fromEntries(F.map(f=>[f.k,f.v]))));
+  openFs({title:'CPP and OAS',sub:`Use the CPP figure in your My Service Canada Account. The most anyone gets at 65 is $${cppMax().toLocaleString('en-CA')} a month (Canada.ca, ${taxYr()}).`,back:'[data-retx="pen"]',fields:F,
+    box:v=>{const x=mk(v),w=two?P[+v.who-1]:P[0],n=retW(w),A=+v.cppAge,O=+v.oasAge,full=+x['cpp'+n],kp=cppKeep(x,w,A),lost=Math.round(full-full*kp),cpp=cppAt(x,w,A),y=oasYears(x,w),o=oasAt(x,w,65,O),row=(a,b,cl='')=>`<div class="row ${cl}"><span>${a}</span><span>${b}</span></div>`,p=retPct(x);
+      return row('CPP if you work to 65',esc($m(full)))+(lost>0?row(+x['ret'+n]<Math.min(A,65)?`You stop at ${x['ret'+n]}: fewer years paid in`:'Starting before 65: fewer years paid in',`<span class="neg">−${esc($m(lost))}</span>`):'')+(A!==65?row(A<65?`Starting at ${A}, before 65`:`Starting at ${A}, after 65`,`<span class="${A<65?'neg':'pos'}">${A<65?'−':'+'}${esc($m(Math.abs(cpp-full*kp)))}</span>`):'')+row(`<b>CPP at ${A}</b>`,`<b>${esc($m(cpp))}</b>`)
+        +row(`OAS at ${O}${y<40?`, ${y} of 40 years here`:''}`,`<b>${esc($m(o))}</b>`)+(y<10?'<p class="small" style="margin:4px 0 0">OAS needs at least 10 years in Canada after 18.</p>':row('OAS from 75',esc($m(oasAt(x,w,75,O)))))+`<div class="row rq-t"><span>Your plan${JSON.stringify(x)===f0?'':' with this'}</span>${trk(p)}</div>`},
+    save:async v=>{const x=mk(v),d={};for(const k of ['cppAge','oasAge',...P.flatMap((w,i)=>['cpp','stay','work'].map(z=>z+(i+1)))])if(String(x[k])!==String(c[k]??''))d[k]=x[k];if(Object.keys(d).length)await retSave(d)}})}
+/* life for one of you after the other dies: income, costs and how long the savings last */
+function retAlone(c,w,age){const s=retSim(c,{alone:{w,age}}),b=retSim(c),y=s.Y0+(age-+c['age'+retW(w)]),at=S=>S.rows.find(x=>x.y===y),a0=z=>z-s.Y0+ +c['age'+retW(w)];
+  return {s,b,y,both:at(b),one:at(s),out:s.runY==null?null:a0(s.runY),outB:b.runY==null?null:a0(b.runY)}}
+function openAlone(){const c={...retCur()},P=PK(),lo=i=>{const n=i+1,o=2-i;return Math.max(+c['ret'+n],+c['ret'+o]-+c['age'+o]+ +c['age'+n],+c['age'+n]+1)};
+  openFs({title:'If one of you is on your own',sub:'Savings pass to the other person without tax. One OAS stops, CPP is capped at one full pension, and one person pays more tax than two.',back:'[data-retx="alone"]',
+    fields:[{k:'who',l:'Who is on their own?',t:'radio',v:'2',opts:P.map((w,i)=>[String(i+1),pname(w),''])},{k:'age1',l:`From ${pposs(A1)} age`,t:'range',min:lo(0),max:Math.max(lo(0)+1,+c.lifeTo-1),v:Math.max(lo(0),Math.min(80,+c.lifeTo-1)),fmt:String,show:v=>v.who==='1'},{k:'age2',l:`From ${pposs(A2)} age`,t:'range',min:lo(1),max:Math.max(lo(1)+1,+c.lifeTo-1),v:Math.max(lo(1),Math.min(80,+c.lifeTo-1)),fmt:String,show:v=>v.who==='2'},
+      {k:'share',l:'Living costs, next to what you spend together',t:'range',min:50,max:100,step:5,v:+c.aloneShare||70,fmt:v=>v+'%'}],
+    box:v=>{const x={...c,aloneShare:v.share},w=P[+v.who-1],age=+v['age'+v.who],R=retAlone(x,w,age),m=k=>r=>r?r[k]/12:0,line=(l,f,b)=>`<tr${b?' class="tot"':''}><td>${b?`<b>${l}</b>`:l}</td><td class="n">${esc($m(f(R.both)))}</td><td class="n">${esc($m(f(R.one)))}</td></tr>`,inn=r=>r?(r.cpp+r.oas+r.db)/12:0,life=r=>r?r.need/12:0,db=(R.both?.db||0)+(R.one?.db||0)>0;
+      const early=R.outB!=null&&R.outB<age;let say;if(early)say=`<p class="rq-n"><b>Your plan together runs out first, when ${esc(pname(w))} is ${R.outB}.</b><br>Close that gap first. It helps here too.</p>`;
+      else if(R.out==null)say=`<p><b>Savings still last to ${esc(String(x.lifeTo))}.</b></p>`;
+      else{let l=0,h=20000;for(let j=0;j<16;j++){const q=(l+h)/2;retSim(x,{alone:{w,age},extra:q}).runY==null?h=q:l=q}say=`<p class="rq-n"><b>Savings last until ${R.out}, not ${esc(String(x.lifeTo))}</b><br>${h<19900?`Saving about ${esc($m(Math.ceil(h/10)*10))} more a month now would cover it. `:''}So could life insurance. <a href="#insurance" data-fsx>Check yours</a></p>`}
+      return `<table class="chg al-t"><thead><tr><th>A month, in today’s money</th><th class="n">Together</th><th class="n">Alone</th></tr></thead><tbody>${line('CPP',m('cpp'))}${line('OAS',m('oas'))}${db?line('Workplace pension',m('db')):''}${line('Coming in',inn,1)}${line('Living costs',life)}${line('From savings, before tax',r=>Math.max(0,life(r)-inn(r)))}</tbody></table>${say}`},
+    saveL:()=>'Done',save:async v=>{if(v.share!==(+c.aloneShare||70))await retSave({aloneShare:v.share})}})}
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-retx]');if(b)openRet(b.dataset.retx)});
 function renderRetire(live){const el=$('#retBody');if(!el)return;if(!live&&$('#retTiles')&&document.activeElement?.closest?.('#retBody input'))live=true;const c=retCur(),base=retSim(c),RW=retRange(c),lo=retSim(c,{rOff:-RW}),hi=retSim(c,{rOff:RW}),need=retNeeded(c),pct=need?Math.round(base.atRetire/need*100):100;
   const X=retExtras(c,base,lo,need);
@@ -4543,10 +4750,12 @@ function renderRetire(live){const el=$('#retBody');if(!el)return;if(!live&&$('#r
    <div class="fig" style="min-height:220px"><svg id="retChart" aria-label="Retirement savings by age"></svg></div>
    <div class="chips small" style="margin:6px 0 12px"><span><span class="sw" style="display:inline-block;background:#3157ff;vertical-align:middle"></span> Expected</span><span><span class="sw" style="display:inline-block;background:#3fbf5f;vertical-align:middle"></span> Good years (+${RW}%)</span><span><span class="sw" style="display:inline-block;background:#ff5d73;vertical-align:middle"></span> Poor years (−${RW}%)</span><span><span class="sw" style="display:inline-block;background:#ffb703;vertical-align:middle"></span> Needed at ${c.ret1}</span></div>
    <div id="retFlags">${X.flags}</div>
+   ${retDebtCard(c)}
    ${retFacts(c,base)}
    ${pensionHTML(c)}
    <h3 class="ret-h">Look closer</h3>
    <div id="retExtras">${X.detail}</div>
+   ${SOLO()?'':`<div class="fl fl-in" style="margin-top:8px">${fRow('data-retx="alone"','If one of you is on your own','','')}</div>`}
    ${(()=>{const M=retMixCheck(c);if(!M)return '';const col=Math.abs(M.diff)<=10?'#3fbf5f':'#ffb703';return `<details class="acc" id="retMix" data-acck="retmix" ${openAcc.has('retmix')?'open':''}><summary><b>Your mix of investments</b> <span class="small muted">${M.hold}% stocks${Math.abs(M.diff)<=10?'':M.diff>10?', more than your profile':', less than your profile'}</span></summary><p class="small" style="margin:6px 0 0"> ${esc(M.profName)} ${M.prof}% stocks · you hold <b>${M.hold}%</b>${M.bmoPct?` (${M.bmoPct}% is ${esc(empText())} shares, one company, counted as stocks)`:''}.<br><span class="small">${M.diff>10?`More stocks than your profile: bigger ups and downs. The projection keeps what you hold today, puts new money in at ${M.prof}%, and shifts everything safer in the 10 years before retiring.`:M.diff<-10?`Fewer stocks than your profile: steadier, but slower growth. New money goes in at ${M.prof}% in the projection.`:'Close to your profile. Nothing to change.'}${M.bmoPct>=20?' Having a fifth or more in one company is a risk on its own: if that company has a bad stretch, so does this plan.':''}</span></p></details>`})()}
    <details class="subfold" data-sf="ret-how" ${SUBF.has('ret-how')?'open':''}><summary>How this is worked out</summary><p class="small muted" style="margin:8px 0 0">${tiles.map(t=>`<b>${esc(t[1])}:</b> ${esc(t[3])}.`).join(' ')}</p><p class="small muted" style="margin:6px 0 0">All amounts are in today's money (what they'd buy now). Today's investments: <b>${$m(base.pools.total)}</b>${base.pools.safe?` (${$m(base.pools.grow)} in stocks/funds at ${c.returnPct}%, ${$m(base.pools.safe)} in savings/GICs at ${c.safePct??3}%)`:` (all in stocks/funds at ${c.returnPct}% a year)`}${base.pools.unvested?`, incl. ${$m(base.pools.unvested)} unvested shares`:''}; FHSA (house money) is left out. On their own they'd be about <b>${shortM(base.pools.grow*Math.pow(1+c.returnPct/100,Math.max(0,c.ret1-c.age1))/Math.pow(1+c.inflation/100,Math.max(0,c.ret1-c.age1))*1+base.pools.safe*Math.pow((1+(c.safePct??3)/100)/(1+c.inflation/100),Math.max(0,c.ret1-c.age1)))}</b> by ${c.ret1} from growth alone. Tap the chart to see any year.</p></details>
    <div class="row" style="margin-top:10px"><button type="button" class="ghost" id="retReset">Reset to my data</button></div>`;
@@ -4582,7 +4791,7 @@ document.addEventListener('click',e=>{const m=e.target.closest('[data-rstrat]');
 document.addEventListener('click',e=>{if(e.target.closest('#retUseProf')){retSave({followProfile:true}).then(closeFs).catch(()=>toast('Could not save. Try again.'));return}
   if(e.target.closest('#retReset')){const c0=retCfg(),before={...(S.settings?.retire||{})};retDraft=null;clearTimeout(retSaveT);
     /* the pension details are kept: they live outside the what-ifs. Keep a copy in the pension field first, for households not moved over yet */
-    (async()=>{try{if(!S.settings?.pension&&before.pension)await write('app/settings',{pension:before.pension},true);await write('app/settings',{retire:{v:4,age1:c0.age1,age2:c0.age2}},true);renderRetire();
+    (async()=>{try{if(!S.settings?.pension&&before.pension)await write('app/settings',{pension:before.pension},true);await write('app/settings',{retire:{v:4,age1:c0.age1,age2:c0.age2,growth:c0.growth,...(c0.debts?{debts:c0.debts}:{}),...Object.fromEntries(['stay1','stay2','work1','work2'].filter(k=>c0[k]!=null).map(k=>[k,c0[k]]))}},true);renderRetire();
       offerUndo('Back to your own numbers (pension details kept)',async()=>{await write('app/settings',{retire:before},true);renderRetire()})}catch(err){toast('Could not reset')}})();return}});
 
 /* ---------- Workplace pensions: estimated from T4 boxes 20/50/52, replaced by the annual statement when you add one ---------- */
@@ -5830,13 +6039,16 @@ const CORPTAX={get sbr(){return rv('corp.sbr')},get gen(){return rv('corp.gen')}
 /* Ontario's non-eligible dividend credit drops from 2.9863% to 1.9863% on Jan 1, 2027 (2026 Ontario budget) */
 const onDTCFor=y=>rv('corp.onDTC',y);
 function personTaxDiv(other,div,age=40,year){/* personal tax on salary/other income plus non-eligible dividends */const gu=div*(1+CORPTAX.grossUp),base=personTax(other+gu,age,0,0,other).tax,cr=gu*(CORPTAX.fedDTC+onDTCFor(year));return Math.max(0,base-cr)}
-function salaryVsDividend(pre,otherIncome){/* pre = money in the corporation before tax that you want to take out */
-  /* the corp pays salary + its half of CPP (5.95%) out of pre; you pay your half from the salary */
-  const cr=rv('cpp.rate'),S=Math.max(0,pre/(1+cr),pre-CORPTAX.cppMaxEarn*cr),cppE=Math.min(S,CORPTAX.cppMaxEarn)*cr;
-  const sal={salary:Math.round(S),corpTax:0,personal:personTax(otherIncome+S,40,0,0,otherIncome+S).tax-personTax(otherIncome,40,0,0,otherIncome).tax,cpp:cppE*2};
-  sal.net=S-sal.personal-cppE;
-  const corpTax=pre*CORPTAX.sbr,d=pre-corpTax,divP=personTaxDiv(otherIncome,d)-personTax(otherIncome,40,0,0,otherIncome).tax;
-  const div={corpTax,personal:divP,cpp:0,net:pre-corpTax-divP};return {sal,div}}
+/* one side of CPP on a year's pay: nothing on the first $3,500, then the main rate, then CPP2 */
+const cppOf=x=>Math.max(0,Math.min(x,rv('cpp.ympe'))-CPP_EXEMPT)*rv('cpp.rate')+Math.max(0,Math.min(x,rv('cpp.yampe'))-rv('cpp.ympe'))*rv('cpp2.rate');
+function salaryVsDividend(pre,otherIncome,age=40){/* pre = money in the corporation before tax that you want to take out */
+  /* The corporation pays the salary and its half of CPP out of pre. Your half counts pay from another job, because CPP paid
+     past the yearly most comes back with your return. Someone who owns more than 40% of the company pays no EI on its salary. */
+  let lo=0,hi=pre;for(let i=0;i<50;i++){const m=(lo+hi)/2;m+cppOf(m)>pre?hi=m:lo=m}const S=lo,er=cppOf(S),ee=Math.max(0,cppOf(otherIncome+S)-cppOf(otherIncome)),t0=personTax(otherIncome,age,0,0,otherIncome).tax;
+  const sal={salary:Math.round(S),corpTax:0,personal:personTax(otherIncome+S,age,0,0,otherIncome+S,otherIncome).tax-t0,cpp:er+ee,room:Math.min(S*rv('rrsp.pct'),rv('rrsp.limit'))};
+  sal.net=S-sal.personal-ee;
+  const lim=CORPTAX.sbdLimit,corpTax=Math.min(pre,lim)*CORPTAX.sbr+Math.max(0,pre-lim)*CORPTAX.gen,d=pre-corpTax,divP=personTaxDiv(otherIncome,d,age)-t0;
+  const div={corpTax,personal:divP,cpp:0,room:0,net:pre-corpTax-divP};return {sal,div}}
 function corpDeadlines(meta){const [ym,yd]=(meta.yearEnd||'12-31').split('-').map(Number),now=new Date(),y=now.getFullYear(),t0=new Date(y,now.getMonth(),now.getDate()-1),
     eom=yd>=28&&yd>=new Date(2027,ym,0).getDate(),end=k=>new Date(k,ym-1,eom?new Date(k,ym,0).getDate():yd),f=d=>d.toLocaleDateString('en-CA',{month:'short',day:'numeric',year:'numeric'});
   /* each date comes from whichever year-end it is still ahead for, so last year's return stays listed until it is due */
@@ -6056,9 +6268,15 @@ const corpHst=()=>{const m=profMeta(PROFILE);return m.hst&&m.hst!=='none'};
 const ymPrev=k=>{const [y,m]=k.split('-').map(Number),d=new Date(y,m-2,1);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')};
 const ymName=k=>{const [y,m]=k.split('-').map(Number);return new Date(y,m-1,1).toLocaleDateString('en-CA',{month:'long',year:'numeric'})};
 /* profit and loss for one month: revenue you logged (or bank deposits) minus business expenses */
+/* tax on a year's profit so far: the small business rate up to the limit, the general rate above it, nothing on a loss */
+const corpTaxOn=(p,y)=>{const l=rv('corp.sbdLimit',y);return p<=0?0:Math.min(p,l)*rv('corp.sbr',y)+Math.max(0,p-l)*rv('corp.gen',y)};
+const corpFyStart=k=>{const [y,m]=k.split('-').map(Number),e=+String(profMeta(PROFILE).yearEnd||'12-31').slice(0,2)||12,s=e%12+1;return `${m>=s?y:y-1}-${pad(s)}`};
+/* what to set aside this month = tax on the year so far, less what the earlier months already needed. A loss gives some back */
+function corpAside(k){const s=corpFyStart(k),y=+k.slice(0,4);let p=0,last=0;const L=[];for(let m=s;m<=k;m=ymAdd(m,1)){const q=corpProfit(m).profit;p+=q;const t=corpTaxOn(p,y);L.push({k:m,profit:q,tax:t-last});last=t}return {L,profit:p,tax:last,month:L.length?L[L.length-1].tax:0}}
+function corpProfit(k){const rev=(S.revenue||[]).filter(r=>String(r.date||'').startsWith(k)),logged=rev.reduce((a,r)=>a+(+r.amount||0),0);let deposits=0,exp=0;for(const t of monthTx(k)){const a=+t.amt||0;if(t.cat==='Income'){if(a<0)deposits+=-a;continue}if(EXCL.has(t.cat)||NODBL.has(t.cat))continue;if(a>0)exp+=a}const revenue=rev.length?logged:deposits;return {revenue,exp,profit:revenue-exp}}
 function corpMonth(k){k=k||todayStr().slice(0,7);const rev=(S.revenue||[]).filter(r=>String(r.date||'').startsWith(k)),logged=rev.reduce((a,r)=>a+(+r.amount||0),0),hst=rev.reduce((a,r)=>a+(+r.hst||0),0);
   let deposits=0,exp=0;for(const t of monthTx(k)){const a=+t.amt||0;if(t.cat==='Income'){if(a<0)deposits+=-a;continue}if(EXCL.has(t.cat)||NODBL.has(t.cat))continue;if(a>0)exp+=a}
-  const revenue=rev.length?logged:deposits,profit=revenue-exp,taxAside=Math.max(0,profit)*CORPTAX.sbr,paid=(S.payouts||[]).filter(p=>String(p.date||'').startsWith(k)).reduce((a,p)=>a+(+p.amount||0),0);
+  const revenue=rev.length?logged:deposits,profit=revenue-exp,taxAside=corpAside(k).month,paid=(S.payouts||[]).filter(p=>String(p.date||'').startsWith(k)).reduce((a,p)=>a+(+p.amount||0),0);
   return {k,revenue,fromLog:rev.length>0,exp,profit,taxAside,hst,paid,left:profit-taxAside-paid,rev}}
 /* typical monthly costs: last 3 full months of expenses, or the fixed costs in Budget setup */
 function corpMonthlyCosts(){const cur=todayStr().slice(0,7),ks=Object.keys(S.months||{}).filter(k=>k<cur).sort().slice(-3);let t=0,n=0;for(const k of ks){const e=corpMonth(k).exp;if(e>0){t+=e;n++}}
@@ -6150,7 +6368,7 @@ function renderCorpToday(){const el=$('#corpToday');if(!el||!CORP)return;const P
   const n=netWorth(),cra=S.debts.filter(d=>d.kind==='tax').reduce((a,d)=>a+(+d.balance||0),0),rw=corpRunway(),m=corpMonth(),sh=shlStatus(),mo_=rw.months,ST=corpSetupSteps(),dn=ST.filter(s=>s.done).length,need=dn<ST.length&&!S.settings?.setupHidden,any=m.revenue>0||m.exp>0||S.accounts.length>0;
   const cover=mo_==null?'':`Covers ${mo_>=99?'more than 8 years':mo_>=24?`about ${Math.round(mo_/12)} years`:`about ${Math.max(0,Math.round(mo_))} month${Math.round(mo_)===1?'':'s'}`} of costs`;
   const seg=[[m.exp,'#ff8a3d'],[m.taxAside,'#9b78f0'],[m.paid,'#5b7bff'],[Math.max(0,m.left),'#c5fa54']].filter(x=>x[0]>0),tot=seg.reduce((a,x)=>a+x[0],0);
-  el.innerHTML=`${any||!need?`<div class="fl-p"><div class="small muted">Left in the business this month</div><div class="fl-n${m.left<0?' neg':''}">${esc(mo(m.left))}</div>${m.revenue>0||m.exp>0?`${m.left>=0&&tot?`<div class="cbar" aria-hidden="true">${seg.map(([v,c])=>`<i style="width:${(v/tot*100).toFixed(1)}%;background:${c}"></i>`).join('')}</div>`:''}<p class="small muted" style="margin:4px 0 0">From ${esc($m(m.revenue))} in: costs ${esc($m(m.exp))} · tax set aside ${esc($m(m.taxAside))}${m.paid?` · paid to you ${esc($m(m.paid))}`:''}</p>`:'<p class="small muted" style="margin:4px 0 0">Nothing logged yet this month.</p>'}${S.canWrite===false?'':'<button type="button" class="go" data-clog="" style="width:100%;margin-top:12px">+ Log something</button>'}</div>
+  el.innerHTML=`${any||!need?`<div class="fl-p"><div class="small muted">Left in the business this month</div><div class="fl-n${m.left<0?' neg':''}">${esc(mo(m.left))}</div>${m.revenue>0||m.exp>0?`${m.left>=0&&tot?`<div class="cbar" aria-hidden="true">${seg.map(([v,c])=>`<i style="width:${(v/tot*100).toFixed(1)}%;background:${c}"></i>`).join('')}</div>`:''}<p class="small muted" style="margin:4px 0 0">From ${esc($m(m.revenue))} in: costs ${esc($m(m.exp))} · tax ${m.taxAside<-.5?'freed up':'set aside'} ${esc($m(Math.abs(m.taxAside)))}${m.paid?` · paid to you ${esc($m(m.paid))}`:''}</p>`:'<p class="small muted" style="margin:4px 0 0">Nothing logged yet this month.</p>'}${S.canWrite===false?'':'<button type="button" class="go" data-clog="" style="width:100%;margin-top:12px">+ Log something</button>'}</div>
    ${S.accounts.length?`<a class="fl-r" href="#accounts"><span><b>Cash in the bank</b><span class="small muted">${esc(cover||'Add monthly costs to see how long it lasts')}</span></span><span class="fl-v">${esc($m(n.cash))} <i aria-hidden="true">›</i></span></a>`:''}`:''}
    ${cra?`<a class="fl-r" href="#plan" data-wgo="#debtCards"><span><b>Owed to the CRA</b><span class="small muted">Comes first: its interest builds every day</span></span><span class="fl-v neg">${esc($m(cra))} <i aria-hidden="true">›</i></span></a>`:''}
    ${sh.youOwe?`<a class="fl-r" href="#wealth" data-wgo="#corpSHL"><span><b>You owe the corporation</b><span class="small muted">Pay back by ${esc(sh.open[0]?.deadline?dShort(sh.open[0].deadline):'')}</span></span><span class="fl-v neg">${esc($m(sh.youOwe))} <i aria-hidden="true">›</i></span></a>`:sh.owedToYou?`<a class="fl-r" href="#wealth" data-wgo="#corpSHL"><span><b>Owed to you</b><span class="small muted">You can take this back tax-free</span></span><span class="fl-v">${esc($m(sh.owedToYou))} <i aria-hidden="true">›</i></span></a>`:''}
@@ -6167,12 +6385,14 @@ function renderCorpPL(){const el=$('#corpPL');if(!el||!CORP||LITE)return;el.clas
   el.innerHTML=`${fRow('data-cent="rev"','Money in',nr?`${nr} ${m.fromLog?`payment${nr===1?'':'s'}`:`bank deposit${nr===1?'':'s'}`}${hst?' · before HST':''}`:'Nothing yet',esc($m(m.revenue)))}
    <button type="button" class="fl-r" data-pltx><span><b>Costs</b><span class="small muted">${nc?`${nc} cost${nc===1?'':'s'}, most on ${esc(catName(cs[0][0]))}`:'Nothing yet'}</span></span><span class="fl-v">${m.exp?'−':''}${esc($m(m.exp))} <i aria-hidden="true">›</i></span></button>
    ${tot('Profit',esc(mo(m.profit)),m.profit<0?'neg':'')}
-   <div class="fl-r"><span>Set aside for tax<span class="small muted">${(CORPTAX.sbr*100).toFixed(1)}% of profit</span></span><span class="fl-v">${m.taxAside?'−':''}${esc($m(m.taxAside))}</span></div>
+   <button type="button" class="fl-r" data-aside="${esc(k)}"><span><b>${m.taxAside<-.5?'Tax freed up':'Set aside for tax'}</b><span class="small muted">${(CORPTAX.sbr*100).toFixed(1)}% of the year’s profit so far</span></span><span class="fl-v">${m.taxAside<-.5?'+':m.taxAside?'−':''}${esc($m(Math.abs(m.taxAside)))} <i aria-hidden="true">›</i></span></button>
    ${hst&&m.hst?`<div class="fl-r"><span>HST you collected<span class="small muted">Not yours. Keep it aside for the CRA</span></span><span class="fl-v">${esc($m(m.hst))}</span></div>`:''}
    ${fRow('data-cent="paid"','Paid to you',m.paid?'This month':'Nothing this month',(m.paid?'−':'')+esc($m(m.paid)))}
    ${tot('Left in the business',esc(mo(m.left)),m.left<0?'neg':'pos')}
    ${S.canWrite===false?'':'<div class="fl-p" style="border-top:1px solid var(--line)"><button type="button" class="go" data-clog="" style="width:100%">+ Log something</button></div>'}
    ${cs.length?`<h3 class="fl-h">Where the costs went</h3>${cs.map(([c,v])=>`<button type="button" class="fl-r" data-catopen="${esc(c)}"><span><b>${esc(catName(c))}</b></span><span class="fl-v">${esc($m(v))} <i aria-hidden="true">›</i></span></button>`).join('')}`:''}`}
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-aside]');if(!b)return;const A=corpAside(b.dataset.aside),old=A.L.reduce((a,x)=>a+Math.max(0,x.profit)*CORPTAX.sbr,0),free=old-A.tax,sg=v=>(v<-.5?'−':'')+$m(Math.abs(v)),rows=A.L.filter(x=>Math.abs(x.profit)>.5);
+  openFs({title:'Tax to set aside',sub:`${esc($m(A.tax))} for the year so far, at ${(CORPTAX.sbr*100).toFixed(1)}%. Your accountant works out the final amount.`,back:'[data-aside]',html:`<div class="scroll" style="margin-top:12px"><table class="chg al-t"><thead><tr><th>Month</th><th class="n">Profit</th><th class="n">Tax</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(mLabel(x.k))}</td><td class="n${x.profit<0?' neg':''}">${esc(sg(x.profit))}</td><td class="n${x.tax<-.5?' pos':''}">${esc(sg(x.tax))}</td></tr>`).join('')||'<tr><td colspan="3">Nothing logged yet this year.</td></tr>'}<tr class="tot"><td><b>Year so far</b></td><td class="n"><b>${esc(sg(A.profit))}</b></td><td class="n"><b>${esc($m(A.tax))}</b></td></tr></tbody></table></div>${free>=1?`<p class="rq-n"><b>${esc($m(free))} less than month by month.</b> A month with a loss lowers the tax on the others.</p>`:''}`})});
 document.addEventListener('click',e=>{if(e.target.closest?.('[data-pltx]'))goTo('#spending','#txTable')});
 /* Wealth */
 function renderCorpWealth(el){const n=netWorth(),q=corpEquity(),nd=S.debts.filter(d=>(+d.balance||0)>0).length,has=S.accounts.length||S.holdings.length||S.debts.length||q.sh.owedToYou||q.sh.youOwe,P=[...S.nwhist].filter(p=>p.nw!=null).sort((a,b)=>a.id<b.id?-1:1),b0=P.filter(p=>p.id<todayStr().slice(0,8)+'01').pop(),ch=b0?Math.round(n.nw-(+b0.nw||0)):0;
@@ -6190,12 +6410,12 @@ function renderCorpSHL(){const el=$('#corpSHL');if(!el||!CORP||LITE)return;el.cl
    ${S.canWrite===false?'':'<div class="ad-2" style="margin-top:12px"><button type="button" class="ghost" data-clog="in">I put money in</button><button type="button" class="ghost" data-clog="out">I took money out</button></div>'}</div>${n?fRow('data-cent="shl"','See every entry','',String(n)):''}`}
 /* Taxes */
 let SVD=50000;
-function renderCorpTax(){const el=$('#corpTax');if(!el||!CORP)return;el.classList.add('fl');const P=profMeta(PROFILE),dl=corpDeadlines(P),y=todayStr().slice(0,4),pd=(S.payouts||[]).filter(p=>String(p.date).startsWith(y)).reduce((a,p)=>a+(+p.amount||0),0),other=+(S.standing?.income||{})[P.owner]||0,oy=Math.round(other*12*1.35),c=salaryVsDividend(SVD,oy),w=c.sal.net===c.div.net?0:c.sal.net>c.div.net?1:2;
+function renderCorpTax(){const el=$('#corpTax');if(!el||!CORP)return;el.classList.add('fl');const P=profMeta(PROFILE),dl=corpDeadlines(P),y=todayStr().slice(0,4),pd=(S.payouts||[]).filter(p=>String(p.date).startsWith(y)).reduce((a,p)=>a+(+p.amount||0),0),other=+(S.standing?.income||{})[P.owner]||0,oy=grossFromNet(other*12),ag=(()=>{const b=+PPL().find(p=>p.key===P.owner)?.born;return b>1900?+y-b:40})(),c=salaryVsDividend(SVD,oy,ag),w=c.sal.net===c.div.net?0:c.sal.net>c.div.net?1:2;
   el.innerHTML=`<h3 class="fl-h" style="border-top:0">Coming up</h3>${dl.map(d=>{const [t,s]=d.text.split(/: | \(/),x=new Date(d.date);return `<div class="fl-r">${dTile(x.toISOString().slice(0,10))}<span class="dl-t"><b>${esc(t)}</b><span class="small muted">${esc(s?s.replace(/\)$/,'').replace(/^./,q=>q.toUpperCase())+' · ':'')}${d.days<=0?'today':d.days===1?'1 day left':d.days+' days left'}</span></span></div>`}).join('')}
    <div class="fl-p" style="border-top:1px solid var(--line)"><h3 style="margin:0">Pay yourself ${esc($m(SVD))}: which way?</h3><table class="id-t" id="svdT"><thead><tr><th><span class="sr-only">What</span></th><th scope="col">Salary</th><th scope="col">Dividend</th></tr></thead><tbody>
-    <tr><th scope="row">Corporate tax</th><td>$0</td><td>${esc($m(c.div.corpTax))}</td></tr><tr><th scope="row">Your tax</th><td>${esc($m(c.sal.personal))}</td><td>${esc($m(c.div.personal))}</td></tr><tr><th scope="row">CPP</th><td>${esc($m(c.sal.cpp))}</td><td>$0</td></tr>
-    <tr class="tot"><th scope="row">You keep</th><td${w===1?' class="pos"':''}>${esc($m(c.sal.net))}</td><td${w===2?' class="pos"':''}>${esc($m(c.div.net))}</td></tr></tbody></table>
-    <p class="small muted" style="margin:8px 0 0">Salary builds CPP and RRSP room; dividends are simpler. ${oy?`This sits on top of about ${esc($m(oy))} a year of other income, estimated from your take-home pay.`:'This assumes no other income.'} Most owners use a mix. Confirm with your accountant.</p>
+    <tr><th scope="row">Corporate tax</th><td>$0</td><td>${esc($m(c.div.corpTax))}</td></tr><tr><th scope="row">Your tax</th><td>${esc($m(c.sal.personal))}</td><td>${esc($m(c.div.personal))}</td></tr><tr><th scope="row">CPP, both halves</th><td>${esc($m(c.sal.cpp))}</td><td>$0</td></tr>
+    <tr class="tot"><th scope="row">You keep</th><td${w===1?' class="pos"':''}>${esc($m(c.sal.net))}</td><td${w===2?' class="pos"':''}>${esc($m(c.div.net))}</td></tr><tr><th scope="row">New RRSP room</th><td>${esc($m(c.sal.room))}</td><td>$0</td></tr></tbody></table>
+    <p class="small muted" style="margin:8px 0 0">${w===2?`The ${esc($m(c.div.net-c.sal.net))} difference isn’t all lost: salary builds`:'Salary builds'} a CPP pension and RRSP room. ${oy?`This sits on top of about ${esc($m(oy))} a year of other income, estimated from your take-home pay.`:'This assumes no other income.'} Most owners use a mix. Confirm with your accountant.</p>
     ${S.canWrite===false?'':'<div class="ad-2" style="margin-top:12px"><button type="button" class="ghost" data-svd>Change amount</button><button type="button" class="go" data-clog="pay">I paid myself</button></div>'}</div>
    ${fRow('data-cent="paid"',`Paid to you in ${y}`,pd?'':'Nothing yet',esc($m(pd)))}`}
 document.addEventListener('click',e=>{if(e.target.closest?.('[data-svd]'))openFs({title:'How much could it pay you?',sub:'What the corporation has for you, before any tax.',back:'[data-svd]',focus:'v',fields:[{k:'v',l:'Amount',t:'money',big:true,min:0,v:SVD}],saveL:()=>'Compare',save:async v=>{if(!(v.v>0))return 'Enter an amount above zero.';SVD=v.v;renderCorpTax()}})});
@@ -6605,9 +6825,11 @@ function withRules(ovr,fn){const prev=RULEOVR;RULEOVR={...(prev||{}),...ovr};try
 function payDeductions(G,age=36){if(G<=0)return 0;const ym=rv('cpp.ympe'),ya=rv('cpp.yampe'),
   cpp=Math.max(0,Math.min(G,ym)-3500)*rv('cpp.rate')+Math.max(0,Math.min(G,ya)-ym)*rv('cpp2.rate'),ei=Math.min(G,rv('ei.mie'))*rv('ei.rate');return personTax(G,age,0,0,G).tax+cpp+ei}
 /* gross pay: the latest T4 box 14, otherwise worked back from take-home pay */
-function grossFor(w){const t4=(S.slips||[]).filter(s=>s.person===w&&/^T4$/i.test(s.type||'')&&+(s.boxes||{})['14']>0);
+const grossFromNet=net=>{if(!(net>0))return 0;let lo=net,hi=net*2.5;for(let i=0;i<40;i++){const m=(lo+hi)/2;if(m-payDeductions(m)<net)lo=m;else hi=m}return Math.round(lo)};
+/* pay before tax, the one figure every page uses: typed in, else the latest T4, else worked back from take-home pay */
+function grossFor(w){const typed=CORP?null:engNum(S.engine?.gross?.[w]);if(typed!=null&&typed>0)return {g:typed,src:'you typed it',typed:true};const t4=(S.slips||[]).filter(s=>s.person===w&&/^T4$/i.test(s.type||'')&&+(s.boxes||{})['14']>0);
   if(t4.length){const y=Math.max(...t4.map(s=>+s.year||0));return {g:t4.filter(s=>(+s.year||0)===y).reduce((a,s)=>a+(+s.boxes['14']||0),0),src:'T4 '+y}}
-  const net=(+(S.settings?.income||{})[w]||0)*12;if(!net)return {g:0,src:''};let lo=net,hi=net*2.5;for(let i=0;i<40;i++){const m=(lo+hi)/2;if(m-payDeductions(m)<net)lo=m;else hi=m}return {g:Math.round(lo),src:'take-home pay'}}
+  const net=(+(S.settings?.income||{})[w]||0)*12;return net?{g:grossFromNet(net),src:'take-home pay'}:{g:0,src:''}}
 const ownerOfProfile=p=>CORPIDS().includes(p)?profMeta(p).owner:null;
 function ruleAffectsMe(c){const me=S.me;if(!me)return true;const a=c.affects||[];return !a.length||a.includes('household')||a.includes(me)||a.some(x=>ownerOfProfile(x)===me)}
 const fmtRule=(v,f)=>{v=ruleInf(v);if(v==null)return '—';if(f==='pct')return (+v*100).toFixed(+v*100%1?2:0).replace(/\.?0+$/,'')+'%';if(f==='money')return $m(+v);

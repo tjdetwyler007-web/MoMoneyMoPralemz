@@ -69,7 +69,7 @@ async function bootSample() {
   const no = async () => { throw { code: 'unavailable', message: 'Not available with sample numbers. Create an account to use this.' }; };
   api.db = await makeDb(fake, 'sample', 'sample');
   api.user = { id: async () => 'sample', me: async () => ({ id: 'sample', name: 'sample' }), isOwner: async () => true, canEdit: async () => true, can: async () => true, profiles: async () => ({}) };
-  for (const k of ['prices', 'investors', 'rules', 'article', 'news', 'search', 'daily', 'history', 'fundamentals']) window.OMP[k] = no;
+  for (const k of ['prices', 'investors', 'rules', 'article', 'news', 'search', 'daily', 'fx', 'history', 'fundamentals']) window.OMP[k] = no;
   window.OMP.files = { upload: no, url: no, remove: no }; window.OMP.sample = true;
   const out = async up => { try { if (up) sessionStorage.setItem('omp-up', '1'); } catch {} location.href = location.pathname; };
   window.OMP.data = { household: () => ({ id: 'sample', name: 'Sample household' }), all: () => api.db.all(), filePaths: async () => [], removeFiles: async () => {}, wipe: p => api.db.wipe(p), deleteHousehold: async () => 'deleted', members: async () => null, signOut: async () => out(false) };
@@ -132,6 +132,7 @@ async function boot() {
   window.OMP.news = async (opts) => { const r = await sb.functions.invoke('prices', { body: { news: opts || {} } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.search = async (q) => { const r = await sb.functions.invoke('prices', { body: { search: String(q || '').slice(0, 60) } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.daily = async (ticker, market) => { const r = await sb.functions.invoke('prices', { body: { daily: { ticker, market } } }); if (r.error) throw await fnErr(r.error); return r.data; };
+  window.OMP.fx = async (date) => { const r = await sb.functions.invoke('prices', { body: { fx: { date } } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.history = async (ticker, market) => { const r = await sb.functions.invoke('prices', { body: { history: { ticker, market } } }); if (r.error) throw await fnErr(r.error); return r.data; };
   window.OMP.fundamentals = async (ticker) => { const r = await sb.functions.invoke('investors', { body: { fundamentals: { ticker } } }); if (r.error) throw await fnErr(r.error); return r.data; };
   // Original documents, kept in a private Supabase Storage bucket under the household's folder.
