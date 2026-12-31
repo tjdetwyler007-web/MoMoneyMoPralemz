@@ -273,7 +273,7 @@ function already() { look('su'); return new Promise(done => { gBody.innerHTML = 
 function showCheck(sb, email, pw, again) {
   const e = EST.read(), join = JOIN.read(), opt = () => ({ emailRedirectTo: location.origin + location.pathname }); let wait = 0, tm = null, busy = false;
   look('su'); gBody.innerHTML = `<div class="sn"><div class="sn-top"><span class="sn-lo">CTRL + Fin</span></div><h2 tabindex="-1">Check your email</h2><p class="muted">${again ? 'This account still needs confirming.' : ''} We sent a link to <b class="sn-em">${esc(email)}</b>. Tap it and you’re in. No need to type your password again.</p>
-    ${join || e ? `<p class="sn-note">${join ? 'Your invite is saved to your account' : `Your ${money(estDay(e))} a day is saved to your account`}, so it’s there even if the link opens in another browser.</p>` : ''}
+    ${join || e ? `<p class="sn-note">${join ? 'Your invite is saved to your account' : `Your ${moneyS(estDay(e))} a day is saved to your account`}, so it’s there even if the link opens in another browser.</p>` : ''}
     <div class="sn-li"><div class="sn-r"><span>Nothing yet?<span class="small muted">Check your spam folder first</span></span><button type="button" class="sn-x" id="ckAgain">Send it again</button></div><div class="sn-r"><span>Wrong address?</span><button type="button" class="sn-x" id="ckWrong">Change it</button></div></div><p id="gMsg" class="small sn-msg" role="status"></p>
     <div class="sn-go"><button type="button" class="pri" id="ckDone">I’ve tapped the link</button></div></div>`;
   const $ = q => gBody.querySelector(q), msg = t => { const m = $('#gMsg'); if (m) m.textContent = t; };
@@ -296,6 +296,10 @@ function showWelcome(sb) {
   if (!LS.get('omp-out') && (LS.get('omp-been') || icon)) return showSignIn(sb, 'in');
   showHome(sb);
 }
+/* any amount works. Past a million it is also said in words, so an extra zero is easy to spot; past ten million a day the big number is shortened */
+const inWords = n => { const [d, w] = n >= 999.95e9 ? [1e12, 'trillion'] : n >= 999.95e6 ? [1e9, 'billion'] : [1e6, 'million'], x = n / d; return ['$' + x.toLocaleString('en-CA', { maximumFractionDigits: x < 10 ? 2 : 1 }), w]; };
+const moneyS = n => n < 1e7 ? money(n) : inWords(n).join(' '), hintSay = (n, per) => n >= 1e6 ? `That’s ${inWords(n).join(' ')}${per}` : '';
+const fitBox = (i, min) => { i.style.setProperty('--ch', Math.max(min, i.value.length)); };
 function showHome(sb) {
   const v = { pay: 5200, bills: 2900, set: 620 }, ROW = [['pay', 'Take-home pay a month', 10000], ['bills', 'Rent and bills', 6000], ['set', 'Debt payments and savings', 2500]]; let touched = false;
   { const e = EST.read(); if (e) { Object.assign(v, { pay: e.pay, bills: e.bills, set: e.set }); touched = true; } }
@@ -304,8 +308,8 @@ function showHome(sb) {
     <div class="hw-mini" id="hwMini" hidden><span><b data-hwn></b> a day</span><button type="button" class="hw-ink" data-hw="start">Get started</button></div>
     <section class="hw-hero"><div class="hw-top"><span class="hw-logo">${MARK}CTRL + Fin</span><button type="button" class="hw-nav hw-wide" data-hw="how">How it works</button><button type="button" class="hw-nav hw-wide" data-hw="priv">Your privacy</button><button type="button" class="hw-nav" id="wlIn">Sign in</button><button type="button" class="hw-ink hw-wide" data-hw="start">Get started</button></div>
       <div class="hw-cols"><div class="hw-ask"><h1>What can you spend today?</h1><p class="hw-wide hw-lead">Three numbers are enough to find out.</p>
-        <div class="hw-rows">${ROW.map(([k, l, max]) => `<div class="hw-row"><label for="hw-${k}">${l}</label><input id="hw-${k}" type="text" inputmode="numeric" autocomplete="off" maxlength="9" data-hwt="${k}" value="${money(v[k])}"><input type="range" min="0" max="${max}" step="${k === 'set' ? 10 : 50}" value="${v[k]}" data-hwr="${k}" aria-label="${l}"></div>`).join('')}</div><p class="hw-note" id="hwNote"></p></div>
-      <div class="hw-ans"><div class="hw-a1">You can spend</div><div class="hw-n" id="hwN" aria-hidden="true"></div><div class="hw-a2" id="hwLine"></div><p class="sr-only" id="hwSay" aria-live="polite"></p></div>
+        <div class="hw-rows">${ROW.map(([k, l, max]) => `<div class="hw-row"><label for="hw-${k}">${l}</label><input id="hw-${k}" type="text" inputmode="numeric" autocomplete="off" data-hwt="${k}" value="${money(v[k])}" aria-describedby="hwe-${k}"><input type="range" min="0" max="${max}" step="${k === 'set' ? 10 : 50}" value="${v[k]}" data-hwr="${k}" aria-label="${l}"><p class="hw-hint" id="hwe-${k}"></p></div>`).join('')}</div><p class="hw-note" id="hwNote"></p></div>
+      <div class="hw-ans"><div class="hw-a1">You can spend</div><div class="hw-n" id="hwN" aria-hidden="true"></div><div class="hw-a2" id="hwLine"></div><p class="hw-ex" id="hwEx"></p><p class="sr-only" id="hwSay" aria-live="polite"></p></div>
       <div class="hw-go"><button type="button" class="hw-ink" id="wlStart"></button><button type="button" class="hw-out" id="wlTry">Look around with sample numbers</button><p class="hw-wide">Nothing you type here is saved until you create an account. No bank passwords, SIN or account numbers, ever.</p></div></div></section>
     <section class="hw-sec" id="hwHow"><div><h2>It moves as you spend.</h2><p>Log a coffee in two taps, or upload a statement. Your number, your limits and your card balances follow.</p></div>${shot('today', 'The Today page of a sample household: what they can spend today, category limits and what to do next')}</section>
     <section class="hw-sec hw-flip"><div><h2>See the month your cards are gone.</h2><p>Compare payoff plans, see what each one costs in interest, and pick the one you can live with.</p></div>${shot('plan', 'The Plan page of a sample household: the date their cards are paid off and what they owe')}</section>
@@ -313,17 +317,18 @@ function showHome(sb) {
     <section class="hw-end" id="hwPriv"><h2>Your numbers stay yours.</h2><div><p>No bank passwords. The app never asks for your SIN or account numbers.</p><p>Warren, the coach, uses Claude AI to answer questions and read statements. Your data never trains AI.</p><p>Made for Ontario households. Education, not financial advice.${legal()}</p><button type="button" class="hw-ink" data-hw="start">Get started</button></div></section></div>`;
   const $ = q => gBody.querySelector(q); let sayT;
   const draw = () => { const left = v.pay - v.bills - v.set, day = estDay(v), short = Math.round(-left), n = money(day), none = !(v.pay > 0);
-    gBody.querySelectorAll('[data-hwn]').forEach(e => e.textContent = n); $('#hwN').textContent = none ? '$?' : n; $('#hwN').dataset.len = n.length;
-    const line = none ? 'Add your take-home pay to see it.' : left < 0 ? `a day. You’re about ${money(short)} short each month.` : day === 0 ? 'a day. Your bills and plans use it all.' : 'a day, and still cover everything.';
-    $('#hwLine').textContent = line; $('#wlStart').textContent = !touched ? 'Get started' : left < 0 && !none ? 'See how to close the gap' : 'Keep my number';
+    gBody.querySelectorAll('[data-hwn]').forEach(e => e.textContent = moneyS(day)); const big = !none && day >= 1e7, bw = big ? inWords(day) : null; $('#hwN').innerHTML = none ? '$?' : big ? `${bw[0]}<small>${bw[1]}</small>` : n; $('#hwN').dataset.len = none ? 2 : big ? 'w' : n.length;
+    ROW.forEach(([k]) => { $(`#hwe-${k}`).textContent = hintSay(v[k], ' a month'); fitBox($(`[data-hwt="${k}"]`), 7); });
+    const line = none ? 'Add your take-home pay to see it.' : left < 0 ? `a day. You’re about ${moneyS(short)} short each month.` : day === 0 ? 'a day. Your bills and plans use it all.' : 'a day, and still cover everything.';
+    $('#hwLine').textContent = line; $('#hwEx').textContent = big ? `${n} to the dollar` : ''; $('#wlStart').textContent = !touched ? 'Get started' : left < 0 && !none ? 'See how to close the gap' : 'Keep my number';
     $('#hwNote').textContent = touched ? 'An estimate: what’s left after these, spread over the month.' : 'An example. Change the amounts to make it yours.';
     clearTimeout(sayT); if (touched) sayT = setTimeout(() => { const say = $('#hwSay'); if (say) say.textContent = none ? line : `You can spend ${n} ${line}`; }, 700); };
   const paint = r => r.style.setProperty('--p', Math.min(100, 100 * r.value / r.max) + '%');
   gBody.querySelectorAll('[data-hwr]').forEach(r => { paint(r); r.addEventListener('input', () => { touched = true; v[r.dataset.hwr] = +r.value; $(`[data-hwt="${r.dataset.hwr}"]`).value = money(+r.value); paint(r); draw(); }); });
   gBody.querySelectorAll('[data-hwt]').forEach(t => { const k = t.dataset.hwt;
-    t.addEventListener('focus', () => setTimeout(() => t.select(), 0)); t.addEventListener('keydown', e => { if (e.key === 'Enter') t.blur(); });
-    t.addEventListener('input', () => { touched = true; v[k] = Math.min(999999, +t.value.replace(/\.\d*$/, '').replace(/\D/g, '') || 0); const r = $(`[data-hwr="${k}"]`); r.value = v[k]; paint(r); draw(); });
-    t.addEventListener('blur', () => { t.value = money(v[k]); }); });
+    t.addEventListener('focus', () => { const x = t.value; setTimeout(() => { if (t.value === x) t.select(); }, 0); }); t.addEventListener('keydown', e => { if (e.key === 'Enter') t.blur(); });
+    t.addEventListener('input', () => { touched = true; v[k] = (+t.value.replace(/\.\d*$/, '').replace(/\D/g, '') || 0); const r = $(`[data-hwr="${k}"]`); r.value = v[k]; paint(r); draw(); });
+    t.addEventListener('blur', () => { t.value = money(v[k]); draw(); }); });
   const start = () => { if (touched && v.pay > 0) EST.save(v); else EST.clear(); showSignIn(sb, 'up'); };
   $('#wlStart').addEventListener('click', start);
   $('#wlTry').addEventListener('click', () => { location.href = location.pathname + '?sample=1'; });
@@ -359,7 +364,7 @@ function showSignIn(sb, startMode) {
   const setMode = m => { mode = m; const up = m === 'up';
     document.getElementById('gTabIn').hidden = !up; document.getElementById('gTabUp').hidden = up;
     document.getElementById('gTitle').textContent = up ? 'Create your account' : LS.get('omp-been') ? 'Welcome back' : 'Sign in';
-    { const e = document.getElementById('gEst'); e.hidden = !(up && est); if (est) e.textContent = estDay(est) > 0 ? `Your ${money(estDay(est))} a day comes with you.` : 'Your numbers come with you.'; }
+    { const e = document.getElementById('gEst'); e.hidden = !(up && est); if (est) e.textContent = estDay(est) > 0 ? `Your ${moneyS(estDay(est))} a day comes with you.` : 'Your numbers come with you.'; }
     document.getElementById('gUpNote').hidden = !up; document.getElementById('gOther').hidden = up;
     document.getElementById('gPw').autocomplete = up ? 'new-password' : 'current-password';
     document.getElementById('gSubmit').textContent = up ? 'Create account' : 'Sign in'; document.getElementById('gMsg').textContent = ''; };
@@ -444,14 +449,16 @@ function chooseHousehold(sb, user, existing) {
     /* the same sum the app does, so the number never jumps when the app opens */
     const sums = () => { const inc = ppl().reduce((a, p) => a + Math.round(num0(F.pay[p.key].amt) * +F.pay[p.key].f), 0), real = F.bills.reduce((a, b) => a + num0(b[1]), 0), guess = !real && est?.bills > 0 ? +est.bills : 0, bills = real || guess, debt = F.debts.filter(d => num0(d.bal) > 0).reduce((a, d) => a + payD(d), 0), left = inc - bills - debt; return { inc, bills, guess, debt, left, day: Math.round(left / monthDays()) }; };
     const numCard = () => '<div class="sn-num" id="snNum" aria-live="polite"></div>';
+    const AMT = '#snPay,[data-pay],[data-b],[data-d][data-k=bal],[data-d][data-k=pay]';
+    const hints = () => gBody.querySelectorAll(AMT).forEach(i => { fitBox(i, 9); const t = hintSay(num0(i.value), i.dataset.pay || i.id === 'snPay' ? ' each pay' : i.dataset.k === 'bal' ? '' : ' a month'), row = i.closest('label'); let e = row.nextElementSibling; if (!e?.classList.contains('sn-hint')) e = null; if (!t) return e?.remove(); if (!e) { row.insertAdjacentHTML('afterend', '<p class="sn-hint"></p>'); e = row.nextElementSibling; } e.textContent = t; });
     const draw = note => { const b = $('#snNum'); if (!b) return; const s = sums(); if (!s.inc) { b.innerHTML = '<div class="sn-n">$— <small>a day</small></div><p class="small muted">Add your pay to see what you can spend.</p>'; return; }
-      b.innerHTML = `<div class="sn-n">${s.left < 0 ? '$0' : money(s.day)} <small>a day</small></div>${sumBar(s.inc, s.bills, s.debt, s.left)}${s.left < 0 ? `<p class="small neg">You’re about ${money(-s.left)} short each month.</p>` : note ? `<p class="small muted">${note}</p>` : ''}`; };
+      b.innerHTML = `<div class="sn-n">${s.left < 0 ? '$0' : moneyS(s.day)} <small>a day</small></div>${sumBar(s.inc, s.bills, s.debt, s.left)}${s.left < 0 ? `<p class="small neg">You’re about ${moneyS(-s.left)} short each month.</p>` : note ? `<p class="small muted">${note}</p>` : ''}`; };
     const msg = t => { const m = $('#gMsg'); if (m) m.textContent = t; };
     const page = (i, html, go, o = {}) => { F.at = i; keep(); gBody.innerHTML = `<div class="sn"><div class="sn-top">${o.back ? '<button type="button" class="sn-x" id="snBack">‹ Back</button>' : '<span class="sn-lo">CTRL + Fin</span>'}${o.later ? `<button type="button" class="sn-x" id="snLater">${o.later}</button>` : ''}</div>${html}<p id="gMsg" class="small sn-msg" role="alert"></p><div class="sn-go"><button type="button" class="pri" id="snNext">${go}</button>${o.foot || ''}</div></div>`;
       gate.scrollTop = 0; $('#snBack')?.addEventListener('click', () => { o.save?.(); o.back(); }); $('#snLater')?.addEventListener('click', e => { o.save?.(); (o.onLater || (() => create(true, e.currentTarget)))(); });
       $('#snNext').addEventListener('click', e => { o.save?.(); keep(); o.next(e.currentTarget); }); gBody.querySelectorAll('input:not([type=radio])').forEach(n => n.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#snNext').click(); } }));
       if (o.save) { let kt; gBody.querySelector('.sn').addEventListener('input', () => { msg(''); clearTimeout(kt); kt = setTimeout(() => { if (F.at === i && gBody.querySelector('.sn')) { o.save(); keep(); } }, 250); }); }
-      const h = $('h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } };
+      gBody.querySelector('.sn').addEventListener('input', hints); hints(); const h = $('h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } };
 
     const you = () => { page(0, `<h2>Hi. What should we call you?</h2>${existing ? '<p class="muted">Your account is ready, but its setup wasn’t saved. Let’s finish it.</p>' : ''}<label class="sn-f">Your first name<input id="gName1" maxlength="24" autocomplete="given-name" value="${esc(F.n1)}"></label>
         <div class="sn-lb">Whose money is this?</div>${segs('who', [['1', 'Just mine'], ['2', 'Two of us']], F.two ? '2' : '1')}<label class="sn-f" id="snTwo" ${F.two ? '' : 'hidden'}>Your partner’s first name<input id="gName2" maxlength="24" autocomplete="off" value="${esc(F.n2)}"><span class="small muted">You can invite them once you’re set up.</span></label>`, 'Next', {
@@ -462,7 +469,7 @@ function chooseHousehold(sb, user, existing) {
       $('#snCode')?.addEventListener('click', code); };
 
     const payP = () => { const P = ppl(), two = P.length > 1;
-      page(1, `${numCard()}<h2>What lands in your account${two ? 's' : ''} on payday?</h2><p class="muted">After tax. A guess is fine.${est && !two ? ' We filled in your homepage number.' : ''}</p>${P.map(p => `<label class="sn-f">${two ? esc(p.name) : 'Each pay'}<input type="text" inputmode="decimal" autocomplete="off" maxlength="10" class="sn-big" data-pay="${p.key}" placeholder="$" value="${esc(F.pay[p.key].amt || '')}"></label>${segs('f-' + p.key, FREQ, F.pay[p.key].f)}`).join('')}`, 'Next', {
+      page(1, `${numCard()}<h2>What lands in your account${two ? 's' : ''} on payday?</h2><p class="muted">After tax. A guess is fine.${est && !two ? ' We filled in your homepage number.' : ''}</p>${P.map(p => `<label class="sn-f">${two ? esc(p.name) : 'Each pay'}<input type="text" inputmode="decimal" autocomplete="off" class="sn-big" data-pay="${p.key}" placeholder="$" value="${esc(F.pay[p.key].amt || '')}"></label>${segs('f-' + p.key, FREQ, F.pay[p.key].f)}`).join('')}`, 'Next', {
         back: you, later: 'Finish later', save: read, next: () => billsP() });
       function read() { P.forEach(p => { F.pay[p.key] = { amt: num0($(`[data-pay=${p.key}]`).value) || '', f: $(`input[name="f-${p.key}"]:checked`)?.value || '1' }; }); }
       const up = () => { read(); draw(sums().guess ? 'Uses your homepage estimate for bills. It gets closer with each answer.' : 'Before bills. It gets closer with each answer.'); };
@@ -470,7 +477,7 @@ function chooseHousehold(sb, user, existing) {
 
     const billsP = () => { const read = () => gBody.querySelectorAll('[data-b]').forEach(i => { F.bills[+i.dataset.b][1] = i.value.trim(); });
       const go = focus => { page(2, `${numCard()}<h2>What goes out every month?</h2><p class="muted">${est?.bills > 0 ? `You guessed ${money(est.bills)}. List the real ones and they replace it.` : 'Fill in the ones you know. Leave the rest blank.'}</p>
-          <div class="sn-li">${F.bills.map(([n, v], i) => `<label><span>${esc(n)}</span><input type="text" inputmode="decimal" autocomplete="off" maxlength="9" data-b="${i}" placeholder="$" value="${esc(v)}" aria-label="${esc(n)}, a month"></label>`).join('')}</div>
+          <div class="sn-li">${F.bills.map(([n, v], i) => `<label><span>${esc(n)}</span><input type="text" inputmode="decimal" autocomplete="off" data-b="${i}" placeholder="$" value="${esc(v)}" aria-label="${esc(n)}, a month"></label>`).join('')}</div>
           <div class="sn-lb">Add another</div><div class="sn-ch">${BILLN.filter(n => !F.bills.some(b => b[0] === n)).map(n => `<button type="button" data-add="${esc(n)}">${esc(n)}</button>`).join('')}</div>`, 'Next', { back: payP, later: 'Finish later', save: read, next: () => { F.seenBills = true; debtsP(); } });
         gBody.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => { read(); F.bills.push([b.dataset.add, '']); go(F.bills.length - 1); })); if (focus != null) $(`[data-b="${focus}"]`)?.focus();
         const up = () => { read(); draw(sums().guess ? 'Uses your homepage estimate for bills.' : ''); }; gBody.querySelector('.sn').addEventListener('input', up); up(); };
@@ -480,7 +487,7 @@ function chooseHousehold(sb, user, existing) {
       const go = focus => { const card = F.debts.some(d => d.k === 'card');
         page(3, `${numCard()}<h2>Do you owe anything?</h2><p class="muted">Cards you don’t pay off each month, loans and lines of credit. Leave out a mortgage you listed as a bill.</p><div class="sn-ch sn-k">${Object.entries(DKIND).map(([k, x]) => `<button type="button" data-k2="${k}">+ ${x[0]}</button>`).join('')}<button type="button" data-none aria-pressed="${F.none}">${F.none ? '✓ ' : ''}None</button></div>
           ${F.debts.map((d, i) => `<fieldset class="sn-d"><legend class="sr-only">${esc(DKIND[d.k][1])} ${i + 1}</legend><div class="sn-dh"><input data-d="${i}" data-k="name" maxlength="40" autocomplete="off" aria-label="Name" placeholder="${DKIND[d.k][1]}" value="${esc(d.name)}"><button type="button" class="sn-x" data-rm="${i}" aria-label="Remove ${esc(d.name || DKIND[d.k][1])}">Remove</button></div>
-            ${[['bal', 'You owe', '$'], ['pay', 'You pay a month', '$'], ['rate', 'Interest rate, if you know it', '%']].map(([k, l, p]) => `<label><span>${l}</span><input type="text" inputmode="decimal" autocomplete="off" maxlength="10" data-d="${i}" data-k="${k}" placeholder="${p}" value="${esc(d[k])}"></label>`).join('')}</fieldset>`).join('')}
+            ${[['bal', 'You owe', '$'], ['pay', 'You pay a month', '$'], ['rate', 'Interest rate, if you know it', '%']].map(([k, l, p]) => `<label><span>${l}</span><input type="text" inputmode="decimal" autocomplete="off" data-d="${i}" data-k="${k}" placeholder="${p}" value="${esc(d[k])}"></label>`).join('')}</fieldset>`).join('')}
           ${card ? '<p class="small muted">No rate on a card? We use 20.99% until you add it. No payment? We use 3% of what you owe.</p>' : ''}`, 'See my number', { back: billsP, later: 'Finish later', save: read, next: () => { const bad = F.debts.findIndex(d => !num0(d.bal) && (d.name || d.pay || d.rate)), np = F.debts.findIndex(d => num0(d.bal) > 0 && d.k !== 'card' && !num0(d.pay));
             if (bad >= 0) { $(`[data-d="${bad}"][data-k=bal]`).focus(); return msg('Add what you owe, or remove it.'); } if (np >= 0) { $(`[data-d="${np}"][data-k=pay]`).focus(); return msg('Add what you pay on it a month.'); }
             F.debts = F.debts.filter(d => num0(d.bal) > 0); F.none = !F.debts.length; F.seenDebts = true; sums().inc ? reveal() : pickP(); } });
@@ -493,7 +500,7 @@ function chooseHousehold(sb, user, existing) {
 
     const row = (a, b) => `<div class="sn-r"><span>${a}</span><b>${b}</b></div>`;
     const reveal = () => { const s = sums(), short = s.left < 0;
-      page(4, `<div class="sn-rv"><p class="muted">${esc(F.n1)}, ${short ? 'you’re short about' : F.two ? 'you two can spend' : 'you can spend'}</p><h2 class="sn-hu">${short ? money(-s.left) : money(s.day)}</h2><p class="sn-af">${short ? 'a month. You’re not stuck: next, pick where to start.' : 'a day, and still cover everything.'}</p></div>
+      page(4, `<div class="sn-rv"><p class="muted">${esc(F.n1)}, ${short ? 'you’re short about' : F.two ? 'you two can spend' : 'you can spend'}</p><h2 class="sn-hu" data-len="${moneyS(short ? -s.left : s.day).length > 7 ? "l" : ""}">${moneyS(short ? -s.left : s.day)}</h2><p class="sn-af">${short ? 'a month. You’re not stuck: next, pick where to start.' : 'a day, and still cover everything.'}</p></div>
         <div class="sn-li">${row('Pay', money(s.inc))}${row(s.guess ? 'Bills, your estimate' : 'Bills', '− ' + money(s.bills))}${row('Debt payments', '− ' + money(s.debt))}${row(short ? 'Short each month' : 'Left for the month', money(Math.abs(s.left)))}</div>${short ? '' : `<p class="small muted">Spread over the ${monthDays()} days this month. It moves as you spend.</p>`}`, 'What’s next?', { back: debtsP, next: () => pickP() }); };
 
     /* what they want to work on. A suggested amount only when there is something left to use */
@@ -505,7 +512,7 @@ function chooseHousehold(sb, user, existing) {
       if (!O.some(o => o[0] === F.pick)) F.pick = O[0][0];
       page(5, `<h2>What do you want to work on first?</h2><p class="muted">Pick one. The others are there when you want them.</p><div class="sn-op" role="radiogroup" aria-label="What to work on first">${O.map(([k, l, d]) => `<label><input type="radio" name="pick" value="${k}" ${F.pick === k ? 'checked' : ''}><span><b>${esc(l)}</b>${d ? `<span class="small muted">${esc(d)}</span>` : ''}</span></label>`).join('')}</div><p class="small muted" id="snAfter" aria-live="polite"></p>`, 'Start with this', {
         back: () => s.inc ? reveal() : debtsP(), later: 'Skip', onLater: () => { F.pick = 'look'; create(false, $('#snLater')); }, save: () => { F.pick = $('input[name=pick]:checked')?.value || 'look'; }, next: b => create(false, b) });
-      const after = () => { const k = $('input[name=pick]:checked')?.value; $('#snAfter').textContent = x && ['debt', 'cushion', 'home'].includes(k) ? `That leaves ${money((s.left - x) / monthDays())} a day. You can change the amount any time.` : ''; };
+      const after = () => { const k = $('input[name=pick]:checked')?.value; $('#snAfter').textContent = x && ['debt', 'cushion', 'home'].includes(k) ? `That leaves ${moneyS((s.left - x) / monthDays())} a day. You can change the amount any time.` : ''; };
       gBody.querySelectorAll('input[name=pick]').forEach(r => r.addEventListener('change', after)); after(); };
 
     const create = async (later, btn) => {
@@ -540,7 +547,7 @@ function chooseHousehold(sb, user, existing) {
       const used = Object.values(M).map(m => m?.name), free = P.filter(p => !used.includes(p.key)), it = free[0], host = P.find(p => used.includes(p.key));
       if (!P.length || (!it && P.length > 1)) return finish(hid); /* the app asks who they are */
       const had = +inc[it?.key] || 0, f0 = String(26 / 12);
-      page(8, `<h2>You’re in${it ? ', ' + esc(it.name) : ''}. ${had ? 'Is this your pay?' : 'Add your pay?'}</h2><p class="muted">It makes the number right for both of you.${host ? ` ${esc(host.name)} will see it.` : ''}</p>${it ? '' : '<label class="sn-f">Your first name<input id="gName1" maxlength="24" autocomplete="given-name"></label>'}<label class="sn-f">Each pay, after tax<input type="text" inputmode="decimal" autocomplete="off" maxlength="10" class="sn-big" id="snPay" placeholder="$" value="${had || ''}"></label>${segs('jf', FREQ, had ? '1' : f0)}`, 'Open our household', { later: 'Skip', onLater: () => finish(hid), foot: it ? `<button type="button" class="sn-x" id="snNot">I’m not ${esc(it.name)}</button>` : '', next: async b => {
+      page(8, `<h2>You’re in${it ? ', ' + esc(it.name) : ''}. ${had ? 'Is this your pay?' : 'Add your pay?'}</h2><p class="muted">It makes the number right for both of you.${host ? ` ${esc(host.name)} will see it.` : ''}</p>${it ? '' : '<label class="sn-f">Your first name<input id="gName1" maxlength="24" autocomplete="given-name"></label>'}<label class="sn-f">Each pay, after tax<input type="text" inputmode="decimal" autocomplete="off" class="sn-big" id="snPay" placeholder="$" value="${had || ''}"></label>${segs('jf', FREQ, had ? '1' : f0)}`, 'Open our household', { later: 'Skip', onLater: () => finish(hid), foot: it ? `<button type="button" class="sn-x" id="snNot">I’m not ${esc(it.name)}</button>` : '', next: async b => {
           const nm = it ? it.name : $('#gName1').value.trim().slice(0, 24); if (!nm) { $('#gName1').focus(); return msg('Enter your first name.'); } if (!it && P.some(p => p.name.toLowerCase() === nm.toLowerCase())) return msg(`${nm} is already in this household. Use a different name.`);
           b.disabled = true; msg('Saving…'); const key = it?.key || ['p2', 'p3', 'p4'].find(k => !P.some(p => p.key === k)), v = Math.round(num0($('#snPay').value) * +$('input[name=jf]:checked').value), put = (path, fields) => sb.rpc('merge_fields', { p_hid: hid, p_path: path, p_fields: fields });
           let e = null; if (!it) ({ error: e } = await put('app/people', { list: [...P, { key, name: nm }] })); if (!e) ({ error: e } = await put('app/members', { [user.id]: { name: key, email: String(user.email || '').slice(0, 80), since: new Date().toISOString().slice(0, 10) } })); if (!e && v > 0) ({ error: e } = await put('app/settings', { income: { ...inc, [key]: v } }));
