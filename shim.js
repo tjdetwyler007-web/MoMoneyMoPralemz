@@ -109,6 +109,7 @@ async function boot() {
   let recovering = /type=recovery/.test(location.hash) || new URLSearchParams(location.search).has('reset');
   sb.auth.onAuthStateChange(ev => { if (ev === 'PASSWORD_RECOVERY') recovering = true; });
   let { data: { session } } = await sb.auth.getSession();
+  { const m = location.hash.match(/[#&]join=([\w-]{3,40})/); if (m) { LS.set('omp-join', JSON.stringify({ c: m[1], at: Date.now() })); try { history.replaceState(null, '', location.pathname + location.search); } catch {} } }
   if (!session) { showWelcome(sb); session = await new Promise(res => sb.auth.onAuthStateChange((_e, s) => { if (s) res(s); })); }
   LS.set('omp-been', '1'); LS.del('omp-out');
   if (recovering) await askNewPassword(sb);
@@ -120,6 +121,7 @@ async function boot() {
   if (!hid) hid = await chooseHousehold(sb, user);
   else { const { data: any } = await sb.from('docs').select('path').eq('household_id', hid).limit(1); if (Array.isArray(any) && !any.length) hid = await chooseHousehold(sb, user, hid); }
   const { data: hh } = await sb.from('households').select('*').eq('id', hid).single();
+  { const j = JOIN.read(); if (j) { JOIN.clear(); if (j.toUpperCase() !== String(hh?.join_code || '').toUpperCase()) await already(); } }
   window.OMP.household = hh;
 
   api.db = await makeDb(sb, hid, user.id);
@@ -209,6 +211,12 @@ async function boot() {
   };
   const esc0 = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   showMembers();
+  /* send an invite as a link; a code that ran out is replaced first */
+  window.OMP.invite = async () => { const live = hh?.join_code && hh.join_code_at && Date.now() - new Date(hh.join_code_at) < 6 * 864e5;
+    if (!live) { const { data, error } = await sb.rpc('new_join_code'); if (error || !data) throw new Error('invite'); Object.assign(hh, Array.isArray(data) ? data[0] : data); showCode(hh); }
+    const url = location.origin + location.pathname + '#join=' + encodeURIComponent(hh.join_code), text = 'Join our household on CTRL + Fin. The link works for 7 days.';
+    if (navigator.share) { try { await navigator.share({ title: 'CTRL + Fin', text, url }); return 'shared'; } catch (e) { if (e?.name === 'AbortError') return ''; } }
+    await navigator.clipboard.writeText(text + ' ' + url); return 'copied'; };
   document.addEventListener('click', async e => {
     const nb = e.target.closest?.('#hhNewCode');
     if (nb) { nb.disabled = true; const { data, error } = await sb.rpc('new_join_code'); nb.disabled = false; if (!error && data) { Object.assign(hh, data); showCode(data); } else { const n = document.getElementById('hhCodeNote'); if (n) n.textContent = 'Could not make a new code' + '. Try again in a minute.'; } return; }
@@ -241,8 +249,8 @@ async function boot() {
 /* Privacy and terms are linked only once a contact address is set in config.js (CONTACT_EMAIL) */
 const legal = () => C.CONTACT_EMAIL ? ' <a href="privacy.html" target="_blank" rel="noopener">Privacy</a> · <a href="terms.html" target="_blank" rel="noopener">Terms</a>' : '';
 if (C.CONTACT_EMAIL) { const l = document.getElementById('legalLinks'); if (l) { l.hidden = false; l.innerHTML = legal() + ' · ' + esc(C.CONTACT_EMAIL); } }
-/* the sign-in area has three looks: 'home' (the homepage), 'auth' (sign in or create account) and '' (a plain card, for setup) */
-function look(k) { gate.classList.remove('home', 'auth'); if (k) gate.classList.add(k); gate.scrollTop = 0; try { scrollTo(0, 0); } catch {} }
+/* the sign-in area has three looks: 'home' (the homepage), 'auth' (sign in or create account), 'su' (setting up) and '' (a plain card) */
+function look(k) { gate.classList.remove('home', 'auth', 'su'); if (k) gate.classList.add(k); gate.scrollTop = 0; try { scrollTo(0, 0); } catch {} }
 const LS = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} }, del: k => { try { localStorage.removeItem(k); } catch {} } };
 const MARK = '<svg viewBox="0 0 100 100" aria-hidden="true"><rect width="100" height="100" rx="23" fill="#141614"/><path d="M68 25H35A13 13 0 0 0 22 38V61A13 13 0 0 0 35 74H53M62 33V67M43 50.5H81" fill="none" stroke="#C5FA54" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 const money = n => '$' + Math.round(n).toLocaleString('en-CA');
@@ -251,11 +259,38 @@ const shot = (n, alt, phoneOnly) => `<div class="hw-shot">${phoneOnly ? `<img sr
 document.addEventListener('error', e => { if (e.target.tagName === 'IMG' && e.target.closest?.('.hw-shot')) e.target.closest('.hw-shot').hidden = true; }, true);
 /* what someone worked out on the homepage: kept on this device for a week, only once they tap the button, and used to fill in setup */
 const EST = { read() { try { const e = JSON.parse(LS.get('omp-est') || 'null'); return e && Date.now() - e.at < 7 * 864e5 && e.pay > 0 ? e : null; } catch { return null; } }, save: e => LS.set('omp-est', JSON.stringify({ ...e, at: Date.now() })), clear: () => LS.del('omp-est') };
-const estDay = e => Math.max(0, Math.floor((e.pay - e.bills - e.set) / 30));
+/* the days in this month, the same as the app uses, so the homepage, setup and Today agree */
+const monthDays = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(); };
+const estDay = e => Math.max(0, Math.round((e.pay - e.bills - e.set) / monthDays()));
+/* an invite link (…#join=CODE): kept on this device until it is used, for as long as a code works */
+const JOIN = { read() { try { const j = JSON.parse(LS.get('omp-join') || 'null'); return j && Date.now() - j.at < 7 * 864e5 ? j.c : null; } catch { return null; } }, clear: () => LS.del('omp-join') };
 
 /* Signed out: people who chose to sign out, and anyone new, see the homepage. Someone whose sign-in simply ran out,
    or who opened the home-screen icon for the first time, most likely has an account: sign-in comes first. */
+/* an invite opened by someone who already has a household */
+function already() { look('su'); return new Promise(done => { gBody.innerHTML = '<div class="sn"><div class="sn-top"><span class="sn-lo">CTRL + Fin</span></div><h2>You’re already in a household</h2><p class="muted">This login can only be in one at a time, so the invite wasn’t used. To join the other one, use a login that isn’t in a household yet.</p><div class="sn-go"><button type="button" class="pri" id="alGo">Open my household</button></div></div>'; const b = document.getElementById('alGo'); b.addEventListener('click', () => done()); b.focus(); }); }
+/* after "Create account": one screen that says what to do, and what to do when it doesn't work */
+function showCheck(sb, email, pw, again) {
+  const e = EST.read(), join = JOIN.read(), opt = () => ({ emailRedirectTo: location.origin + location.pathname }); let wait = 0, tm = null, busy = false;
+  look('su'); gBody.innerHTML = `<div class="sn"><div class="sn-top"><span class="sn-lo">CTRL + Fin</span></div><h2 tabindex="-1">Check your email</h2><p class="muted">${again ? 'This account still needs confirming.' : ''} We sent a link to <b class="sn-em">${esc(email)}</b>. Tap it and you’re in. No need to type your password again.</p>
+    ${join || e ? `<p class="sn-note">${join ? 'Your invite is saved to your account' : `Your ${money(estDay(e))} a day is saved to your account`}, so it’s there even if the link opens in another browser.</p>` : ''}
+    <div class="sn-li"><div class="sn-r"><span>Nothing yet?<span class="small muted">Check your spam folder first</span></span><button type="button" class="sn-x" id="ckAgain">Send it again</button></div><div class="sn-r"><span>Wrong address?</span><button type="button" class="sn-x" id="ckWrong">Change it</button></div></div><p id="gMsg" class="small sn-msg" role="status"></p>
+    <div class="sn-go"><button type="button" class="pri" id="ckDone">I’ve tapped the link</button></div></div>`;
+  const $ = q => gBody.querySelector(q), msg = t => { const m = $('#gMsg'); if (m) m.textContent = t; };
+  const me = $('.sn'), tick = () => { const b = $('#ckAgain'); if (!me.isConnected) return clearInterval(tm); const n = Math.ceil((wait - Date.now()) / 1000); b.disabled = n > 0; b.textContent = n > 0 ? `Again in ${n}s` : 'Send it again'; if (n <= 0) clearInterval(tm); };
+  const hold = () => { wait = Date.now() + 60000; clearInterval(tm); tm = setInterval(tick, 1000); tick(); }; if (!again) hold();
+  const enter = async quiet => { if (busy || !me.isConnected) return; busy = true; if (!quiet) msg('Checking…'); let error = null; try { ({ error } = await sb.auth.signInWithPassword({ email, password: pw })); } catch (x) { error = x; } busy = false; if (error && !quiet) msg(/confirm/i.test(error.message) ? 'Not confirmed yet. Tap the link in the email, then try again.' : plain(error)); };
+  $('#ckDone').addEventListener('click', () => enter()); $('#ckWrong').addEventListener('click', () => { document.removeEventListener('visibilitychange', back); showSignIn(sb, 'up'); });
+  $('#ckAgain').addEventListener('click', async () => { hold(); const { error } = await sb.auth.resend({ type: 'signup', email, options: opt() }); msg(error ? (/rate|429|too many/i.test(error.message) ? 'Too many emails were sent. Wait a few minutes and try again.' : plain(error)) : 'Sent again.'); });
+  /* back from the mail app: if the link was tapped, open the app without another tap */
+  const back = () => { if (!me.isConnected) return document.removeEventListener('visibilitychange', back); if (document.visibilityState === 'visible') enter(true); };
+  document.addEventListener('visibilitychange', back); $('h2').focus({ preventScroll: true });
+}
+/* signed out, with an invite link */
+function showInvite(sb) { look('su'); gBody.innerHTML = '<div class="sn"><div class="sn-top"><span class="sn-lo">CTRL + Fin</span></div><h2>You’re invited to share a household</h2><p class="muted">See the same budget, debts and goals together. Each of you signs in with your own login.</p><p class="sn-note">No bank passwords, SIN or account numbers, ever.</p><div class="sn-go"><button type="button" class="pri" id="ivUp">Create my login</button><button type="button" class="sn-x" id="ivIn">I already have a login</button><button type="button" class="sn-x" id="ivNo">Not now</button></div></div>';
+  document.getElementById('ivUp').addEventListener('click', () => showSignIn(sb, 'up')); document.getElementById('ivIn').addEventListener('click', () => showSignIn(sb, 'in')); document.getElementById('ivNo').addEventListener('click', () => { JOIN.clear(); showHome(sb); }); }
 function showWelcome(sb) {
+  if (JOIN.read()) return showInvite(sb);
   try { if (sessionStorage.getItem('omp-up')) { sessionStorage.removeItem('omp-up'); return showSignIn(sb, 'up'); } } catch {}
   const icon = window.matchMedia?.('(display-mode: standalone)').matches || navigator.standalone === true;
   if (!LS.get('omp-out') && (LS.get('omp-been') || icon)) return showSignIn(sb, 'in');
@@ -281,7 +316,7 @@ function showHome(sb) {
     gBody.querySelectorAll('[data-hwn]').forEach(e => e.textContent = n); $('#hwN').textContent = none ? '$?' : n; $('#hwN').dataset.len = n.length;
     const line = none ? 'Add your take-home pay to see it.' : left < 0 ? `a day. You’re about ${money(short)} short each month.` : day === 0 ? 'a day. Your bills and plans use it all.' : 'a day, and still cover everything.';
     $('#hwLine').textContent = line; $('#wlStart').textContent = !touched ? 'Get started' : left < 0 && !none ? 'See how to close the gap' : 'Keep my number';
-    $('#hwNote').textContent = touched ? 'An estimate: what’s left after these, over 30 days.' : 'An example. Change the amounts to make it yours.';
+    $('#hwNote').textContent = touched ? 'An estimate: what’s left after these, spread over the month.' : 'An example. Change the amounts to make it yours.';
     clearTimeout(sayT); if (touched) sayT = setTimeout(() => { const say = $('#hwSay'); if (say) say.textContent = none ? line : `You can spend ${n} ${line}`; }, 700); };
   const paint = r => r.style.setProperty('--p', Math.min(100, 100 * r.value / r.max) + '%');
   gBody.querySelectorAll('[data-hwr]').forEach(r => { paint(r); r.addEventListener('input', () => { touched = true; v[r.dataset.hwr] = +r.value; $(`[data-hwt="${r.dataset.hwr}"]`).value = money(+r.value); paint(r); draw(); }); });
@@ -345,16 +380,17 @@ function showSignIn(sb, startMode) {
       const email = emailVal(); if (!email) return msg('Type your email.');
       if (pw.length < 8) return msg('Use at least 8 characters for the password.');
       msg('Creating your account…');
-      const { data, error } = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin + location.pathname } });
+      const { data, error } = await sb.auth.signUp({ email, password: pw, options: { emailRedirectTo: location.origin + location.pathname, data: { ...(est ? { est: { pay: est.pay, bills: est.bills, set: est.set } } : {}), ...(JOIN.read() ? { join: JOIN.read() } : {}) } } });
       if (error) return msg(mailBusy(error) ? BUSY : /already|registered|exists/i.test(error.message) ? 'That email already has an account. Sign in instead.' : plain(error));
       if (data?.user && Array.isArray(data.user.identities) && !data.user.identities.length) { setMode('in'); return msg('That email already has an account. Sign in with your password.'); }
-      if (!data?.session) { setMode('in'); return msg(`Account created. Confirm it from the email sent to ${email}, then sign in here with your password.`); }
+      if (!data?.session) return showCheck(sb, email, pw);
       return; // signed in straight away: the app opens
     }
     if (!pw) return msg('Type your password. New here? Tap I’m new here.');
     msg('Signing in…');
     const { error } = await sb.auth.signInWithPassword({ email: emailVal(), password: pw });
-    if (error) msg(/invalid/i.test(error.message) ? 'Email or password is wrong. New here? Tap I’m new here.' : /confirm/i.test(error.message) ? 'Confirm your email first: tap the link in the email we sent, then sign in here.' : plain(error));
+    if (error && /confirm/i.test(error.message)) return showCheck(sb, emailVal(), pw, true);
+    if (error) msg(/invalid/i.test(error.message) ? 'Email or password is wrong. New here? Tap I’m new here.' : plain(error));
   });
   document.getElementById('gSendLink').addEventListener('click', async () => {
     const email = emailVal(); if (!email) return msg('Type your email first.');
@@ -385,90 +421,135 @@ function showSignIn(sb, startMode) {
   });
 }
 
-/* existing: a household that was created but whose setup never saved (the app would otherwise open empty) */
+/* ---------- a new household: name, pay, bills, debts, then the number ----------
+   One question a screen. The daily number sits on top from the pay step on and gets more exact with every answer.
+   existing: a household that was created but whose setup never saved (the app would otherwise open empty). */
+const BILLN = ['Rent', 'Mortgage', 'Phone', 'Internet', 'Hydro', 'Heating gas', 'Car insurance', 'Home or tenant insurance', 'Gym', 'Streaming', 'Childcare', 'Other'];
+const FREQ = [[String(52 / 12), 'Weekly'], [String(26 / 12), 'Every 2 weeks'], ['2', 'Twice a month'], ['1', 'Monthly']];
+const DKIND = { card: ['Card', 'Credit card', 'attack', 'minimum', 'card'], loan: ['Loan', 'Loan', 'steady', 'amortizing', 'other'], loc: ['Line of credit', 'Line of credit', 'later', 'interest-only', 'loc'] };
+const num0 = v => Math.max(0, +String(v ?? '').replace(/[^\d.]/g, '') || 0);
+const segs = (name, opts, on) => `<div class="sn-seg" role="radiogroup" aria-label="${esc(name)}">${opts.map(([v, l]) => `<label><input type="radio" name="${esc(name)}" value="${esc(v)}" ${String(on) === String(v) ? 'checked' : ''}><span>${esc(l)}</span></label>`).join('')}</div>`;
+const sumBar = (inc, bills, debt, left) => { const P = [['Bills', bills, 'var(--rt2)'], ['Debts', debt, 'var(--rt3)'], ['Left', Math.max(0, left), 'var(--rt1)']].filter(x => x[1] > 0);
+  return `<div class="sn-bar" role="img" aria-label="${esc(P.map(x => x[0] + ' ' + money(x[1])).join(', '))}">${P.map(x => `<i style="flex:${x[1]};background:${x[2]}"></i>`).join('')}</div><div class="sn-lg">${P.map(x => `<span><i style="background:${x[2]}"></i>${x[0]} ${money(x[1])}</span>`).join('')}</div>`; };
+
 function chooseHousehold(sb, user, existing) {
-  look('');
+  look('su');
   return new Promise(resolve => {
-    let madeId = existing || null;
-    const A = { v: 2, debts: false, home: false, invest: false, taxes: false, corp: false }; let track = 'log', n1 = '', n2 = ''; const pay = {}; let est = EST.read(); if (est) pay.p1 = { amt: est.pay, f: '1' };
-    const bar = k => `<div class="su-bar">${[1, 2, 3, 4].map(i => `<i class="${i <= k ? 'on' : ''}"></i>`).join('')}</div><div class="small muted">Step ${k} of 4</div>`;
-    const msg = t => { const m = document.getElementById('gMsg'); if (m) m.textContent = t; };
-    const step1 = () => {
-      gBody.innerHTML = `${bar(1)}<h2 style="margin:4px 0 6px">Who's in your household?</h2><p class="small muted" style="margin:0 0 10px">Names show everywhere in the app. A partner can join later with an invite code.</p>
-      <div class="form" style="grid-template-columns:minmax(0,1fr)"><label>Your first name<input id="gName1" maxlength="24" autocomplete="given-name" placeholder="e.g. Sam" value="${esc(n1)}"></label>
-      <label>Partner's first name (optional)<input id="gName2" maxlength="24" autocomplete="off" placeholder="Leave blank if it's just you" value="${esc(n2)}"></label></div>
-      <button class="pri" id="gNext1" style="margin-top:12px;width:100%">Next</button>
-      ${existing ? '<p class="small muted" style="margin-top:12px">Your account is ready but its setup wasn\'t saved. Let\'s finish it.</p>' : `<div class="card" style="margin-top:16px"><h3 style="margin:0 0 4px">Joining your partner?</h3><p class="small muted" style="margin:0 0 8px">Ask them for the invite code. It's under Settings → Household.</p>
-      <form id="gJoin" class="form" style="grid-template-columns:minmax(0,1fr) auto"><input id="gCode" placeholder="Invite code" required><button type="submit">Join</button></form></div>`}
-      <p id="gMsg" class="small muted" role="status"></p>`;
-      document.getElementById('gNext1').addEventListener('click', () => {
-        n1 = document.getElementById('gName1').value.trim().slice(0, 24); n2 = document.getElementById('gName2').value.trim().slice(0, 24);
-        if (!n1) { document.getElementById('gName1').focus(); return msg('Enter your first name.'); }
-        if (n2 && n2.toLowerCase() === n1.toLowerCase()) return msg('Use two different names.');
-        step2();
-      });
-      if (!existing) wireJoin();
+    let madeId = existing || null; const DK = 'omp-su-' + user.id, me0 = user.user_metadata || {}, est = EST.read() || (me0.est && +me0.est.pay > 0 ? me0.est : null);
+    const F = { at: 0, n1: '', two: false, n2: '', pay: { p1: est ? { amt: est.pay, f: '1' } : { amt: '', f: String(26 / 12) }, p2: { amt: '', f: String(26 / 12) } }, bills: [['Rent', ''], ['Phone', ''], ['Internet', '']], debts: [], none: false, seenBills: false, seenDebts: false, pick: '' };
+    try { const d = JSON.parse(LS.get(DK) || 'null'); if (d && Date.now() - d.t < 7 * 864e5) Object.assign(F, d.F); } catch {}
+    const keep = () => LS.set(DK, JSON.stringify({ t: Date.now(), F }));
+    const $ = q => gBody.querySelector(q), ppl = () => [{ key: 'p1', name: F.n1 }, ...(F.two && F.n2 ? [{ key: 'p2', name: F.n2 }] : [])];
+    const payD = d => { const p = num0(d.pay); return p > 0 ? p : d.k === 'card' ? Math.max(10, Math.round(num0(d.bal) * .03)) : 0; };
+    /* the same sum the app does, so the number never jumps when the app opens */
+    const sums = () => { const inc = ppl().reduce((a, p) => a + Math.round(num0(F.pay[p.key].amt) * +F.pay[p.key].f), 0), real = F.bills.reduce((a, b) => a + num0(b[1]), 0), guess = !real && est?.bills > 0 ? +est.bills : 0, bills = real || guess, debt = F.debts.filter(d => num0(d.bal) > 0).reduce((a, d) => a + payD(d), 0), left = inc - bills - debt; return { inc, bills, guess, debt, left, day: Math.round(left / monthDays()) }; };
+    const numCard = () => '<div class="sn-num" id="snNum" aria-live="polite"></div>';
+    const draw = note => { const b = $('#snNum'); if (!b) return; const s = sums(); if (!s.inc) { b.innerHTML = '<div class="sn-n">$— <small>a day</small></div><p class="small muted">Add your pay to see what you can spend.</p>'; return; }
+      b.innerHTML = `<div class="sn-n">${s.left < 0 ? '$0' : money(s.day)} <small>a day</small></div>${sumBar(s.inc, s.bills, s.debt, s.left)}${s.left < 0 ? `<p class="small neg">You’re about ${money(-s.left)} short each month.</p>` : note ? `<p class="small muted">${note}</p>` : ''}`; };
+    const msg = t => { const m = $('#gMsg'); if (m) m.textContent = t; };
+    const page = (i, html, go, o = {}) => { F.at = i; keep(); gBody.innerHTML = `<div class="sn"><div class="sn-top">${o.back ? '<button type="button" class="sn-x" id="snBack">‹ Back</button>' : '<span class="sn-lo">CTRL + Fin</span>'}${o.later ? `<button type="button" class="sn-x" id="snLater">${o.later}</button>` : ''}</div>${html}<p id="gMsg" class="small sn-msg" role="alert"></p><div class="sn-go"><button type="button" class="pri" id="snNext">${go}</button>${o.foot || ''}</div></div>`;
+      gate.scrollTop = 0; $('#snBack')?.addEventListener('click', () => { o.save?.(); o.back(); }); $('#snLater')?.addEventListener('click', e => { o.save?.(); (o.onLater || (() => create(true, e.currentTarget)))(); });
+      $('#snNext').addEventListener('click', e => { o.save?.(); keep(); o.next(e.currentTarget); }); gBody.querySelectorAll('input:not([type=radio])').forEach(n => n.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('#snNext').click(); } }));
+      if (o.save) { let kt; gBody.querySelector('.sn').addEventListener('input', () => { msg(''); clearTimeout(kt); kt = setTimeout(() => { if (F.at === i && gBody.querySelector('.sn')) { o.save(); keep(); } }, 250); }); }
+      const h = $('h2'); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } };
+
+    const you = () => { page(0, `<h2>Hi. What should we call you?</h2>${existing ? '<p class="muted">Your account is ready, but its setup wasn’t saved. Let’s finish it.</p>' : ''}<label class="sn-f">Your first name<input id="gName1" maxlength="24" autocomplete="given-name" value="${esc(F.n1)}"></label>
+        <div class="sn-lb">Whose money is this?</div>${segs('who', [['1', 'Just mine'], ['2', 'Two of us']], F.two ? '2' : '1')}<label class="sn-f" id="snTwo" ${F.two ? '' : 'hidden'}>Your partner’s first name<input id="gName2" maxlength="24" autocomplete="off" value="${esc(F.n2)}"><span class="small muted">You can invite them once you’re set up.</span></label>`, 'Next', {
+        save: () => { F.n1 = $('#gName1').value.trim().slice(0, 24); F.two = $('input[name=who]:checked').value === '2'; F.n2 = $('#gName2').value.trim().slice(0, 24); },
+        next: () => { if (!F.n1) { $('#gName1').focus(); return msg('Enter your first name.'); } if (F.two && !F.n2) { $('#gName2').focus(); return msg('Enter your partner’s first name, or choose Just mine.'); } if (F.two && F.n2.toLowerCase() === F.n1.toLowerCase()) return msg('Use two different names.'); payP(); },
+        foot: existing ? '' : '<button type="button" class="sn-x" id="snCode">I have an invite code</button>' });
+      gBody.querySelectorAll('input[name=who]').forEach(r => r.addEventListener('change', () => { $('#snTwo').hidden = r.value !== '2'; if (r.value === '2') $('#gName2').focus(); }));
+      $('#snCode')?.addEventListener('click', code); };
+
+    const payP = () => { const P = ppl(), two = P.length > 1;
+      page(1, `${numCard()}<h2>What lands in your account${two ? 's' : ''} on payday?</h2><p class="muted">After tax. A guess is fine.${est && !two ? ' We filled in your homepage number.' : ''}</p>${P.map(p => `<label class="sn-f">${two ? esc(p.name) : 'Each pay'}<input type="text" inputmode="decimal" autocomplete="off" maxlength="10" class="sn-big" data-pay="${p.key}" placeholder="$" value="${esc(F.pay[p.key].amt || '')}"></label>${segs('f-' + p.key, FREQ, F.pay[p.key].f)}`).join('')}`, 'Next', {
+        back: you, later: 'Finish later', save: read, next: () => billsP() });
+      function read() { P.forEach(p => { F.pay[p.key] = { amt: num0($(`[data-pay=${p.key}]`).value) || '', f: $(`input[name="f-${p.key}"]:checked`)?.value || '1' }; }); }
+      const up = () => { read(); draw(sums().guess ? 'Uses your homepage estimate for bills. It gets closer with each answer.' : 'Before bills. It gets closer with each answer.'); };
+      gBody.querySelector('.sn').addEventListener('input', up); up(); };
+
+    const billsP = () => { const read = () => gBody.querySelectorAll('[data-b]').forEach(i => { F.bills[+i.dataset.b][1] = i.value.trim(); });
+      const go = focus => { page(2, `${numCard()}<h2>What goes out every month?</h2><p class="muted">${est?.bills > 0 ? `You guessed ${money(est.bills)}. List the real ones and they replace it.` : 'Fill in the ones you know. Leave the rest blank.'}</p>
+          <div class="sn-li">${F.bills.map(([n, v], i) => `<label><span>${esc(n)}</span><input type="text" inputmode="decimal" autocomplete="off" maxlength="9" data-b="${i}" placeholder="$" value="${esc(v)}" aria-label="${esc(n)}, a month"></label>`).join('')}</div>
+          <div class="sn-lb">Add another</div><div class="sn-ch">${BILLN.filter(n => !F.bills.some(b => b[0] === n)).map(n => `<button type="button" data-add="${esc(n)}">${esc(n)}</button>`).join('')}</div>`, 'Next', { back: payP, later: 'Finish later', save: read, next: () => { F.seenBills = true; debtsP(); } });
+        gBody.querySelectorAll('[data-add]').forEach(b => b.addEventListener('click', () => { read(); F.bills.push([b.dataset.add, '']); go(F.bills.length - 1); })); if (focus != null) $(`[data-b="${focus}"]`)?.focus();
+        const up = () => { read(); draw(sums().guess ? 'Uses your homepage estimate for bills.' : ''); }; gBody.querySelector('.sn').addEventListener('input', up); up(); };
+      go(); };
+
+    const debtsP = () => { const read = () => gBody.querySelectorAll('[data-d]').forEach(i => { F.debts[+i.dataset.d][i.dataset.k] = i.value.trim(); });
+      const go = focus => { const card = F.debts.some(d => d.k === 'card');
+        page(3, `${numCard()}<h2>Do you owe anything?</h2><p class="muted">Cards you don’t pay off each month, loans and lines of credit. Leave out a mortgage you listed as a bill.</p><div class="sn-ch sn-k">${Object.entries(DKIND).map(([k, x]) => `<button type="button" data-k2="${k}">+ ${x[0]}</button>`).join('')}<button type="button" data-none aria-pressed="${F.none}">${F.none ? '✓ ' : ''}None</button></div>
+          ${F.debts.map((d, i) => `<fieldset class="sn-d"><legend class="sr-only">${esc(DKIND[d.k][1])} ${i + 1}</legend><div class="sn-dh"><input data-d="${i}" data-k="name" maxlength="40" autocomplete="off" aria-label="Name" placeholder="${DKIND[d.k][1]}" value="${esc(d.name)}"><button type="button" class="sn-x" data-rm="${i}" aria-label="Remove ${esc(d.name || DKIND[d.k][1])}">Remove</button></div>
+            ${[['bal', 'You owe', '$'], ['pay', 'You pay a month', '$'], ['rate', 'Interest rate, if you know it', '%']].map(([k, l, p]) => `<label><span>${l}</span><input type="text" inputmode="decimal" autocomplete="off" maxlength="10" data-d="${i}" data-k="${k}" placeholder="${p}" value="${esc(d[k])}"></label>`).join('')}</fieldset>`).join('')}
+          ${card ? '<p class="small muted">No rate on a card? We use 20.99% until you add it. No payment? We use 3% of what you owe.</p>' : ''}`, 'See my number', { back: billsP, later: 'Finish later', save: read, next: () => { const bad = F.debts.findIndex(d => !num0(d.bal) && (d.name || d.pay || d.rate)), np = F.debts.findIndex(d => num0(d.bal) > 0 && d.k !== 'card' && !num0(d.pay));
+            if (bad >= 0) { $(`[data-d="${bad}"][data-k=bal]`).focus(); return msg('Add what you owe, or remove it.'); } if (np >= 0) { $(`[data-d="${np}"][data-k=pay]`).focus(); return msg('Add what you pay on it a month.'); }
+            F.debts = F.debts.filter(d => num0(d.bal) > 0); F.none = !F.debts.length; F.seenDebts = true; sums().inc ? reveal() : pickP(); } });
+        gBody.querySelectorAll('[data-k2]').forEach(b => b.addEventListener('click', () => { read(); F.none = false; F.debts.push({ k: b.dataset.k2, name: '', bal: '', pay: '', rate: '' }); go(F.debts.length - 1); }));
+        gBody.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', () => { read(); F.debts.splice(+b.dataset.rm, 1); go(); }));
+        $('[data-none]').addEventListener('click', () => { read(); if (F.debts.some(d => num0(d.bal) > 0)) return msg('Remove the debts below first.'); F.debts = []; F.none = !F.none; go(); });
+        if (focus != null) { const x = $(`[data-d="${focus}"][data-k=bal]`); x?.focus(); x?.scrollIntoView({ block: 'center' }); }
+        const up = () => { read(); draw(); }; gBody.querySelector('.sn').addEventListener('input', up); up(); };
+      go(); };
+
+    const row = (a, b) => `<div class="sn-r"><span>${a}</span><b>${b}</b></div>`;
+    const reveal = () => { const s = sums(), short = s.left < 0;
+      page(4, `<div class="sn-rv"><p class="muted">${esc(F.n1)}, ${short ? 'you’re short about' : F.two ? 'you two can spend' : 'you can spend'}</p><h2 class="sn-hu">${short ? money(-s.left) : money(s.day)}</h2><p class="sn-af">${short ? 'a month. You’re not stuck: next, pick where to start.' : 'a day, and still cover everything.'}</p></div>
+        <div class="sn-li">${row('Pay', money(s.inc))}${row(s.guess ? 'Bills, your estimate' : 'Bills', '− ' + money(s.bills))}${row('Debt payments', '− ' + money(s.debt))}${row(short ? 'Short each month' : 'Left for the month', money(Math.abs(s.left)))}</div>${short ? '' : `<p class="small muted">Spread over the ${monthDays()} days this month. It moves as you spend.</p>`}`, 'What’s next?', { back: debtsP, next: () => pickP() }); };
+
+    /* what they want to work on. A suggested amount only when there is something left to use */
+    const top = () => F.debts.map((d, i) => ({ d, i, r: d.rate !== '' ? num0(d.rate) : d.k === 'card' ? 20.99 : 0 })).filter(x => num0(x.d.bal) > 0).sort((a, b) => b.r - a.r)[0];
+    const extra = () => { const s = sums(); if (s.left < 100) return 0; const want = est?.set > s.debt ? est.set - s.debt : s.left * .1; return Math.min(Math.floor(s.left / 25) * 25, Math.max(25, Math.round(want / 25) * 25)); };
+    const clears = (x, more) => { let b = num0(x.d.bal), m = 0; const p = payD(x.d) + more, r = x.r / 1200; if (p <= b * r) return ''; while (b > .5 && m < 360) { b = b * (1 + r) - p; m++; } if (m >= 360) return ''; const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() + m); return d.toLocaleDateString('en-CA', { month: 'long', year: 'numeric' }); };
+    const pickP = () => { const t = top(), x = extra(), nm = t && (t.d.name || DKIND[t.d.k][1]), my = t && !t.d.name ? 'my ' + nm.toLowerCase() : nm, when = t && x ? clears(t, x) : '', s = sums();
+      const O = [...(t ? [['debt', `Pay off ${my}`, when ? `${money(x)} more a month clears it by ${when}` : x ? `Put ${money(x)} more a month on it` : 'See how long it takes, and what helps']] : []), ['cushion', 'Build a safety cushion', x ? `Start with $1,000, at ${money(x)} a month` : 'Start with $1,000'], ['home', 'Save for a home', x ? `Put ${money(x)} a month aside` : 'See what you could afford'], ['spend', 'Get my spending under control', 'Limits based on what’s left'], ['look', 'Just look around', '']];
+      if (!O.some(o => o[0] === F.pick)) F.pick = O[0][0];
+      page(5, `<h2>What do you want to work on first?</h2><p class="muted">Pick one. The others are there when you want them.</p><div class="sn-op" role="radiogroup" aria-label="What to work on first">${O.map(([k, l, d]) => `<label><input type="radio" name="pick" value="${k}" ${F.pick === k ? 'checked' : ''}><span><b>${esc(l)}</b>${d ? `<span class="small muted">${esc(d)}</span>` : ''}</span></label>`).join('')}</div><p class="small muted" id="snAfter" aria-live="polite"></p>`, 'Start with this', {
+        back: () => s.inc ? reveal() : debtsP(), later: 'Skip', onLater: () => { F.pick = 'look'; create(false, $('#snLater')); }, save: () => { F.pick = $('input[name=pick]:checked')?.value || 'look'; }, next: b => create(false, b) });
+      const after = () => { const k = $('input[name=pick]:checked')?.value; $('#snAfter').textContent = x && ['debt', 'cushion', 'home'].includes(k) ? `That leaves ${money((s.left - x) / monthDays())} a day. You can change the amount any time.` : ''; };
+      gBody.querySelectorAll('input[name=pick]').forEach(r => r.addEventListener('change', after)); after(); };
+
+    const create = async (later, btn) => {
+      if (btn) btn.disabled = true; msg('Setting things up…');
+      const fail = t => { if (btn) btn.disabled = false; msg(t); };
+      if (!madeId) { const { data, error } = await sb.rpc('create_household', { p_name: 'Our household' }); if (error) return fail(plain(error)); madeId = (Array.isArray(data) ? data[0] : data).id; }
+      const P = ppl(), s = sums(), today = new Date(), iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`, pick = later ? '' : F.pick, x = later ? 0 : extra(), t = top(), D = F.debts.filter(d => num0(d.bal) > 0), amt = k => pick === k ? x : 0;
+      const fixed = s.guess ? [{ id: 'est-bills', name: 'Rent and bills (estimate)', amount: s.guess }] : F.bills.filter(b => num0(b[1]) > 0).map(([n, v]) => ({ id: 'b-' + n.toLowerCase().replace(/[^a-z0-9]+/g, '-'), name: n, amount: Math.round(num0(v) * 100) / 100 }));
+      const did = later ? { pay: s.inc > 0, bills: F.seenBills && !s.guess, debts: F.seenDebts } : { pay: s.inc > 0, bills: !s.guess, debts: true };
+      const docs = { 'app/people': { list: P }, 'app/members': { [user.id]: { name: 'p1', email: String(user.email || '').slice(0, 80), since: iso } },
+        'app/settings': { income: Object.fromEntries(P.map(p => [p.key, Math.round(num0(F.pay[p.key].amt) * +F.pay[p.key].f)])), incomeEstimated: !(s.inc > 0), fixed, rules: {}, startDebt: D.reduce((a, d) => a + num0(d.bal), 0),
+          plan: [{ id: 'attack', name: 'Extra to debt', amount: amt('debt') }, { id: 'emergency', name: 'Emergency fund top-up', amount: amt('cushion') }, ...(pick === 'home' ? [{ id: 'house', name: 'Home fund / FHSA', amount: x }] : []), { id: 'invest', name: 'Investing (TFSA / RRSP / FHSA)', amount: 0 }],
+          setup: { v: 2, track: 'log', applies: { v: 2, debts: D.length > 0, loans: D.length > 0, home: pick === 'home', invest: false, share: false, taxes: false, corp: false }, created: iso, first: pick, billsDone: did.bills, noDebts: did.debts && !D.length, done: did.pay && did.bills && did.debts } },
+        'goals/emergency': { name: 'Emergency fund', target: pick === 'cushion' ? 1000 : 0, current: 0, kind: 'emergency' }, 'app/esopwho': Object.fromEntries(P.map(p => [p.key, 'no'])) };
+      if (pick === 'home') { docs['goals/house'] = { name: 'Home fund', target: 0, current: 0 }; for (const p of P) docs['goals/fhsa-' + p.key] = { name: `${p.name} FHSA`, target: 8000, current: 0 }; }
+      D.forEach((d, i) => { const K = DKIND[d.k], bal = num0(d.bal), first = pick === 'debt' && t?.d === d; docs['debts/su' + (i + 1)] = { name: (d.name || K[1]).slice(0, 40), owner: P.length > 1 ? 'Joint' : 'p1', cat: K[4], kind: d.k, group: first ? 'attack' : K[2], balance: bal, startBalance: bal, rate: d.rate !== '' ? num0(d.rate) : null, ptype: K[3], payment: payD(d), estPayment: !num0(d.pay), coPay: 0, coPayer: '', limit: null, variable: d.k === 'loc', convertDate: '', note: '', order: first ? 1 : 50 }; });
+      const rows = Object.entries(docs).map(([path, d]) => ({ household_id: madeId, path, data: d })); let e2 = null;
+      for (let i = 0; i < 3; i++) { ({ error: e2 } = await sb.from('docs').upsert(rows)); if (!e2) break; if (i < 2) await new Promise(r => setTimeout(r, 800 * (i + 1))); }
+      if (e2) return fail('Saving didn’t go through. Check your connection and try again. Your answers are kept.');
+      finish(madeId);
     };
-    const step2 = () => {
-      const opts = [['debts', '💳', 'Debts to pay off', 'Cards, loans, a line of credit or student loans'], ['home', '🏠', 'Saving for a first home', 'FHSA and a home fund'], ['invest', '📈', 'Investments, a share plan or a pension', 'Track what you own and what work adds'], ['taxes', '🧾', 'Tax returns to catch up on', 'Any year you still have to file'], ['corp', '💼', 'A corporation', 'You own one, or plan to']];
-      gBody.innerHTML = `${bar(2)}<h2 style="margin:4px 0 6px">What applies to ${n2 ? 'you two' : 'you'}?</h2><p class="small muted" style="margin:0 0 10px">Pick any. We hide the rest, and you can change it any time.</p>
-      <div class="su-opts">${opts.map(([k, ic, t, d]) => `<button type="button" class="su-opt${A[k] ? ' on' : ''}" data-ap="${k}" aria-pressed="${A[k]}"><span class="su-ic">${ic}</span><span><b>${t}</b><span class="small muted">${d}</span></span><span class="su-tick">✓</span></button>`).join('')}</div>
-      <p class="small" style="margin:12px 0 0" aria-live="polite"><span class="muted">You'll see:</span> <b id="gSee"></b></p>
-      <div class="row" style="gap:8px;margin-top:12px"><button type="button" class="ghost" id="gBack2">Back</button><button class="pri" id="gNext2" style="flex:1">Next</button></div>`;
-      gBody.querySelectorAll('[data-ap]').forEach(b => b.addEventListener('click', () => { A[b.dataset.ap] = !A[b.dataset.ap]; b.classList.toggle('on', A[b.dataset.ap]); b.setAttribute('aria-pressed', A[b.dataset.ap]); see(); }));
-      const see = () => { document.getElementById('gSee').textContent = ['Today', 'Spending', 'Plan', 'Wealth'].join(', ') + (A.taxes ? ', and Taxes in your menu' : ''); }; see();
-      document.getElementById('gBack2').addEventListener('click', step1); document.getElementById('gNext2').addEventListener('click', step3);
-    };
-    const step3 = () => {
-      const T = [['log', '✍️', 'Log as I go', 'Tap + when you buy something.'], ['statements', '📄', 'Upload statements', 'Once a month, Warren reads your bank PDF and sorts it for you.'], ['budget', '🎯', 'Just a budget', 'No tracking. The app spreads your budget over the month.']];
-      gBody.innerHTML = `${bar(3)}<h2 style="margin:4px 0 6px">How do you want to track spending?</h2><p class="small muted" style="margin:0 0 10px">Pick what feels easiest. You can switch any time, or mix them.</p>
-      <div class="su-opts" role="radiogroup">${T.map(([k, ic, t, d]) => `<button type="button" role="radio" class="su-opt${track === k ? ' on' : ''}" data-tr="${k}" aria-checked="${track === k}"><span class="su-ic">${ic}</span><span><b>${t}</b><span class="small muted">${d}</span></span><span class="su-tick">✓</span></button>`).join('')}</div>
-      <p class="small su-note">🔒 Statements are always optional. Everything works without them; they just save typing.</p>
-      <div class="row" style="gap:8px;margin-top:12px"><button type="button" class="ghost" id="gBack3">Back</button><button class="pri" id="gNext3" style="flex:1">Next</button></div>`;
-      gBody.querySelectorAll('[data-tr]').forEach(b => b.addEventListener('click', () => { track = b.dataset.tr; gBody.querySelectorAll('[data-tr]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); }); }));
-      document.getElementById('gBack3').addEventListener('click', step2);
-      document.getElementById('gNext3').addEventListener('click', step4);
-    };
-    /* the last question gives the first screen a real number */
-    const step4 = () => {
-      const F = [['1', 'every month'], ['2', 'twice a month'], [String(26 / 12), 'every two weeks'], [String(52 / 12), 'every week']], who = [['p1', n1], ...(n2 ? [['p2', n2]] : [])];
-      gBody.innerHTML = `${bar(4)}<h2 style="margin:4px 0 6px">What lands in your account on payday?</h2><p class="small muted" style="margin:0 0 10px">After tax and deductions. A guess is fine, and you can change it any time.</p>
-      ${est ? `<div class="su-est"><b>From your homepage number</b>${n2 ? `<span class="small">${money(est.pay)} is for the whole household. Split it between you if you like.</span>` : ''}<label>Rent and bills a month<input type="number" step="any" min="0" inputmode="decimal" id="gEstB" value="${est.bills || ''}" placeholder="$"></label><label>Debt payments and savings a month<input type="number" step="any" min="0" inputmode="decimal" id="gEstS" value="${est.set || ''}" placeholder="$"></label></div>` : ''}
-      ${who.map(([k, n]) => `<div class="pay-row"><label>${n2 ? esc(n) : 'Each pay'}<input type="number" step="any" min="0" inputmode="decimal" data-pay="${k}" placeholder="$" value="${esc(pay[k]?.amt || '')}"></label><label>Paid<select data-freq="${k}">${F.map(([v, t]) => `<option value="${v}"${pay[k]?.f === v ? ' selected' : ''}>${t}</option>`).join('')}</select></label></div>`).join('')}
-      <div class="row" style="gap:8px;margin-top:12px"><button type="button" class="ghost" id="gBack4">Back</button><button class="pri" id="gCreate" style="flex:1">${n2 ? 'Create our plan' : 'Create my plan'}</button></div><p class="small muted" style="margin:10px 0 0;text-align:center">You can leave this blank and add it later.</p><p id="gMsg" class="small muted" role="status"></p>`;
-      const keep = () => (gBody.querySelectorAll('[data-pay]').forEach(i => { pay[i.dataset.pay] = { amt: +i.value || 0, f: gBody.querySelector(`[data-freq="${i.dataset.pay}"]`).value }; }), est && (est = { ...est, bills: Math.max(0, +document.getElementById('gEstB').value || 0), set: Math.max(0, +document.getElementById('gEstS').value || 0) }));
-      document.getElementById('gBack4').addEventListener('click', () => { keep(); step3(); });
-      document.getElementById('gCreate').addEventListener('click', () => { keep(); create(); });
-    };
-    const create = async () => {
-      const btn = document.getElementById('gCreate'); if (btn) btn.disabled = true; msg('Setting things up…');
-      if (!madeId) {
-        const { data, error } = await sb.rpc('create_household', { p_name: 'Our household' });
-        if (error) { if (btn) btn.disabled = false; return msg(plain(error)); }
-        madeId = (Array.isArray(data) ? data[0] : data).id;
-      }
-      const h = { id: madeId };
-      const ppl = [{ key: 'p1', name: n1 }, ...(n2 ? [{ key: 'p2', name: n2 }] : [])];
-      const docs = { 'app/people': { list: ppl }, 'app/members': { [user.id]: { name: 'p1', email: String(user.email || '').slice(0, 80), since: new Date().toISOString().slice(0, 10) } },
-        'app/settings': { income: Object.fromEntries(ppl.map(p => [p.key, Math.round((pay[p.key]?.amt || 0) * +(pay[p.key]?.f || 1))])), incomeEstimated: !ppl.some(p => pay[p.key]?.amt > 0), fixed: est?.bills > 0 ? [{ id: 'est-bills', name: 'Rent and bills (estimate)', amount: est.bills }] : [], ...(est?.set > 0 ? { est: { set: est.set } } : {}), plan: [{ id: 'attack', name: 'Extra to debt', amount: A.debts ? est?.set || 0 : 0 }, { id: 'emergency', name: 'Emergency fund top-up', amount: A.debts ? 0 : est?.set || 0 }, ...(A.home ? [{ id: 'house', name: 'Home fund / FHSA', amount: 0 }] : []), { id: 'invest', name: 'Investing (TFSA / RRSP / FHSA)', amount: 0 }], rules: {}, startDebt: 0,
-          setup: { v: 1, track, applies: { ...A, loans: A.debts, share: A.invest }, created: new Date().toISOString().slice(0, 10) } },
-        'goals/emergency': { name: 'Emergency fund', target: 0, current: 0, kind: 'emergency' } };
-      if (A.home) { docs['goals/house'] = { name: 'Home fund', target: 0, current: 0 }; for (const p of ppl) docs['goals/fhsa-' + p.key] = { name: `${p.name} FHSA`, target: 8000, current: 0 }; }
-      if (!A.invest) docs['app/esopwho'] = Object.fromEntries(ppl.map(p => [p.key, 'no']));
-      const rows = Object.entries(docs).map(([path, d]) => ({ household_id: h.id, path, data: d }));
-      let e2 = null;
-      for (let i = 0; i < 3; i++) { ({ error: e2 } = await sb.from('docs').upsert(rows)); if (!e2) break; await new Promise(r => setTimeout(r, 800 * (i + 1))); }
-      if (e2) { if (btn) { btn.disabled = false; btn.textContent = 'Try again'; } return msg('Almost done, but saving your setup didn\'t go through. Check your connection and tap Try again. Your answers are kept.'); }
-      EST.clear(); resolve(h.id);
-    };
-    const esc = v => String(v ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-    const wireJoin = () => document.getElementById('gJoin').addEventListener('submit', async e => {
-      e.preventDefault(); const { data, error } = await sb.rpc('join_household', { p_code: document.getElementById('gCode').value });
-      if (error) return msg(plain(error));
-      if (!data) return msg('That invite code wasn\'t found or has expired. Codes work for 7 days. Ask for a new one under Settings → Household.');
-      EST.clear(); resolve(data);
-    });
-    step1();
+    const finish = id => { EST.clear(); JOIN.clear(); LS.del(DK); if (me0.est || me0.join) Promise.resolve(sb.auth.updateUser({ data: { est: null, join: null } })).catch(() => {}); resolve(id); };
+
+    /* joining a household that already exists: one yes, then one question */
+    const code = () => { page(6, `<h2>Join a household</h2><p class="muted">Ask for the link or the code. It’s in their app under Settings, Household.</p><label class="sn-f">Invite code<input id="gCode" autocomplete="off" autocapitalize="characters" maxlength="24"></label>`, 'Join', { back: you, next: b => { const c = $('#gCode').value.trim(); if (!c) return msg('Type the code.'); join(c, b); } }); $('#gCode').focus(); };
+    const join = async (c, btn) => { btn.disabled = true; msg('Joining…'); const { data, error } = await sb.rpc('join_household', { p_code: c });
+      if (error || !data) { btn.disabled = false; return msg(error ? plain(error) : 'That invite has expired or isn’t right. Invites work for 7 days. Ask for a new one.'); }
+      await whoP(data); };
+    const invited = c => page(7, `<h2>You’re invited to share a household</h2><p class="muted">You’ll both see the same budget, debts and goals, and each of you signs in with your own login.</p><div class="sn-li">${row('They’ll see', 'What you add')}${row('You’ll see', 'Everything already there')}</div>`, 'Join', { next: b => join(c, b), foot: '<button type="button" class="sn-x" id="snNo">Set up my own instead</button>' });
+    const whoP = async hid => { let P = [], M = {}, inc = {};
+      try { const { data } = await sb.from('docs').select('path,data').eq('household_id', hid).in('path', ['app/people', 'app/members', 'app/settings']); for (const d of data || []) d.path === 'app/people' ? P = d.data.list || [] : d.path === 'app/members' ? M = d.data || {} : inc = d.data.income || {}; } catch {}
+      const used = Object.values(M).map(m => m?.name), free = P.filter(p => !used.includes(p.key)), it = free[0], host = P.find(p => used.includes(p.key));
+      if (!P.length || (!it && P.length > 1)) return finish(hid); /* the app asks who they are */
+      const had = +inc[it?.key] || 0, f0 = String(26 / 12);
+      page(8, `<h2>You’re in${it ? ', ' + esc(it.name) : ''}. ${had ? 'Is this your pay?' : 'Add your pay?'}</h2><p class="muted">It makes the number right for both of you.${host ? ` ${esc(host.name)} will see it.` : ''}</p>${it ? '' : '<label class="sn-f">Your first name<input id="gName1" maxlength="24" autocomplete="given-name"></label>'}<label class="sn-f">Each pay, after tax<input type="text" inputmode="decimal" autocomplete="off" maxlength="10" class="sn-big" id="snPay" placeholder="$" value="${had || ''}"></label>${segs('jf', FREQ, had ? '1' : f0)}`, 'Open our household', { later: 'Skip', onLater: () => finish(hid), foot: it ? `<button type="button" class="sn-x" id="snNot">I’m not ${esc(it.name)}</button>` : '', next: async b => {
+          const nm = it ? it.name : $('#gName1').value.trim().slice(0, 24); if (!nm) { $('#gName1').focus(); return msg('Enter your first name.'); } if (!it && P.some(p => p.name.toLowerCase() === nm.toLowerCase())) return msg(`${nm} is already in this household. Use a different name.`);
+          b.disabled = true; msg('Saving…'); const key = it?.key || ['p2', 'p3', 'p4'].find(k => !P.some(p => p.key === k)), v = Math.round(num0($('#snPay').value) * +$('input[name=jf]:checked').value), put = (path, fields) => sb.rpc('merge_fields', { p_hid: hid, p_path: path, p_fields: fields });
+          let e = null; if (!it) ({ error: e } = await put('app/people', { list: [...P, { key, name: nm }] })); if (!e) ({ error: e } = await put('app/members', { [user.id]: { name: key, email: String(user.email || '').slice(0, 80), since: new Date().toISOString().slice(0, 10) } })); if (!e && v > 0) ({ error: e } = await put('app/settings', { income: { ...inc, [key]: v } }));
+          if (e) { b.disabled = false; return msg(plain(e)); } finish(hid); } });
+      $('#snNot')?.addEventListener('click', () => finish(hid)); };
+
+    const j = JOIN.read() || me0.join;
+    if (j && !existing) { invited(j); $('#snNo').addEventListener('click', () => { JOIN.clear(); you(); }); }
+    else [you, payP, billsP, debtsP, reveal, pickP][F.n1 && F.at <= 5 ? F.at : 0]();
   });
 }
 
