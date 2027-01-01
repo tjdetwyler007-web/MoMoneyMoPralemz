@@ -259,16 +259,16 @@ document.addEventListener('input',e=>{if(e.target.closest?.('#spendDlg')&&e.targ
 document.addEventListener('change',e=>{if(e.target.closest?.('#spendDlg'))spDraw()});
 
 /* ---------- routing ---------- */
-const VIEWS=['today','plan','accounts','spending','invest','taxes','import','news','coach','budget','insurance','todo','retirement','research','wealth','settings','best','wins','ideas','idea','compare','retplan','retmoney','retpens','retif'];
+const VIEWS=['today','plan','accounts','spending','invest','taxes','import','news','coach','budget','insurance','todo','retirement','research','wealth','settings','best','wins','ideas','idea','compare','retplan','retmoney','retpens','retif','splist','spcat','spsubs','spshops','spbills','spcheck'];
 /* screens that belong to a tab: the tab stays lit, and a corporation (which keeps these sections in place) goes to the tab itself */
 const SUBV={retirement:'plan',retplan:'plan',retmoney:'plan',retpens:'plan',retif:'plan'};
 /* which tab stays lit on each screen (Wealth holds accounts, investments and research) */
-const HTAB={ideas:'plan',idea:'plan',compare:'plan',todo:'today',best:'today',budget:'spending',retirement:'plan',retplan:'plan',retmoney:'plan',retpens:'plan',retif:'plan',accounts:'wealth',invest:'wealth',research:'wealth'};
+const HTAB={ideas:'plan',idea:'plan',compare:'plan',todo:'today',best:'today',budget:'spending',retirement:'plan',retplan:'plan',retmoney:'plan',retpens:'plan',retif:'plan',accounts:'wealth',invest:'wealth',research:'wealth',splist:'spending',spcat:'spending',spsubs:'spending',spshops:'spending',spbills:'spending',spcheck:'spending'};
 const MOREV=new Set(['coach','news','import','insurance']);
 /* Where you have been. Every screen you open is one numbered step, kept with its scroll position, so "back" (the link on the page and
    the phone's own back button) returns to the screen you came from, at the place you left it. */
-const PNAME={today:'Today',plan:'Plan',accounts:'Accounts',spending:'Spending',invest:'Investments',taxes:'Taxes',import:'Statements',news:'News',coach:'Warren',budget:'Budget setup',insurance:'Insurance',todo:'To do',retirement:'Retirement',research:'Research',wealth:'Wealth',settings:'Settings',best:'Best next dollar',wins:'Wins',ideas:'Business ideas',idea:'Idea',compare:'Compare',retplan:'Your plan',retmoney:'Your money',retpens:'Pensions, CPP and OAS',retif:'What if'};
-const PUP={ideas:'plan',idea:'ideas',compare:'ideas',todo:'today',best:'today',wins:'today',retirement:'plan',retplan:'retirement',retmoney:'retirement',retpens:'retirement',retif:'retirement',accounts:'wealth',invest:'wealth',research:'wealth',budget:'spending',coach:'today',news:'today',import:'today',insurance:'today',settings:'today',taxes:'today'};
+const PNAME={today:'Today',plan:'Plan',accounts:'Accounts',spending:'Spending',invest:'Investments',taxes:'Taxes',import:'Statements',news:'News',coach:'Warren',budget:'Budget setup',insurance:'Insurance',todo:'To do',retirement:'Retirement',research:'Research',wealth:'Wealth',settings:'Settings',best:'Best next dollar',wins:'Wins',ideas:'Business ideas',idea:'Idea',compare:'Compare',retplan:'Your plan',retmoney:'Your money',retpens:'Pensions, CPP and OAS',retif:'What if',splist:'All spending',spcat:'Category',spsubs:'Subscriptions',spshops:'Where you shop most',spbills:'Bills',spcheck:'Charges to check'};
+const PUP={ideas:'plan',idea:'ideas',compare:'ideas',todo:'today',best:'today',wins:'today',retirement:'plan',retplan:'retirement',retmoney:'retirement',retpens:'retirement',retif:'retirement',accounts:'wealth',invest:'wealth',research:'wealth',budget:'spending',coach:'today',news:'today',import:'today',insurance:'today',settings:'today',taxes:'today',splist:'spending',spcat:'spending',spsubs:'spending',spshops:'spending',spbills:'spending',spcheck:'spending'};
 const LITEV=new Set(['today','plan','ideas','idea','compare']);
 const ROOTS=new Set(['today','spending','plan','wealth']);
 let TR=(()=>{try{return JSON.parse(sessionStorage.getItem('omp-trail')||'[]')||[]}catch(e){return []}})(),TN=-1,byTab=false,navHold=false;
@@ -289,7 +289,7 @@ function drawBack(v){const s=$('#v-'+v);if(!s)return;let b=s.querySelector('.bac
 /* go somewhere without adding a step: the two halves of Spending, and pages a planned corporation does not have */
 function navSwap(v){const i=TN;history.replaceState(i>=0?{n:i}:null,'','#'+v);if(TR[i])TR[i]={...TR[i],v,y:0,tab:HTAB[v]||v};TN=-2;route()}
 document.addEventListener('click',e=>{if(e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey)return;const t=e.target,b=t.closest?.('.backlink');if(b){if(b.dataset.trail){e.preventDefault();history.back()}return}
-  const seg=t.closest?.('#v-spending>.seg a,#v-budget>.seg a,.view>nav.seg a[href="#spending"],.view>nav.seg a[href="#budget"]');if(seg&&/^#(spending|budget)$/.test(seg.getAttribute('href'))){e.preventDefault();const v=seg.getAttribute('href').slice(1);if(v!==pageOf())navSwap(v);return}
+  const seg=t.closest?.('#v-spending .seg a,#v-budget>.seg a,.view>nav.seg a[href="#spending"],.view>nav.seg a[href="#budget"]');if(seg&&/^#(spending|budget)$/.test(seg.getAttribute('href'))){e.preventDefault();const v=seg.getAttribute('href').slice(1);if(v!==pageOf())navSwap(v);return}
   const n=t.closest?.('#nav a[href^="#"]');if(n){if(n.getAttribute('href')==='#'+pageOf()){e.preventDefault();window.scrollTo({top:0,behavior:'smooth'});return}byTab=true;setTimeout(()=>byTab=false,400)}});
 /* the phone's back button: closes an open sheet or menu first; across profiles it returns to the profile you were in */
 addEventListener('popstate',()=>{const n=history.state?.n,back=Number.isInteger(n)&&TR[n]&&TN>=0;if(navHold)return;
@@ -379,8 +379,6 @@ function renderAutoCard(){const el=$('#autoCard');if(!el)return;const L=acBills(
   const lab={matched:['s1','Matched to statement'],logged:['s1','Logged'],counted:['s2','Counted'],skipped:['s3','Skipped this month']};
   const up=rows.filter(r=>r.s==='upcoming'),dueNow=up.filter(r=>r.days===0).length;
   $('#acSum').textContent=`${$m(done.reduce((a,r)=>a+(+r.t?.amt||0),0))} of ${$m(tot)} counted`+(dueNow?` · ${dueNow} due today`:up.length?` · ${up.length} coming up`:'');
-  /* closed unless you opened it last time */
-  if(!el.dataset.w){el.dataset.w=1;try{el.open=localStorage.getItem('omp-acopen')==='1'}catch(e){}el.addEventListener('toggle',()=>{try{localStorage.setItem('omp-acopen',el.open?'1':'0')}catch(e){}})}
   $('#acBody').innerHTML=`<div class="list">${rows.map(r=>`<div class="acrow"><span><b>${esc(r.b.name)}</b> <span class="small muted">· ${esc(pwName(r.b.acct))} · ${ordinal(+r.b.day)}${r.b.vary?` · ~${$m(acAmt(r.b))}`:` · ${$m(acAmt(r.b))}`}</span></span>
      <span class="acact">${r.s==='upcoming'?`<span class="acst s3">${r.days===0?'Due today':`Due in ${r.days} day${r.days===1?'':'s'}`}</span><button type="button" class="lbtn" data-acmark="${esc(r.b.id)}">Mark charged</button><button type="button" class="lbtn" data-acskip="${esc(r.b.id)}">Skip this month</button>`
        :`<span class="acst ${lab[r.s][0]}">${lab[r.s][1]}</span>${r.s==='counted'?`<button type="button" class="lbtn" data-acskip="${esc(r.b.id)}">Not charged?</button>`:r.s==='skipped'?`<button type="button" class="lbtn" data-acunskip="${esc(r.b.id)}">Undo</button>`:''}`}</span></div>`).join('')}</div>
@@ -560,7 +558,8 @@ function render(){
   else if(v==='best'||v==='wins') renderToday();
   else if(v==='todo') {renderToday();renderPlan();renderInvest();if(CORP)try{renderCorpRoad();renderCorpBooks()}catch(e){console.warn(e)}}
   else if(v==='settings'&&CORP) renderCorpInfo();
-  else if(v==='spending') {renderSpending();try{renderTips('spend','#spendTips')}catch(e){console.warn(e)}if(CORP)try{renderCorpPL()}catch(e){console.warn(e)}}
+  else if(SPV.includes(v)) {if(v==='spbills')renderAutoCard();renderSpending()}
+  else if(v==='spending') {renderSpending();if(CORP)try{renderCorpPL()}catch(e){console.warn(e)}}
   else if(v==='coach') {renderCoach();renderWarrenAreas();try{renderTaxCoach();renderInvCoach()}catch(e){console.warn(e)}/* their chats and latest notes live on this page */if(!CORP)renderInsurance()}
   else if(v==='news') renderNewsView();
   else if(v==='insurance') renderInsurance();
@@ -1117,32 +1116,6 @@ $('#hsUse')?.addEventListener('click',async()=>{const st=S.settings;if(!st)retur
 $('#wiSave').addEventListener('click',async()=>{const st=S.settings;if(!st)return;const v=+$('#wiExtra').value;const plan=(st.plan||[]).map(p=>p.id==='attack'?{...p,amount:v}:p);try{const w=await saveBudgetChange({plan});if(!w)return;WITOUCH=false;toast(w==='next'?'Scheduled: '+$m(v)+'/mo extra from '+monthStartLabel(nextMonthKey()):'Plan updated: '+$m(v)+'/mo extra');logEntry('set the debt attack to '+$m(v)+'/month')}catch(e){}});
 let spMonth=null;
 function monthsAvail(){const ks=new Set(Object.keys(S.months).filter(k=>(S.months[k].items||[]).length));ks.add(todayStr().slice(0,7));return [...ks].sort().reverse()}
-function renderSpending(){try{renderSubs()}catch(e){console.warn(e)}try{renderAutoCard()}catch(e){console.warn(e)}{const x=$('#xferCard');if(x){const h=xferReviewHTML();x.hidden=!h;x.innerHTML=h}}
-  const ms=monthsAvail();if(!spMonth||!ms.includes(spMonth))spMonth=ms[0];
-  $('#monthSel').innerHTML=ms.map(k=>`<option value="${k}" ${k===spMonth?'selected':''}>${mLabel(k)}</option>`).join('');
-  const tx=monthTx(spMonth);
-  const flex=spendTx(spMonth).reduce((a,t)=>a+(+t.amt||0),0);
-  const fixed=tx.filter(t=>!spendable(t)&&!EXCL.has(t.cat)&&!needsReview(t)).reduce((a,t)=>a+(+t.amt||0),0);
-  const fees=tx.filter(t=>t.cat==='Fees & interest').reduce((a,t)=>a+(+t.amt||0),0);
-  const b=budgetNums();
-  $('#spTitle').textContent='Spending · '+mLabel(spMonth);
-  {const cur=spMonth===curMonth(),bm=budgetFor(spMonth),bud=cur?b.flexBudget:bm?flexOf(bm):0;$('#spStats').innerHTML=`<div class="card sp-sum"><div><b class="num">${esc($m(flex))}</b> <span>${bud>0?`spent of ${esc($m(bud))}${cur?'':' that month'}`:cur?'spent this month':'spent · no budget saved for that month'}</span></div>${bud>0?`<div class="meter"><i style="width:${Math.min(100,flex/bud*100).toFixed(0)}%;background:${flex>bud?'#ff5d73':'#3fbf5f'}"></i></div>`:''}<p class="small muted">${tx.length?`Bills and debt payments ${esc($m(fixed))} · Fees and interest ${fees>0?esc($m(fees)):'none found'}`:'Nothing added yet'}${cur&&b.est?` · plus ${esc($m(b.est))} estimated`:''}</p></div>`}
-  const byCat={};tx.filter(t=>!spendable(t)).concat(spendTx(spMonth)).forEach(t=>{if(EXCL.has(t.cat)||needsReview(t))return;byCat[t.cat]=(byCat[t.cat]||0)+(+t.amt||0)});
-  const cats=Object.entries(byCat).filter(e=>e[1]>0).sort((a,b)=>b[1]-a[1]),tot=cats.reduce((a,c)=>a+c[1],0);
-  let acc=0;const r=70,C=2*Math.PI*r;
-  $('#donut').innerHTML=`<circle cx="100" cy="100" r="${r}" fill="none" stroke="var(--soft)" stroke-width="30"/>`+cats.map(([c,v])=>{const len=v/tot*C,s=`<circle cx="100" cy="100" r="${r}" fill="none" stroke="${CCOL[c]||'#3157ff'}" stroke-width="30" stroke-dasharray="${Math.max(0,len-1.5).toFixed(1)} ${C.toFixed(1)}" stroke-dashoffset="${(-acc).toFixed(1)}" transform="rotate(-90 100 100)"/>`;acc+=len;return s}).join('')+`<text x="100" y="98" text-anchor="middle" font-family="Space Grotesk" font-weight="700" font-size="24" fill="currentColor">${esc($m(tot))}</text><text x="100" y="120" text-anchor="middle" font-size="12" fill="currentColor" opacity=".6">spent</text>`;
-  {const LB=(spMonth===curMonth()?S.settings:budgetFor(spMonth))?.catBudgets||{},rows=cats.concat(Object.entries(LB).filter(([c,L])=>+L>0&&FLEX.has(c)&&!NODBL.has(c)&&!(byCat[c]>0)).map(([c])=>[c,0]));
-  $('#cats').innerHTML=rows.map(([c,v])=>{const L=+LB[c]||0,p=L?v/L:0;return `<button type="button" class="catgo" data-catopen="${esc(c)}"><span class="sw" style="background:${CCOL[c]||'#3157ff'}"></span><b>${esc(catName(c))}</b><span class="num">${esc($m(v))}${L?` of ${esc($m(L))}`:''}</span><span class="go-c" aria-hidden="true">›</span>${L?`<span class="cg-bar"><i style="width:${Math.min(100,p*100).toFixed(1)}%;background:${p>1?'#ff5d73':p>.8?'#ffb703':'#3fbf5f'}"></i></span>${p>1?`<small>${esc($m(v-L))} over</small>`:''}`:''}</button>`}).join('')||'<p class="muted">No transactions yet. Add a statement or log a spend.</p>'}
-  const byM={};tx.forEach(t=>{if(!spendable(t))return;const k=merchantKey(t.desc);byM[k]=byM[k]||{key:k,n:0,v:0,c:t.cat,list:[],accts:new Set()};byM[k].n++;byM[k].v+=+t.amt||0;byM[k].list.push(t);if(t.acct)byM[k].accts.add(t.acct)});
-  Object.values(byM).forEach(m=>m.name=merchantName(m.list));
-  const mm=Object.values(byM).sort((a,b)=>b.v-a.v).slice(0,12),mx=mm[0]?.v||1;
-  {const dc=$('#dupCard');if(dc){const h=dupHTML();dc.hidden=!h;dc.innerHTML=h}}
-  $('#merch').innerHTML=!mm.length?'<div class="small muted" style="border:1px dashed var(--line,#ccc);border-radius:12px;padding:14px;text-align:center">Shows up when you upload a statement, or type where you shopped when you log a spend.</div>':mm.map(m=>`<details class="mrow" data-acck="m-${esc(m.key)}" ${openAcc.has('m-'+m.key)?'open':''}><summary style="display:block;cursor:pointer;list-style:none"><div class="row"><span>${esc(String(m.name).slice(0,34))} <span class="muted small">×${m.n}${m.accts.size?' · '+esc([...m.accts].join(', ')):''}</span></span><span class="num">${esc($c(m.v))}</span></div><div class="meter" style="height:8px;margin-top:4px"><i style="width:${(m.v/mx*100).toFixed(1)}%;background:${CCOL[m.c]||'#3157ff'}"></i></div><div class="small muted" style="margin-top:2px">Tap to see each charge</div></summary><div style="margin:6px 0 12px;padding-left:8px;border-left:3px solid var(--line)">${[...m.list].sort((a,b)=>a.date<b.date?1:-1).map(t=>txLine(t,spMonth)).join('')}</div></details>`).join('')||'<p class="muted">Nothing yet.</p>';
-  {const st=$('#sumTx');if(st)st.textContent=tx.length+' in '+mLabel(spMonth)}
-  const q=($('#txSearch').value||'').trim().toLowerCase(),qc=q&&CATS.find(c=>catName(c).toLowerCase()===q);/* a category's exact name shows just that category */
-  const list=[...tx].filter(t=>!q||(qc?t.cat===qc:String(t.desc).toLowerCase().includes(q)||catName(t.cat).toLowerCase().includes(q)||String(t.cat).toLowerCase().includes(q))).sort((a,b)=>a.date<b.date?1:-1).slice(0,300);
-  $('#txTable').innerHTML=`<thead><tr><th>Date</th><th>Description</th><th>Account</th><th>Category</th><th class="n">Amount</th><th></th></tr></thead><tbody>${list.map(t=>`<tr><td class="num">${esc(t.date.slice(5))}</td><td>${esc(t.desc)}${t.manual?' <span class="pill p-t">quick entry</span>':''}</td><td class="small">${esc(t.acct||'')} ${t.who?'· '+esc(pname(t.who)):''}</td><td><select data-tx="${esc(t.id)}" data-m="${esc(spMonth)}" style="border-left:5px solid ${CCOL[t.cat]||'#3157ff'}">${catOpts(CATS,t.cat)}</select></td><td class="n num">${esc($c(t.amt))}</td><td style="white-space:nowrap"><button type="button" class="lbtn" data-txedit="${esc(spMonth)}|${esc(t.id)}" aria-label="Edit transaction">Edit</button><button type="button" class="x" data-txdel="${esc(t.id)}" data-m="${esc(spMonth)}" aria-label="Delete transaction" title="Delete">${TRASH}</button></td></tr>`).join('')}</tbody>`;
-}
 function renderBudget(){
   const st=S.settings||{};
   if(S.settings&&!(S.settings.plan||[]).some(p=>p.id==='invest'))S.settings.plan=[...(S.settings.plan||[]),{id:'invest',name:'Investing (TFSA / RRSP / FHSA)',amount:0}];
@@ -1795,11 +1768,11 @@ document.addEventListener('submit',async e=>{if(e.target.id!=='catForm')return;e
 document.addEventListener('click',e=>{const T=e.target,o=T.closest?.('[data-catopen]');if(o){openCat(o.dataset.catopen);return}if(T.id==='catDlg'||T.closest?.('[data-cdx]')){$('#catDlg')?.close();return}
   {const s=T.closest?.('[data-cdset]');if(s){$('#cdLim').value=s.dataset.cdset;catWhen();return}}if(T.closest?.('[data-cdren]')){const c=CATED;$('#catDlg').close();goTo('#budget','#limCard',()=>openCat(c,'budget'));return}
   if(T.closest?.('[data-cdorig]')){$('#catDlg').close();renameCat(CATED,CATED);return}
-  if(T.closest?.('[data-cdsee]')){$('#catDlg').close();if(location.hash!=='#spending'){spMonth=curMonth();const ms=$('#monthSel');if(ms)ms.value=spMonth;location.hash='#spending'}$('#txSearch').value=catName(CATED);renderSpending();const d=$('#txTable').closest('details'),st=d?.closest('.vstack');if(st&&!st.classList.contains('vs-list')&&!st.classList.contains('vs-off'))vsGo(st,d,'pick');if(d){d.open=true;if(st)vsLayout(st);setTimeout(()=>d.scrollIntoView({behavior:'smooth',block:'start'}),60)}}});
+  if(T.closest?.('[data-cdsee]')){$('#catDlg').close();spFilter('c:'+CATED);if(CATIN==='budget')spMonth=curMonth();location.hash='#splist'}});
 /* Today's "See all" on category limits always opens Spending on the current month */
 for(const q of ['#watchAll','#watchLine'])$(q)?.addEventListener('click',()=>{spMonth=curMonth();const ms=$('#monthSel');if(ms)ms.value=spMonth});
-$('#monthSel').addEventListener('change',e=>{spMonth=e.target.value;renderSpending();try{accSums()}catch(err){}const st=$('#v-spending .vstack');if(st)vsLayout(st)});
-$('#txSearch').addEventListener('input',()=>renderSpending());
+$('#monthSel').addEventListener('change',e=>{spMonth=e.target.value;SPMORE=false;renderSpending();if(CORP)renderCorpPL()});
+$('#txSearch').addEventListener('input',()=>{SPN=150;drawSpList()});
 
 $('#sugg').addEventListener('click',e=>{const q=e.target.dataset?.q;if(q){$('#chatIn').value=q;$('#chatForm').requestSubmit()}});
 
@@ -4404,8 +4377,7 @@ document.addEventListener('click',async e=>{
   const sv=e.target.closest('[data-xsave]');if(sv){const key=sv.dataset.xsave,opt=sv.parentElement.querySelector('[data-xsel]').value;if(!opt){toast('Choose what it is first');return}sv.disabled=true;
     try{const n=await applyXfer(key,opt);toast(`Saved for ${n} transfer${n===1?'':'s'}`)}catch(err){sv.disabled=false;toast('Could not save')}return}
   if(e.target.closest('[data-xall]')){const b=e.target.closest('[data-xall]');b.disabled=true;let n=0;try{for(const g of xferGroups())if(g.suggest)n+=await applyXfer(g.key,g.suggest);toast(`Saved ${n} transfer${n===1?'':'s'}`)}catch(err){b.disabled=false}return}
-  const gt=e.target.closest('[data-gotx]');if(gt){e.preventDefault();const [k,id]=gt.dataset.gotx.split('|');const t=monthTx(k).find(x=>x.id===id);spMonth=k;location.hash='#spending';
-    setTimeout(()=>{const d=$('#txTable')?.closest('details');if(d)d.open=true;if(t)$('#txSearch').value=String(t.desc).slice(0,20);renderSpending();setTimeout(()=>{const r=$('#txTable tbody tr');if(r){r.scrollIntoView({behavior:'smooth',block:'center'});r.style.outline='3px solid var(--sun)'}},150)},250);return}
+  const gt=e.target.closest('[data-gotx]');if(gt){e.preventDefault();const [k,id]=gt.dataset.gotx.split('|');spMonth=k;spFilter('');location.hash='#splist';setTimeout(()=>openTxEdit(k,id),350);return}
 });
 
 /* ---------- Retirement planner ----------
@@ -5225,18 +5197,6 @@ function dupHTML(){const D=findDuplicates();if(!D.length)return'';
   ${D.slice(0,12).map(d=>`<div class="drow" style="--k:#ffb703">${txLine(d.a,d.a.k)}${txLine(d.b,d.b.k)}
     <div class="chips" style="margin-top:6px"><button type="button" data-dupdel="${esc(d.b.k)}|${esc(d.b.id)}">Remove the second</button><button type="button" data-dupdel="${esc(d.a.k)}|${esc(d.a.id)}">Remove the first</button><button type="button" class="ghost" data-dupok="${esc(d.pid)}">Both are real</button></div></div>`).join('')}${D.length>12?`<p class="small muted">and ${D.length-12} more…</p>`:''}`}
 let txEditing=null;
-function openTxEdit(k,id){const t=monthTx(k).find(x=>x.id===id);if(!t){toast('That transaction was not found');return}txEditing={k,id};const d=$('#txDlg');
-  $('#teDate').value=t.date;$('#teDesc').value=t.desc;$('#teAmt').value=t.amt;$('#teAcct').value=t.acct||'';$('#teCat').innerHTML=catOpts(CATS,t.cat);
-  const twins=findDuplicates().filter(x=>x.a.id===id||x.b.id===id).map(x=>x.a.id===id?x.b:x.a);
-  $('#teInfo').innerHTML=`${t.src?`Statement: <b>${esc(srcTitles(t.src))}</b><br>`:''}${t.acct?`Account: <b>${esc(t.acct)}</b>${t.who?' ('+esc(pname(t.who))+')':''}<br>`:''}${t.original?`Originally read as: ${esc(t.original.desc)} ${esc($c(t.original.amt))} on ${esc(t.original.date)}<br>`:''}${twins.length?`<span style="color:var(--coral)">Possible duplicate of: ${twins.map(x=>`${esc(x.date)} ${esc(String(x.desc).slice(0,30))} ${esc($c(x.amt))}`).join('; ')}</span>`:''}${!S.files.length?'':`<br><a href="#import" data-opendocs="1" style="color:var(--blue)">Open your uploaded statements</a> to compare.`}`;
-  d.showModal()}
-async function saveTxEdit(){if(!txEditing)return;const {k,id}=txEditing,m=S.months[k];if(!m)return;const old=m.items.find(x=>x.id===id);if(!old)return;
-  const nd=$('#teDate').value||old.date,amt=Math.round((+$('#teAmt').value||0)*100)/100,cat=$('#teCat').value,desc=$('#teDesc').value.trim()||old.desc,acct=$('#teAcct').value.trim();
-  const upd={...old,date:nd,amt,cat,desc,acct,edited:true,original:old.original||{date:old.date,desc:old.desc,amt:old.amt},...(XFER_RE.test(desc)?{reviewed:true}:{})};
-  const nk=mKey(nd);
-  try{if(nk===k)await write('txns/'+k,{items:m.items.map(x=>x.id===id?upd:x)});
-    else{/* add to the new month first: if the second save fails the entry shows twice (easy to spot), never zero times */await write('txns/'+nk,{items:[...monthTx(nk).filter(x=>x.id!==id),upd]});await write('txns/'+k,{items:monthTx(k).filter(x=>x.id!==id)})}
-    $('#txDlg').close();toast('Transaction updated');offerUndo('Transaction edited',async()=>{if(nk!==k)await write('txns/'+nk,{items:monthTx(nk).filter(x=>x.id!==id)});const cur=monthTx(k);await write('txns/'+k,{items:cur.some(x=>x.id===id)?cur.map(x=>x.id===id?old:x):[...cur,old]})})}catch(e){toast('Could not save')}}
 /* statement lines you delete are remembered (newest 600), so importing the same statement again doesn't bring them back */
 async function rememberDel(t,on){if(!t||t.manual)return;const D={...delIds()};if(on)D[t.id]=Date.now();else delete D[t.id];
   const keep=Object.entries(D).sort((a,b)=>b[1]-a[1]).slice(0,600);try{await write('app/settings',{delIds:Object.fromEntries(keep)},true)}catch(e){}}
@@ -5413,6 +5373,10 @@ const SUB_KNOWN=/netflix|spotify|disney|crave|prime ?video|amazon prime|amzn pri
 const SUB_SKIP=new Set(['Rent & housing','Bills & utilities','Phone & internet','Insurance','Debt payments','Extra debt payment','Fees & interest','Transfers','Income','Groceries','Gas & car','Eating out','Transport']);
 function analyzeSubscriptions(){
   const allM=Object.keys(S.months||{}).filter(k=>(S.months[k].items||[]).length).sort(),months=allM.slice(-4),latest=months[months.length-1];
+  /* how far each account's statements reach. A month with only quick entries says nothing about what a card was charged */
+  const reach={};let upTo='';for(const k of months)for(const t of monthTx(k))if(!t.manual){const q=t.acct||'';if(!(reach[q]>=t.date))reach[q]=t.date;if(t.date>upTo)upTo=t.date}
+  const gapDays=(x,y)=>(Date.parse(y)-Date.parse(x))/864e5;
+  const stopped=g=>{const last=g.tx.map(x=>x.date).sort().pop(),al=S.settings?.subsAlive?.[g.key],from=al&&al>last?al:last,A=[...g.accounts],R=A.map(q=>reach[q]||'').sort().pop()||'',man=g.tx.every(x=>x.manual);return S.settings?.subsGone?.[g.key]>last||(R?gapDays(from,R)>36:man&&gapDays(from,todayStr())>46)};
   const seen=new Map(),groups={};let dupes=0;
   for(const k of months)for(const t of monthTx(k)){
     if(!(+t.amt>0))continue;const mk=normMerchant(t.desc)||'other',known=SUB_KNOWN.test(String(t.desc).replace(/[._/*-]+/g,' '));
@@ -5420,17 +5384,17 @@ function analyzeSubscriptions(){
     const dk=`${t.date}|${(+t.amt).toFixed(2)}|${mk}`;if(seen.has(dk)){if(seen.get(dk)!==(t.acct||''))dupes++;continue}seen.set(dk,t.acct||'');
     const g=groups[mk]=groups[mk]||{key:mk,name:prettyMerchant(t.desc),known:false,cats:{},tx:[],perMonth:{},accounts:new Set(),payers:{}};
     {const a=t.acct||'Unlabelled statement',pp=g.payers[a]=g.payers[a]||{acct:a,who:t.who||'',last:'',n:0};pp.n++;if(t.date>pp.last)pp.last=t.date;if(t.who)pp.who=t.who}
-    g.known=g.known||known;g.cats[t.cat]=(g.cats[t.cat]||0)+1;g.tx.push({k,id:t.id,date:t.date,amt:+t.amt});g.perMonth[k]=(g.perMonth[k]||0)+(+t.amt);if(t.acct)g.accounts.add(t.acct)}
+    g.known=g.known||known;g.cats[t.cat]=(g.cats[t.cat]||0)+1;g.tx.push({k,id:t.id,date:t.date,amt:+t.amt,manual:!!t.manual});g.perMonth[k]=(g.perMonth[k]||0)+(+t.amt);if(t.acct)g.accounts.add(t.acct)}
   const items=[];
   for(const g of Object.values(groups)){
     const ms=Object.keys(g.perMonth).sort(),vals=ms.map(m=>g.perMonth[m]),med=[...vals].sort((a,b)=>a-b)[Math.floor(vals.length/2)];
     const steady=vals.every(v=>Math.abs(v-med)<=Math.max(1,med*.15)),days=g.tx.map(x=>+x.date.slice(8,10)),daySpread=Math.max(...days)-Math.min(...days);
     const recurring=ms.length>=2&&steady&&(g.known||daySpread<=8||g.tx.length===ms.length*Math.round(g.tx.length/ms.length));
-    const isSubCat=(g.cats.Subscriptions||0)>0;if(!isSubCat&&S.settings?.subsNot?.[g.key])continue;
+    const isSubCat=(g.cats[SUBCAT]||0)>0;if(!isSubCat&&S.settings?.subsNot?.[g.key])continue;
     const mainCat=Object.entries(g.cats).sort((a,b)=>b[1]-a[1])[0][0],lastM=ms[ms.length-1],price=Math.round(g.perMonth[lastM]*100)/100;
     let status,why;
     if(isSubCat||g.known){
-      if(lastM!==latest&&ms.length){status='ended';why=`Not charged in ${mLabel(latest)}`}
+      if(stopped(g)){status='ended';why='Not on your latest statement'}
       else if(recurring){status='confirmed';why=`${g.known?'Known subscription service, ':''}charged every month at a steady price`}
       else if(ms.length===1&&months.length>1&&g.known){status='new';why='Known subscription service, first charge this month'}
       else if(ms.length===1&&months.length>1){status='check';why='Only one charge so far: could be a one-time purchase'}
@@ -5439,46 +5403,18 @@ function analyzeSubscriptions(){
       if(!isSubCat){status=status==='ended'?'ended':'missed';why=`Looks like a subscription (${g.known?'known service':'repeats monthly'}) but is categorized as ${catName(mainCat)}`}
     }else if(recurring&&price<=150){status='missed';why=`Same price every month but categorized as ${catName(mainCat)}`}
     else continue;
-    const mine=S.settings?.subsConfirmed?.[g.key];
+    const mine=S.settings?.subsConfirmed?.[g.key]||S.settings?.subsAlive?.[g.key];
     if(mine&&isSubCat&&status!=='ended'){status='confirmed';why='You confirmed this is a subscription'}
     const ov=S.settings?.subsEdit?.[g.key];
     items.push({key:g.key,mine:!!(mine&&isSubCat),name:g.name,price:ov!=null?+ov:price,statementPrice:price,edited:ov!=null,paidFrom:Object.values(g.payers).sort((a,b)=>a.last<b.last?1:-1),months:ms,charges:g.tx.length,accounts:[...g.accounts],mainCat,status,why,known:g.known,tx:g.tx,last:g.tx.map(x=>x.date).sort().pop(),lastAmt:g.tx.sort((a,b)=>a.date<b.date?-1:1).slice(-1)[0].amt})}
   const manual=(S.settings?.subsManual||[]).map(m=>{const cover=items.find(i=>['confirmed','new','check'].includes(i.status)&&(i.key.includes(normMerchant(m.name).split(' ')[0])||normMerchant(m.name).includes(i.key.split(' ')[0])));return {...m,covered:cover?cover.name:''}});
   const order={confirmed:0,new:1,check:2,missed:3,ended:4};items.sort((a,b)=>order[a.status]-order[b.status]||b.price-a.price);
-  return {items,dupes,manual,months,latest}}
+  return {items,dupes,manual,months,latest,upTo}}
 /* what the budget counts as subscriptions: confirmed + new + check (they're categorized Subscriptions) + your own additions */
 function subscriptionList(){const A=analyzeSubscriptions(),n=A.months.length||1;
   return [...A.items.filter(i=>['confirmed','new','check','ended'].includes(i.status)).map(i=>({key:i.key,name:i.name,monthly:i.price,seen:i.months.length,of:n,last:i.last,lastAmt:i.lastAmt,charges:i.charges,isNew:i.status==='new',ended:i.status==='ended',check:i.status==='check',edited:i.edited,from:i.paidFrom.map(p=>p.acct).join(', ')})),
     ...A.manual.filter(m=>!m.covered).map(m=>({key:'manual:'+m.id,name:m.name,monthly:+m.amount||0,seen:0,of:n,last:'',lastAmt:+m.amount||0,charges:0,manual:true,from:m.paidFrom||''}))].sort((a,b)=>b.monthly-a.monthly)}
 let subsWarren={},subsOpen=new Set();
-function renderSubs(){const el=$('#subsBody');if(!el)return;const A=analyzeSubscriptions();
-  const live=A.items.filter(i=>['confirmed','new'].includes(i.status)),chk=A.items.filter(i=>i.status==='check'),man=A.manual.filter(m=>!m.covered),tot=live.reduce((a,i)=>a+i.price,0)+man.reduce((a,m)=>a+(+m.amount||0),0),chkT=chk.reduce((a,i)=>a+i.price,0);
-  {/* looking at a past month: show what subscriptions charged that month, not just today's monthly total */
-   const pm=spMonth&&spMonth!==todayStr().slice(0,7)?spMonth:null,sc=SUBCAT,chg=pm?monthTx(pm).filter(t=>t.cat===sc).reduce((a,t)=>a+(+t.amt||0),0):0;
-   $('#sumSubs').textContent=pm?`${live.length+man.length} · ${$c(chg)} charged in ${mLabel(pm)}`:`${live.length+man.length} · ${$c(tot)}/mo${chk.length?` · ${chk.length} to check`:''}`}
-  const cats=[...new Set(FLEXCATS.filter(c=>c!==SUBCAT&&!NODBL.has(c)).concat(CORP?[]:['Bills & utilities','Phone & internet','Insurance']))];
-  const W=k=>subsWarren[k]?`<div class="small" style="margin-top:2px">🤖 Warren: <b>${esc(subsWarren[k].verdict)}</b>${subsWarren[k].reason?' · '+esc(subsWarren[k].reason):''}</div>`:'';
-  const fd=d=>d?new Date(d+'T12:00').toLocaleDateString('en-CA',{month:'short',day:'numeric'}):'';
-  const amt=(key,val,edited,stmt)=>`<span class="subamt"><span class="num"><b>${esc($c(val))}</b>/mo</span> <button type="button" class="lbtn" data-subedit="${esc(key)}" data-val="${val}" aria-label="Edit amount">Edit</button>${edited?` <span class="pill p-t" title="Statements show ${esc($c(stmt))}">edited</span> <button type="button" class="ghost" data-subreset="${esc(key)}" style="min-height:28px;padding:0 8px;font-size:12px">Use ${esc($c(stmt))}</button>`:''}</span>`;
-  const payers=i=>i.paidFrom.length?`<div class="small" style="margin-top:3px">💳 Paid from ${i.paidFrom.map(p=>`<b>${esc(p.acct)}</b>${p.who?` (${esc(pname(p.who))})`:''} · last ${esc(fd(p.last))}`).join('; ')}${i.paidFrom.length>1?' <span class="pill p-y">more than one card</span>':''}</div>`:'';
-  const row=i=>`<div class="drow" style="--k:${{confirmed:'#3fbf5f',new:'#3157ff',check:'#ffb703',missed:'#8b5cf6',ended:'#868e96'}[i.status]}"><div class="drow-h"><div style="min-width:0"><b>${esc(i.name)}</b> ${amt(i.key,i.price,i.edited,i.statementPrice)}
-    ${payers(i)}<div class="small muted">${esc(i.why)} · ${i.charges} charge${i.charges===1?'':'s'} in ${i.months.map(mLabel).join(', ')}</div>${W(i.key)}</div>${i.status!=='missed'?`<button type="button" class="x" data-subtrash="${esc(i.key)}" aria-label="Delete ${esc(i.name)}" title="Delete">${TRASH}</button>`:''}</div>
-    <div class="subact" data-k="${esc(i.key)}" style="margin-top:6px">${i.mine&&!subsOpen.has(i.key)?`<span class="small">✅ <b>You confirmed this</b></span> <button type="button" class="ghost" data-subchange="${esc(i.key)}" style="min-height:28px;padding:0 10px;font-size:12px">Change</button>`
-      :`<div class="chips"><button type="button" class="go" data-subyes="${esc(i.key)}">✓ It's a subscription</button><button type="button" class="ghost" data-subnot="${esc(i.key)}">✗ Not a subscription</button></div>`}</div></div>`;
-  const recatBox=k=>`<div class="small" style="margin:4px 0"><b>What is it then?</b> Pick a category: all its charges move there and the app remembers it.</div><div class="chips"><select data-subnosel aria-label="New category" style="width:auto"><option value="">Choose a category…</option>${catOpts(cats)}</select><button type="button" class="go" data-subnogo="${esc(k)}">Move it</button><button type="button" class="ghost" data-subchange="${esc(k)}" data-back="1">Cancel</button></div>`;
-  window.__recatBox=recatBox;
-  const sec=(title,list,note)=>list.length?`<h4 style="margin:14px 0 4px">${title} <span class="muted small">${list.length}</span></h4>${note?`<p class="small muted" style="margin:0 0 4px">${note}</p>`:''}${list.map(row).join('')}`:'';
-  const toReview=A.items.filter(i=>!i.mine&&['confirmed','new','check','missed'].includes(i.status)).length;
-  el.innerHTML=`${toReview?`<div class="banner" style="margin:0 0 8px">👀 <b>${toReview} to review.</b> Tap ✓ or ✗ on each so your Subscriptions total is exactly right.</div>`:A.items.length?'<p class="small" style="margin:0 0 6px">✅ All subscriptions reviewed.</p>':''}<p class="small muted" style="margin:0 0 6px">${!A.months.length?'Add a statement and the app will find your subscriptions.':`Reviewed ${A.months.length} month${A.months.length===1?'':'s'} of statements (${A.months.map(mLabel).join(', ')}).`}${!A.months.length?'':A.dupes?` <b>${A.dupes} duplicate charge${A.dupes===1?'':'s'}</b> (the same charge on two uploaded statements) counted once.`:' No duplicate charges found.'}</p>
-   ${sec('✅ Confirmed',A.items.filter(i=>i.status==='confirmed'))}
-   ${sec('🆕 New this month',A.items.filter(i=>i.status==='new'))}
-   ${sec('⚠️ Check these',A.items.filter(i=>i.status==='check'),'Tagged as subscriptions but they don\'t look like one. If it isn\'t, pick the right category.')}
-   ${sec('🔍 Possibly missed',A.items.filter(i=>i.status==='missed'),'These look like subscriptions but are in another category, so they\'re not in your Subscriptions total yet.')}
-   ${sec('⏹ Ended',A.items.filter(i=>i.status==='ended'),'Charged before but not in the latest month. Not counted in your monthly total.')}
-   <h4 style="margin:14px 0 4px">➕ Added by you</h4>${man.length||A.manual.length?A.manual.map(m=>`<div class="drow" style="--k:#00b8a9"><div class="drow-h"><div><b>${esc(m.name)}</b> ${amt('manual:'+m.id,+m.amount||0,false,0)}${m.paidFrom?`<div class="small" style="margin-top:3px">💳 Paid from <b>${esc(m.paidFrom)}</b></div>`:''}<div class="small muted">${m.covered?`Now found on your statements as ${esc(m.covered)}, so it isn't counted twice`:'Not on your uploaded statements (e.g. paid from another card)'}</div></div><button type="button" class="x" data-subdel="${esc(m.id)}" aria-label="Delete ${esc(m.name)}" title="Delete">${TRASH}</button></div></div>`).join(''):'<p class="small muted" style="margin:0">Paid from an account you haven\'t uploaded? Add it here.</p>'}
-   <button type="button" class="ghost" id="subNew" style="margin-top:8px">+ Add a subscription</button>
-   <div class="row" style="margin-top:12px"><button type="button" class="ghost" id="subWarren">🤖 Ask Warren to double-check</button><span class="small muted" id="subWMsg"></span></div>
-   <p class="small"><b>Subscriptions: ${esc($c(tot))}/mo</b> (confirmed, new and added by you).${chk.length?` Plus <b>${esc($c(chkT))}</b> in "Check these": sort them out so your Subscriptions limit is right.`:''}</p>`}
 async function recatMerchant(key,cat){const byK={};for(const [k,m] of Object.entries(S.months||{})){let ch=false;const items=(m.items||[]).map(t=>{if((normMerchant(t.desc)||'other')===key&&t.cat!==cat){ch=true;return {...t,cat}}return t});if(ch)byK[k]=items}
   for(const [k,items] of Object.entries(byK))await write('txns/'+k,{items});
   if(S.settings)await write('app/settings',{rules:{...(S.settings.rules||{}),[key]:cat}},true);return Object.keys(byK).length}
@@ -5490,7 +5426,7 @@ document.addEventListener('click',async e=>{
   const nt=e.target.closest('[data-subnot]');if(nt){const key=nt.dataset.subnot,it=analyzeSubscriptions().items.find(i=>i.key===key);
     if(it&&it.mainCat!==SUBCAT){try{await write('app/settings',{subsNot:{...(S.settings?.subsNot||{}),[key]:true}},true);toast(`Got it: ${it.name} stays in ${catName(it.mainCat)}`);offerUndo('Marked not a subscription',async()=>{const m={...(S.settings?.subsNot||{})};delete m[key];await write('app/settings',{subsNot:m},true)})}catch(err){}return}
     const box=nt.closest('.subact');box.innerHTML=window.__recatBox(nt.dataset.subnot);box.querySelector('select').focus();return}
-  const ch=e.target.closest('[data-subchange]');if(ch){ch.dataset.back?subsOpen.delete(ch.dataset.subchange):subsOpen.add(ch.dataset.subchange);renderSubs();return}
+  const ch=e.target.closest('[data-subchange]');if(ch){renderSubs();return}
   const go=e.target.closest('[data-subnogo]');if(go){const key=go.dataset.subnogo,cat=go.closest('.subact').querySelector('[data-subnosel]').value,it=analyzeSubscriptions().items.find(i=>i.key===key);
     if(!cat){toast('Pick the right category first');return}go.disabled=true;
     try{await recatMerchant(key,cat);const m={...(S.settings?.subsConfirmed||{})};delete m[key];await write('app/settings',{subsConfirmed:m,subsNot:{...(S.settings?.subsNot||{}),[key]:true}},true);subsOpen.delete(key);
@@ -5517,7 +5453,7 @@ document.addEventListener('click',async e=>{
       subsWarren=r&&typeof r==='object'?r:{};delete subsWarren._repaired;renderSubs();$('#subWMsg').textContent='Warren\'s view is shown under each item. You decide: nothing changes until you pick.'}
     catch(err){msg.textContent=err?.message||'Warren could not check right now'}b.disabled=false;return}
 });
-document.addEventListener('click',e=>{const a=e.target.closest('[data-opensubs]');if(!a)return;setTimeout(()=>{const c=$('#subsCard');if(c){c.open=true;c.scrollIntoView({behavior:'smooth',block:'start'})}},300)});
+document.addEventListener('click',e=>{const a=e.target.closest('[data-opensubs]');if(!a)return;e.preventDefault();location.hash='#spsubs'});
 document.addEventListener('click',e=>{if(!e.target.closest?.('#subNew'))return;openFs({title:'Add a subscription',back:'#subNew',focus:'name',saveL:()=>'Add',fields:[{k:'name',l:'Name',t:'text',max:40,ph:CORP?'e.g. QuickBooks':'e.g. Crave'},{k:'amt',l:'A month',t:'money',big:true,min:0,ph:'0'},{k:'from',l:'Paid from',t:'sel',opts:[['','Not sure'],...[...S.debts.filter(d=>d.kind==='card'),...S.accounts].map(x=>[x.name,x.name]),['Other','Other']]}],save:async v=>{
   const name=v.name,amount=Math.round((+v.amt||0)*100)/100;if(!name)return 'Add a name.';if(!(amount>0))return 'Add what it costs a month.';
   const A=analyzeSubscriptions(),nm=normMerchant(name),hit=A.items.find(i=>i.key.includes(nm.split(' ')[0])||nm.includes(i.key.split(' ')[0]));
@@ -5721,7 +5657,7 @@ const SGAREA=[[/^(esop-up|esop-over|esop-sell|idle|overlimit|target|fhsa|starter
 const sgArea=id=>(SGAREA.find(([r])=>r.test(id))||[0,'todo'])[1];
 const smartOf=a=>smartSuggestions().filter(s=>(CORP?'todo':sgArea(s.id))===a&&!s.id.startsWith('task-'));
 /* things someone chose to hide that would still show today */
-const hiddenTips=a=>{const dis=S.sugg?.dismissed||{};return smartSuggestions(true).filter(s=>dis[s.id]>Date.now()&&!s.id.startsWith('task-')&&(!a||(CORP?'todo':sgArea(s.id))===a)).map(s=>({...s,until:dis[s.id]}))};
+const hiddenTips=a=>{const dis=S.sugg?.dismissed||{};return smartSuggestions(true).filter(s=>dis[s.id]>Date.now()&&!s.id.startsWith('task-')&&(CORP||sgArea(s.id)!=='spend')&&(!a||(CORP?'todo':sgArea(s.id))===a)).map(s=>({...s,until:dis[s.id]}))};
 const hidLink=a=>{const n=hiddenTips(a).length;return n?`<button type="button" class="linkbtn hid-l" data-hid>${n} hidden ›</button>`:''};
 const SGWHERE={money:'Best next dollar',spend:'Spending',invest:'Investments',todo:'To do'};
 function openHidden(){let d=$('#hidDlg');if(!d){d=document.createElement('dialog');d.id='hidDlg';d.className='sheet';d.setAttribute('aria-labelledby','hidT');document.body.append(d)}
@@ -6051,6 +5987,154 @@ function dfCalc(){const f=$('#debtForm'),box=$('#dfBox');if(!box)return;const ba
   const was=editingDebt?(+editingDebt.balance>0?moPay(editingDebt):0):0,ap=editingDebt&&apOn(editingDebt),d1=b.todayLeft-(pay-was)/b.daysLeft,h=io?`Interest only, so it stays at ${$m(bal)}`:!(pay+co)?'Add what you pay to see when it’s gone':m==null?`This payment never clears it`:`Paid off by ${addMonths(m)}`,s=[io||m==null&&pay+co?`Interest is about ${$m(y)} a month`:m&&int>=1?`About ${$m(int)} in interest`:'',!known&&kind==='card'?'at the usual 20.99%':!known&&kind==='loan'?'with no interest until you add the rate':''].filter(Boolean).join(', ');
   box.innerHTML=`<b>${esc(h)}</b>${s?`<span class="small muted">${esc(s)}.</span>`:''}${!ap&&b.income>0&&Math.round(d1)!==Math.round(b.todayLeft)?`<span class="small muted">Today’s number goes from ${esc(sgnM(b.todayLeft))} to ${esc(sgnM(d1))}.</span>`:''}`}
 $('#debtForm').addEventListener('input',dfCalc);$('#debtForm').addEventListener('change',e=>{const f=$('#debtForm'),t=e.target,set=c=>{f.dfCat.value=c;f.dfCat.dispatchEvent(new Event('change',{bubbles:true}))};if(t.name==='dfSeg')set(t.value==='loan'?$('#dfLoan').value||'other':t.value);else if(t.id==='dfLoan')set(t.value);else if(t.id==='dfCat')dfSync();else dfCalc()});
+
+/* ---------- Spending ----------
+   One page says how the month is going and what pushed it over. The rest sit behind it: every spend, one category, subscriptions,
+   places, bills, and charges to check. Corporations keep their profit section on top and share the pages behind. */
+const SPV=['splist','spcat','spsubs','spshops','spbills','spcheck'];
+let SPMORE=false,SPF={},SPN=150;
+const spWide=()=>innerWidth>=1000,spMon=k=>{const[y,m]=k.split('-');return MONTHS[+m-1]+(y===curMonth().slice(0,4)?'':' ’'+y.slice(2))};
+const spSum=L=>L.reduce((a,t)=>a+(+t.amt||0),0),spLink=(h,t,s,v,x='')=>`<a class="fl-r" href="${h}" ${x}><span><b>${t}</b>${s?`<span class="small muted">${s}</span>`:''}</span><span class="fl-v"><span class="num">${v}</span> <i aria-hidden="true">›</i></span></a>`;
+/* a quick entry saved without a place keeps its category as its name */
+const CATSET=()=>new Set(CATS.flatMap(c=>[c.toLowerCase(),catName(c).toLowerCase()]));
+const noPlace=(t,S0=CATSET())=>!!t.synthetic||!!t.manual&&!t.auto&&S0.has(String(t.desc||'').trim().toLowerCase());
+const spAcct=t=>String(t.acct||'').replace(/^(Quick entry|Auto-charge) · /,'').replace(/^Quick entry$/,'');
+const spPlace=t=>t.synthetic?t.desc:noPlace(t)?catName(t.cat):t.manual?String(t.desc):merchantName([t]);
+const spPlaces=L=>{const S0=CATSET(),m={};for(const t of L){if(noPlace(t,S0))continue;const k=merchantKey(t.desc),g=m[k]=m[k]||{k,L:[],v:0};g.L.push(t);g.v+=+t.amt||0}return Object.values(m).filter(g=>g.v>0).map(g=>({...g,n:g.L.length,name:g.L.every(t=>t.manual)?String(g.L[0].desc):merchantName(g.L)})).sort((a,b)=>b.v-a.v)};
+const spTimes=n=>n===1?'once':`${n} times`;
+const spChecks=()=>xferGroups().length+findDuplicates().length;
+function spBudget(k){const bm=k===curMonth()?budgetNums():null,o=budgetFor(k);return bm?bm.flexBudget:o?flexOf(o):0}
+function spCats(k){const by={},LB=(k===curMonth()?S.settings:budgetFor(k))?.catBudgets||{};spendTx(k).forEach(t=>by[t.cat]=(by[t.cat]||0)+(+t.amt||0));
+  const names=new Set([...Object.keys(by).filter(c=>by[c]>0),...Object.keys(LB).filter(c=>+LB[c]>0&&FLEX.has(c)&&!NODBL.has(c))]);
+  return [...names].map(c=>({c,v:Math.max(0,by[c]||0),L:Math.max(0,+LB[c]||0)})).map(x=>({...x,over:x.L&&Math.round(x.v)>Math.round(x.L)?x.v-x.L:0,r:x.L?x.v/x.L:0}))
+    .sort((a,b)=>b.over-a.over||(b.L>0)-(a.L>0)||b.r-a.r||b.v-a.v)}
+function spRow(x,mx){const L=x.L,w=!L?`<i style="width:${Math.min(100,x.v/(mx||1)*100).toFixed(1)}%" class="n"></i>`:x.over?`<i style="flex:${L}" class="g"></i><i style="flex:${x.over}" class="r"></i>`:`<i style="width:${Math.min(100,x.r*100).toFixed(1)}%" class="${x.r>.75?'y':'g'}"></i>`;
+  return `<a class="spx-c" href="#spcat/${encodeURIComponent(x.c)}"><span class="spx-l"><span><b>${esc(catName(x.c))}</b> <span class="small muted num">${L?`${esc($m(x.v))} of ${esc($m(L))}`:mx?'':'<span class="spx-nl">No limit</span>'}</span></span><b class="num${x.over?' spx-r':''}">${!L?esc($m(x.v)):x.over?`${esc($m(x.over))} over`:Math.round(x.v)===Math.round(L)?'All used':`${esc($m(L-x.v))} left`}</b></span>${L||mx?`<span class="spx-b" aria-hidden="true">${w}</span>`:''}</a>`}
+/* money spent so far, day by day, over last month's line */
+function spChart(k,bud){const dimOf=q=>{const[y,m]=q.split('-');return new Date(+y,+m,0).getDate()},run=(q,to)=>{const d={};spendTx(q).forEach(t=>{const n=+t.date.slice(8,10);d[n]=(d[n]||0)+(+t.amt||0)});let a=0;const P=[];for(let i=1;i<=to;i++){a+=d[i]||0;P.push([i,Math.max(0,a)])}return P};
+  const cur=k===curMonth(),dim=dimOf(k),now=run(k,cur?new Date().getDate():dim),pk=ymPrev(k),pt=spendTx(pk),ok=pt.length>2&&Math.min(...pt.map(t=>+t.date.slice(8,10)))<=8,prev=ok?run(pk,dimOf(pk)):[],end=now.at(-1)[1];
+  const mx=Math.max(bud,end,prev.at(-1)?.[1]||0,...now.map(p=>p[1]))*1.06||1,W=340,H=spWide()?120:62,X=d=>((d-1)/30*W),Y=v=>H-v/mx*H,pl=P=>P.map(([d,v])=>`${X(d).toFixed(1)},${Y(v).toFixed(1)}`).join(' '),over=bud>0&&end>bud,same=ok?prev[Math.min(cur?new Date().getDate():dimOf(pk),prev.length)-1][1]:null;
+  return {ok,same,pk,svg:end<=0&&!ok?'':`<svg class="spx-svg" viewBox="0 -14 ${W} ${H+34}" role="img" aria-label="${esc(`${$m(end)} spent by day ${now.length}${ok?`. ${spMon(pk)} ended at ${$m(prev.at(-1)[1])}`:''}`)}">${bud>0?`<line x1="0" x2="${W}" y1="${Y(bud)}" y2="${Y(bud)}" class="b"/><text x="0" y="${Y(bud)-5}">Your ${esc($m(bud))}</text>`:''}${ok?`<polyline points="${pl(prev)}" class="p"/>`:''}<polyline points="${pl(now)}" class="c${over?' o':''}"/><circle cx="${Math.min(W-5,Math.max(5,X(now.length)))}" cy="${Y(end)}" r="5.5" class="d${over?' o':''}"/><text x="0" y="${H+17}">1</text>${ok?`<text x="${W/2}" y="${H+17}" text-anchor="middle">Grey line: ${esc(spMon(pk))}</text>`:''}<text x="${W}" y="${H+17}" text-anchor="end">${dim}</text></svg>`}}
+function spTop(k){const cur=k===curMonth(),b=budgetNums(),bud=spBudget(k),v=spSum(spendTx(k)),est=cur?b.est:0,left=bud-v-est,C=spChart(k,bud),last=cur&&b.daysLeft===1,when=!cur?ymName(k).replace(/ \d+$/,''):last?'Last day':`${b.daysLeft} days to go`;
+  let cmp='';if(C.ok){const d=v-C.same,end=!cur||last;cmp=Math.abs(d)<10?`About the same as ${end?'':'by this day in '}${spMon(C.pk)}.`:`${$m(Math.abs(d))} ${d>0?'more':'less'} than ${end?'':'by this day in '}${spMon(C.pk)}.`}
+  const over=bud>0&&left<-.5,big=!(bud>0)?`${$m(v)} spent`:over?`${$m(-left)} over`:`${$m(left)} left`,
+    one=!(bud>0)?(cur&&b.income>0?`Nothing is left to spend after bills, debt payments and goals.`:cur?'Add your pay in Budget setup to see what’s left.':'No budget was saved for that month.'):over||!cur||last?`${$m(v)} of ${$m(bud)}.`:b.todayLeft>0?(b.today>0?`${$m(b.todayLeft)} of it is for today.`:`About ${$m(b.todayLeft)} a day.`):'Today’s share is used up.';
+  return `<div class="card hh spx-top"><div class="spx-t1"><div><div class="spx-big num${over?' spx-r':''}">${esc(big)}</div><span class="small muted spx-w">${esc(when)}</span></div><p class="small muted">${esc(one)} ${esc(cmp)}${est>0?` ${esc($m(est))} of that is an estimate for days with nothing logged.`:''}</p></div>${C.svg}</div>`}
+function spCatCard(k){const L=spCats(k),n=spChecks(),chk=n?`<a class="spx-ck" href="#spcheck">${n} to check ›</a>`:'';if(!L.length)return `<div class="card hh spx-cats"><div class="spx-h3"><h3>Where it went</h3>${chk}</div><p class="muted" style="margin:6px 0 0">Nothing yet. Log a spend or add a statement.</p></div>`;
+  const ov=L.filter(x=>x.over),near=L.filter(x=>x.L&&!x.over&&x.r>.75&&k===curMonth()&&budgetNums().daysLeft>1),lim=L.some(x=>x.L),mx=Math.max(...L.map(x=>x.v)),T=ov.length?'Over the limit':near.length?'Keep an eye on':'Where it went';
+  const first=ov.length?ov:near.length?near:[...L].sort((a,b)=>b.v-a.v),top=first.slice(0,3),rest=L.filter(x=>!top.includes(x));
+  const row=x=>spRow(x,lim?0:mx),cnt=()=>{const o=rest.filter(x=>x.over).length,i=rest.filter(x=>x.L&&!x.over).length,z=rest.filter(x=>!x.L).length;return !lim?rest.slice(0,3).map(x=>catName(x.c)).join(', '):[o&&`${o} over the limit`,i&&`${i} inside the limit`,z&&`${z} with no limit`].filter(Boolean).join(', ')};
+  if(spWide()&&lim){const ins=L.filter(x=>x.L&&!x.over),no=L.filter(x=>!x.L),sec=(t,A,two)=>A.length?`<h3 class="spx-s">${t}</h3><div class="${two?'spx-2':''}">${A.map(row).join('')}</div>`:'';return `<div class="card hh spx-cats">${sec('Over the limit',ov)}${sec('Inside the limit',ins,1)}${sec('No limit',no,1)}</div>`}
+  if(SPMORE||spWide())return `<div class="card hh spx-cats"><div class="spx-h3"><h3 tabindex="-1" id="spAllT">All ${L.length} categories</h3>${spWide()?'':chk}</div>${L.map(row).join('')}${spWide()?'':'<button type="button" class="spx-m" data-spall="0"><b>Show fewer</b><i aria-hidden="true">⌃</i></button>'}</div>`;
+  return `<div class="card hh spx-cats"><div class="spx-h3"><h3>${T}</h3>${chk}</div>${top.map(row).join('')}${rest.length?`<button type="button" class="spx-m" data-spall="1" aria-expanded="false"><span><b>${rest.length} more categor${rest.length===1?'y':'ies'}</b><span class="small muted">${esc(cnt())}</span></span><i aria-hidden="true">›</i></button>`:''}</div>`}
+const spBillTx=k=>monthTx(k).filter(t=>!spendable(t)&&!EXCL.has(t.cat)&&!needsReview(t));
+function spSubTotal(){const A=subsNow();return {n:A.live.length,v:A.tot,ask:A.ask.length+A.chk.length}}
+function spRows(k){const tx=monthTx(k),l=[...tx].filter(t=>!EXCL.has(t.cat)).sort((a,b)=>a.date<b.date?1:-1)[0],s=spSubTotal(),P=spPlaces(CORP?tx.filter(t=>!EXCL.has(t.cat)&&!NODBL.has(t.cat)):spendTx(k)),B=spBillTx(k),fee=spSum(tx.filter(t=>t.cat==='Fees & interest')),ac=k===curMonth()?acBills().length:0,np=CORP?0:spendTx(k).filter(t=>noPlace(t)).length,n=CORP?spChecks():0;
+  return `<div class="card fl spx-rows">${n?spLink('#spcheck',`${n} to check`,'E-transfers and possible duplicates',''):''}${spLink('#splist',CORP?'All transactions':'All spending',l?`Latest: ${esc(spPlace(l).slice(0,26))}, ${esc($c(l.amt))}`:'Nothing yet',tx.length,'data-splist')}${CORP&&!ac?'':spLink('#spbills',CORP?'Paid automatically':'Bills and debt payments',fee>0&&!CORP?`Includes ${esc($m(fee))} in fees and interest`:ac?`${ac} paid automatically`:'Not part of your spending money',CORP?ac:esc($m(spSum(B))))}${spLink('#spsubs','Subscriptions',s.ask?`${s.ask} to answer`:s.n?`${s.n} found`:'None found yet',esc($m(s.v)))}${spLink('#spshops',CORP?'Where you spend most':'Where you shop most',P[0]?esc(P[0].name.slice(0,28)):np?'Add places to see this':'Nothing yet',P[0]?esc($m(P[0].v)):'')}</div>`}
+const spDay=d=>new Date(d+'T12:00').toLocaleDateString('en-CA',{weekday:'short',month:'short',day:'numeric'});
+function spTx(t,k){const np=noPlace(t),out=t.cat==='Income'||+t.amt<0,bill=!CORP&&!spendable(t)&&!EXCL.has(t.cat),sub=[np?'':catName(t.cat),bill&&!NODBL.has(t.cat)?'Bill':'',spAcct(t),!SOLO()&&isPerson(t.who)?pname(t.who):''].filter(Boolean).join(' · '),q=needsReview(t);
+  const in1=`<span><b>${esc(spPlace(t).slice(0,40))}</b>${np&&!t.synthetic&&S.canWrite!==false?' <span class="spx-add">Add a place</span>':''}<span class="small muted">${q?'Waiting for your answer':esc(sub)}</span></span><span class="fl-v num${bill||EXCL.has(t.cat)?' muted':''}">${out?'+':''}${esc($c(Math.abs(+t.amt||0)))}</span>`;
+  return t.synthetic?`<div class="fl-r">${in1}</div>`:`<button type="button" class="fl-r" data-txedit="${esc(k)}|${esc(t.id)}">${in1}</button>`}
+function spDays(L,k){let h='',d='';const dt={},dn={};L.forEach(t=>{dn[t.date]=(dn[t.date]||0)+1;if(CORP?!EXCL.has(t.cat)&&!NODBL.has(t.cat):spendable(t))dt[t.date]=(dt[t.date]||0)+(+t.amt||0)});for(const t of L){if(t.date!==d){if(d)h+='</div>';d=t.date;h+=`<h3 class="spx-d"><span>${esc(spDay(d))}</span>${dt[d]&&dn[d]>1?`<span class="num">${esc($c(dt[d]))}</span>`:''}</h3><div class="spx-dl">`}h+=spTx(t,k)}return h+(d?'</div>':'')}
+const spSort=L=>[...L].sort((a,b)=>a.date<b.date?1:a.date>b.date?-1:(b.at||0)-(a.at||0));
+
+function renderSpending(){const v=pageOf();if(v!=='spending')return renderSpSub(v);
+  const ms=monthsAvail();if(!spMonth||!ms.includes(spMonth))spMonth=ms[0];const i=ms.indexOf(spMonth),sel=$('#monthSel'),h=ms.map(k=>`<option value="${k}" ${k===spMonth?'selected':''}>${mLabel(k)}</option>`).join('');if(sel.innerHTML!==h)sel.innerHTML=h;sel.value=spMonth;
+  $('#spMoL').textContent=spWide()?ymName(spMonth):spMon(spMonth);$('[data-spm="1"]').disabled=i<=0;$('[data-spm="-1"]').disabled=i>=ms.length-1;
+  const host=$('#spMain'),f=document.activeElement?.closest?.('#spMain')?.querySelector?.(':focus'),fk=f&&(f.getAttribute('href')||f.dataset.spall);
+  const n=spChecks(),lat=spWide()&&!CORP?`<div class="card fl spx-lat"><div class="spx-h3 spx-pad"><h3>Latest</h3><a class="linkbtn" href="#splist" data-splist>See all ${monthTx(spMonth).length} ›</a></div>${spDays(spSort(monthTx(spMonth)).slice(0,6),spMonth)||'<p class="muted spx-pad">Nothing yet.</p>'}</div>`:'';
+  host.className=spWide()&&!CORP?'spx-g':'';host.innerHTML=CORP?spRows(spMonth):spWide()?`<div>${spTop(spMonth)}${spCatCard(spMonth)}</div><div>${n?`<a class="card spx-warn" href="#spcheck"><b>${n} charge${n===1?' needs':'s need'} a quick look</b><i aria-hidden="true">›</i></a>`:''}${lat}${spRows(spMonth)}</div>`:spTop(spMonth)+spCatCard(spMonth)+spRows(spMonth);
+  if(fk)[...host.querySelectorAll('a,button')].find(e=>(e.getAttribute('href')||e.dataset.spall)===fk)?.focus({preventScroll:true})}
+function renderSpSub(v){if(!SPV.includes(v))return;const ms=monthsAvail();if(!spMonth||!ms.includes(spMonth))spMonth=ms[0];
+  if(v==='splist')return drawSpList();if(v==='spsubs')return renderSubs();
+  if(v==='spcheck'){const x=xferReviewHTML(),d=dupHTML();$('#spcheckB').innerHTML=(x?`<div class="card">${x}</div>`:'')+(d?`<div class="card">${d}</div>`:'')||'<div class="card"><b>All clear</b><p class="small muted" style="margin:4px 0 0">No e-transfers or duplicates to look at.</p></div>';return}
+  if(v==='spbills')return drawSpBills();if(v==='spshops')return drawSpShops();drawSpCat()}
+function drawSpBills(){const k=spMonth,B=spBillTx(k),g={};B.forEach(t=>(g[t.cat]=g[t.cat]||[]).push(t));const cur=k===curMonth();
+  $('#spbillsT').textContent=CORP?'Paid automatically':'Bills and debt payments';$('#spbillsM').textContent=ymName(k);
+  $('#spbillsB').innerHTML=(CORP?'':`<div class="card"><div class="spx-big num">${esc($m(spSum(B)))}</div><p class="small muted" style="margin:3px 0 0">Already taken out before your spending money.</p></div>${Object.entries(g).sort((a,b)=>spSum(b[1])-spSum(a[1])).map(([c,L])=>`<div class="card fl spx-lat"><h3 class="spx-d"><span>${esc(catName(c))}</span><span class="num">${esc($c(spSum(L)))}</span></h3><div class="spx-dl">${spSort(L).map(t=>spTx(t,k).replace(/<span class="small muted">.*?<\/span>/,()=>`<span class="small muted">${esc([dShort(t.date),spAcct(t)].filter(Boolean).join(' · '))}</span>`)).join('')}</div></div>`).join('')}`);
+  $('#autoCard').hidden=!cur||!acBills().length}
+function drawSpShops(){const k=spMonth,T=CORP?monthTx(k).filter(t=>!EXCL.has(t.cat)&&!NODBL.has(t.cat)):spendTx(k),P=spPlaces(T).slice(0,15),mx=P[0]?.v||1,N=T.filter(t=>noPlace(t)&&!t.synthetic);
+  $('#spshopsT').textContent=CORP?'Where you spend most':'Where you shop most';$('#spshopsM').textContent=ymName(k);
+  $('#spshopsB').innerHTML=(P.length?`<div class="card spx-cats">${P.map(p=>`<button type="button" class="spx-c" data-spf="m:${esc(p.k)}" data-n="${esc(p.name)}"><span class="spx-l"><span><b>${esc(p.name.slice(0,34))}</b> <span class="small muted">${spTimes(p.n)}</span></span><b class="num">${esc($m(p.v))}</b></span><span class="spx-b" aria-hidden="true"><i class="n" style="width:${(p.v/mx*100).toFixed(1)}%"></i></span></button>`).join('')}</div>`:'<div class="card"><p class="muted" style="margin:0">Shows up when you upload a statement, or type where you shopped when you log a spend.</p></div>')+(N.length&&!CORP?`<div class="card"><h3 style="margin:0">${N.length} spend${N.length===1?' has':'s have'} no place</h3><p class="small muted" style="margin:3px 0 12px">${esc($m(spSum(N)))} in all. Add the place and ${N.length===1?'it':'they'}’ll show up here.</p><button type="button" class="spx-o" data-spf="np" style="width:100%">Add places</button></div>`:'')}
+function drawSpCat(){let c='';try{c=decodeURIComponent(location.hash.split('/')[1]||'')}catch(e){}const el=$('#spcatB');if(!CATS.includes(c)){el.innerHTML='<div class="card"><p class="muted" style="margin:0">Pick a category from Spending.</p></div>';$('#spcatT').textContent='Category';return}
+  const k=spMonth,cur=k===curMonth(),x=spCats(k).find(y=>y.c===c)||{c,v:0,L:0,over:0},T=spendTx(k).filter(t=>t.cat===c),all=monthsAvail().filter(q=>q<k).slice(0,3).reverse(),H=all.map(q=>[q,Math.max(0,spSum(spendTx(q).filter(t=>t.cat===c)))]),past=H.filter(h=>spendTx(h[0]).length>2),avg=past.length?past.reduce((a,h)=>a+h[1],0)/past.length:0,use=Math.ceil(avg/10)*10;
+  $('#spcatT').textContent=catName(c);$('#spcatM').textContent=ymName(k);
+  const M=[...past,[k,x.v]],mx=Math.max(...M.map(m=>m[1]),x.L,1)*1.02,bars=M.length>1?`<div class="spx-v" role="img" aria-label="${esc(M.map(m=>`${mLabel(m[0])} ${$m(m[1])}`).join(', '))}">${x.L?`<u style="bottom:calc(22px + ${(x.L/mx*104).toFixed(1)}px)"></u>`:''}${M.map(([q,v],i)=>`<span><small class="num">${esc($m(v))}</small><i class="${i<M.length-1?'':x.over?'r':'g'}" style="height:${Math.max(3,v/mx*104).toFixed(1)}px"></i><small class="${i<M.length-1?'muted':''}">${esc(spMon(q))}</small></span>`).join('')}</div>${x.L?`<p class="small muted" style="margin:6px 0 0">Dashed line: your ${esc($m(x.L))} limit</p>`:''}`:'';
+  const can=cur&&S.canWrite!==false&&FLEX.has(c)&&!NODBL.has(c),low=can&&x.L>0&&past.length>=2&&avg>x.L*1.15;let box='';
+  if(low){const o={...(S.settings?.catBudgets||{}),[c]:use},n=previewNums({catBudgets:o});box=`<div class="card"><h3 style="margin:0">Is ${esc($m(x.L))} realistic?</h3><p class="muted" style="margin:4px 0 12px">You usually spend about ${esc($m(use))}. A limit you can keep works better than one you always pass.</p><button type="button" class="go" style="width:100%" data-splim="${esc(c)}|${use}">Make the limit ${esc($m(use))}</button><button type="button" class="spx-o" style="width:100%;margin-top:8px" data-catopen="${esc(c)}">Pick another amount</button><p class="small muted" style="margin:10px 0 0">${n.goalGap<-1?`Your limits would then add up to ${esc($m(-n.goalGap))} a month more than you have.`:'Your daily number stays the same.'}</p></div>`}
+  else if(can)box=`<div class="card fl"><button type="button" class="fl-r" data-catopen="${esc(c)}"><span><b>${x.L?'Monthly limit':'Set a limit'}</b><span class="small muted">${avg>0?`You usually spend about ${esc($m(use))}`:x.L?'Change it any time':'So you can see how it’s going'}</span></span><span class="fl-v num">${x.L?esc($m(x.L)):''} <i aria-hidden="true">›</i></span></button></div>`;
+  const P=spPlaces(T),N=T.filter(t=>noPlace(t)),oth=P.slice(4),li=(t,s,v)=>`<div class="fl-r"><span><b>${esc(t)}</b><span class="small muted">${s}</span></span><span class="fl-v num">${esc($m(v))}</span></div>`,cap=s=>s[0].toUpperCase()+s.slice(1);
+  el.innerHTML=`<div class="card"><div class="spx-big num${x.over?' spx-r':''}">${esc(x.over?$m(x.over)+' over':x.L?$m(x.L-x.v)+' left':$m(x.v))}</div><p class="small muted" style="margin:3px 0 0">${x.L?`${esc($m(x.v))} of ${esc($m(x.L))}`:'Spent, with no limit'}</p>${bars}</div>${box}${T.length?`<div class="card fl spx-lat"><div class="spx-h3 spx-pad"><h3>Where it went</h3><button type="button" class="linkbtn" data-spf="c:${esc(c)}">All ${T.length} ›</button></div>${P.slice(0,4).map(p=>li(p.name.slice(0,34),cap(spTimes(p.n)),p.v)).join('')}${oth.length?li(`${oth.length} other place${oth.length===1?'':'s'}`,cap(spTimes(oth.reduce((a,p)=>a+p.n,0))),oth.reduce((a,p)=>a+p.v,0)):''}${N.length?li('No place added',cap(spTimes(N.length)),spSum(N)):''}</div>`:''}`}
+function drawSpList(){const k=spMonth,tx=monthTx(k),S0=CATSET(),by={};tx.forEach(t=>{by[t.cat]=(by[t.cat]||0)+Math.abs(+t.amt||0)});const np=tx.filter(t=>noPlace(t,S0)).length,C=Object.keys(by).sort((a,b)=>by[b]-by[a]);if(SPF.c&&!by[SPF.c])C.unshift(SPF.c);
+  $('#splistT').textContent=CORP?'All transactions':'All spending';$('#splistM').textContent=ymName(k);
+  const ch=(f,t,on)=>`<button type="button" aria-pressed="${!!on}" class="${on?'on':''}" data-spf="${esc(f)}">${esc(t)}</button>`,el=$('#spChips'),h=ch('','Everything',!SPF.c&&!SPF.m&&!SPF.np)+(SPF.m?ch('m:'+SPF.m,SPF.n||'This place',1):'')+(np||SPF.np?ch('np',`No place, ${np}`,SPF.np):'')+C.map(c=>ch('c:'+c,catName(c),SPF.c===c)).join('');
+  if(el.dataset.h!==h){el.dataset.h=h;el.innerHTML=h;const on=el.querySelector('.on');if(on)el.scrollLeft=Math.max(0,on.offsetLeft-el.offsetLeft-60)}
+  const q=($('#txSearch').value||'').trim().toLowerCase(),qn=q.replace(/[$,]/g,''),L=spSort(tx.filter(t=>(!SPF.c||t.cat===SPF.c)&&(!SPF.np||noPlace(t,S0))&&(!SPF.m||!noPlace(t,S0)&&merchantKey(t.desc)===SPF.m)&&(!q||String(t.desc).toLowerCase().includes(q)||catName(t.cat).toLowerCase().includes(q)||spAcct(t).toLowerCase().includes(q)||/^\d+(\.\d*)?$/.test(qn)&&Math.abs(+t.amt).toFixed(2).startsWith(qn))));
+  $('#txList').innerHTML=L.length?`<p class="small muted" role="status" style="margin:0 0 2px">${L.length}${SPF.c||SPF.m||SPF.np||q?`, ${esc($c(spSum(L.filter(t=>!EXCL.has(t.cat)))))} in all`:` in ${esc(ymName(k))}`}</p>${spDays(L.slice(0,SPN),k)}${L.length>SPN?`<button type="button" class="spx-o" data-spmore style="width:100%;margin-top:14px">Show ${Math.min(150,L.length-SPN)} more</button>`:''}`:`<p class="muted" style="margin:18px 0">${tx.length?'Nothing matches.':'No transactions yet. Add a statement or log a spend.'}</p>`}
+function spFilter(f,n){SPF=f==='np'?{np:1}:f.startsWith('c:')?{c:f.slice(2)}:f.startsWith('m:')?{m:f.slice(2),n}:{};SPN=150;const s=$('#txSearch');if(s)s.value=''}
+document.addEventListener('click',async e=>{const T=e.target,m=T.closest?.('[data-spm]'),a=T.closest?.('[data-spall]'),f=T.closest?.('[data-spf]'),l=T.closest?.('[data-splim]');
+  if(m){const ms=monthsAvail(),n=ms[ms.indexOf(spMonth)-(+m.dataset.spm)];if(n){spMonth=n;SPMORE=false;renderSpending();if(CORP)renderCorpPL();if(m.disabled)$(`[data-spm="${-m.dataset.spm}"]`).focus()}return}
+  if(a){SPMORE=a.dataset.spall==='1';renderSpending();if(SPMORE)$('#spAllT')?.focus({preventScroll:true});else{const b=$('[data-spall]');b?.focus({preventScroll:true});$('.spx-cats')?.scrollIntoView({block:'nearest'})}return}
+  if(T.closest?.('[data-splist]')){spFilter('');return}
+  if(f){spFilter(f.dataset.spf,f.dataset.n);if(pageOf()==='splist'){drawSpList();return}location.hash='#splist';return}
+  if(T.closest?.('[data-spmore]')){SPN+=150;drawSpList();return}
+  if(l){const i=l.dataset.splim.lastIndexOf('|'),c=l.dataset.splim.slice(0,i),v=+l.dataset.splim.slice(i+1),was=+S.settings?.catBudgets?.[c]||0;l.disabled=true;try{await budgetOp('catBudgets',o=>({...(o||{}),[c]:v}),'now');offerUndo(`${catName(c)} limit is ${$m(v)} now`,()=>budgetOp('catBudgets',o=>({...(o||{}),[c]:was}),'now'));logEntry(`set the ${catName(c)} limit to ${$m(v)}`).catch(()=>{})}catch(x){l.disabled=false}}});
+{let w=spWide();addEventListener('resize',()=>{if(spWide()!==w){w=spWide();if(pageOf()==='spending'&&S.loaded)renderSpending()}});
+ /* Ask Warren steps aside while these pages scroll, so it never sits on an amount you are reading */
+ let t=0;addEventListener('scroll',()=>{const b=$('#askBtn');if(!b||!/^sp/.test(pageOf()))return;b.classList.add('fade');clearTimeout(t);t=setTimeout(()=>b.classList.remove('fade'),700)},{passive:true})}
+
+/* ---------- one spend ---------- */
+function openTxEdit(k,id){const t=monthTx(k).find(x=>x.id===id);if(!t){toast('That transaction was not found');return}txEditing={k,id};const d=$('#txDlg'),np=noPlace(t),ro=S.canWrite===false;
+  $('#teT').textContent=spPlace(t).slice(0,40);$('#teDate').value=t.date;$('#teDesc').value=np?'':t.desc;$('#teAmt').value=t.amt;$('#teAcct').value=spAcct(t);$('#teCat').innerHTML=catOpts(CATS,t.cat);
+  $('#teWhoL').hidden=CORP||SOLO();$('#teWho').innerHTML=`<option value="">Both or not sure</option>${PK().map(p=>`<option value="${esc(p)}">${esc(pname(p))}</option>`).join('')}`;$('#teWho').value=isPerson(t.who)?t.who:'';
+  const use={};Object.keys(S.months||{}).sort().slice(-3).forEach(m=>monthTx(m).forEach(x=>{if(FLEX.has(x.cat)&&!NODBL.has(x.cat))use[x.cat]=(use[x.cat]||0)+1}));
+  $('#teChips').innerHTML=[...new Set([t.cat,...Object.keys(use).sort((a,b)=>use[b]-use[a])])].slice(0,4).map(c=>`<button type="button" data-tec="${esc(c)}">${esc(catName(c))}</button>`).join('')+'<button type="button" data-tec="">More</button>';$('#teCat').hidden=true;$('#teAlways').checked=true;
+  const tw=findDuplicates().filter(x=>x.a.id===id||x.b.id===id).map(x=>x.a.id===id?x.b:x.a);
+  $('#teInfo').innerHTML=[t.src?`From <b>${esc(srcTitles(t.src))}</b>${S.files.length?', <a href="#import" data-opendocs="1">open your statements</a>':''}`:'',t.original?`First saved as ${esc(t.original.desc)}, ${esc($c(t.original.amt))} on ${esc(dShort(t.original.date))}`:'',+t.amt<0?'A minus means money back or money in':'',tw.length?`<span class="neg">Possible duplicate of ${tw.map(x=>`${esc(String(x.desc).slice(0,30))}, ${esc(dShort(x.date))}`).join('; ')}</span>`:''].filter(Boolean).join('<br>');
+  $('#teErr').hidden=true;for(const q of ['#teSave','#teDel'])$(q).hidden=ro;teSync();if(!d.open)d.showModal();$('#teT').focus()}
+function teSync(){const x=txEditing&&monthTx(txEditing.k).find(t=>t.id===txEditing.id);if(!x)return;const c=$('#teCat').value;$$('#teChips button').forEach(b=>{const on=b.dataset.tec===c||!b.dataset.tec&&!$('#teCat').hidden;b.classList.toggle('on',on);b.setAttribute('aria-pressed',on)});
+  const n=$('#teDesc').value.trim(),w=$('#teAlwL');w.hidden=c===x.cat||!n;$('#teAlwT').textContent=`Always use ${catName(c)} for ${n.slice(0,26)}`}
+$('#txDlg').addEventListener('input',teSync);$('#txDlg').addEventListener('change',teSync);
+$('#txDlg').addEventListener('click',e=>{if(e.target.id==='txDlg'){e.target.close();return}const b=e.target.closest('[data-tec]');if(!b)return;if(b.dataset.tec){$('#teCat').value=b.dataset.tec;$('#teCat').hidden=true}else{$('#teCat').hidden=false;$('#teCat').focus()}teSync()});
+async function saveTxEdit(){if(!txEditing)return;const {k,id}=txEditing,m=S.months[k];if(!m)return;const old=m.items.find(x=>x.id===id);if(!old)return;const er=$('#teErr'),bad=t=>{er.textContent=t;er.hidden=false};
+  if($('#teAmt').value===''||!isFinite(+$('#teAmt').value))return bad('Add the amount.');
+  const nd=$('#teDate').value||old.date,amt=Math.round((+$('#teAmt').value||0)*100)/100,cat=$('#teCat').value,typed=$('#teDesc').value.trim(),np=noPlace(old),desc=typed||(np&&cat!==old.cat?cat:old.desc),ac=$('#teAcct').value.trim(),acct=ac===spAcct(old)?old.acct||'':ac,w0=isPerson(old.who)?old.who:'',w1=$('#teWho').value,xf=XFER_RE.test(desc),always=!$('#teAlwL').hidden&&$('#teAlways').checked;
+  const upd={...old,date:nd,amt,cat,desc,acct,...(w1!==w0?{who:w1}:{}),edited:true,original:old.original||{date:old.date,desc:old.desc,amt:old.amt},...(xf?{reviewed:true}:{})},nk=mKey(nd);
+  try{if(nk===k)await write('txns/'+k,{items:m.items.map(x=>x.id===id?upd:x)});
+    else{/* add to the new month first: if the second save fails the entry shows twice (easy to spot), never zero times */await write('txns/'+nk,{items:[...monthTx(nk).filter(x=>x.id!==id),upd]});await write('txns/'+k,{items:monthTx(k).filter(x=>x.id!==id)})}
+    const r0={rules:S.settings?.rules||{},xferRules:S.settings?.xferRules||{}};if(always&&cat!==old.cat&&S.settings){if(xf)await write('app/settings',{xferRules:{...r0.xferRules,[xferKey(desc)]:cat==='Transfers'?'own':cat==='Rent & housing'?'rent':cat==='Family'?'family':cat==='Giving'?'giving':'spend'}},true);else{const mk=normMerchant(desc);if(mk)await write('app/settings',{rules:{...r0.rules,[mk]:cat}},true)}}
+    $('#txDlg').close();offerUndo('Saved',async()=>{if(nk!==k)await write('txns/'+nk,{items:monthTx(nk).filter(x=>x.id!==id)});const cur=monthTx(k);await write('txns/'+k,{items:cur.some(x=>x.id===id)?cur.map(x=>x.id===id?old:x):[...cur,old]});if(always&&cat!==old.cat){const key=xf?xferKey(desc):normMerchant(desc),F=xf?'xferRules':'rules',now={...(S.settings?.[F]||{})};if(r0[F][key]===undefined)delete now[key];else now[key]=r0[F][key];await write('app/settings',{[F]:now},true)}})}catch(e){bad('Could not save. Try again.')}}
+
+/* ---------- subscriptions ----------
+   One that stopped showing up is a question, not a fact: it may be on a card whose statement isn't here yet. */
+const subFam=i=>(String(i.key).match(/[a-z]{4,}/i)||[i.key])[0].toLowerCase();
+function subsNow(){const A=analyzeSubscriptions(),on=A.items.filter(i=>['confirmed','new'].includes(i.status)),man=A.manual.filter(m=>!m.covered),chk=A.items.filter(i=>['check','missed'].includes(i.status)),fams=new Set(on.map(subFam)),E={};
+  /* the same service can read a little differently each month: one question covers them all, and none if it still charges under another name */
+  for(const i of A.items.filter(i=>i.status==='ended')){const f=subFam(i);if(fams.has(f))continue;const g=E[f]=E[f]||[];g.push(i)}
+  const gone=[],ask=[];for(const g of Object.values(E)){g.sort((a,b)=>a.last<b.last?1:-1);const x={...g[0],keys:g.map(i=>i.key)};(x.keys.some(k=>S.settings?.subsGone?.[k])?gone:ask).push(x)}
+  const live=[...on.map(i=>({i,key:i.key,name:i.name,v:i.price,acct:i.paidFrom[0]?.acct||'',day:+String(i.last||'').slice(8,10)})),...man.map(m=>({m,key:'manual:'+m.id,name:m.name,v:+m.amount||0,acct:m.paidFrom||'',day:0}))].sort((a,b)=>b.v-a.v);
+  return {A,live,chk,ask,gone,tot:live.reduce((a,x)=>a+x.v,0)}}
+let SUBX=new Set();
+document.addEventListener('toggle',e=>{const k=e.target.dataset?.subx;if(k)e.target.open?SUBX.add(k):SUBX.delete(k)},true);
+function renderSubs(){const el=$('#subsBody');if(!el||pageOf()!=='spsubs')return;const {A,live,chk,ask,gone,tot}=subsNow(),ro=S.canWrite===false;
+  const cats=[...new Set(FLEXCATS.filter(c=>c!==SUBCAT&&!NODBL.has(c)).concat(CORP?[]:['Bills & utilities','Phone & internet','Insurance']))];
+  window.__recatBox=k=>`<div class="small" style="margin:4px 0"><b>What is it then?</b> All its charges move there, and the app remembers.</div><div class="chips"><select data-subnosel aria-label="New category" style="width:auto"><option value="">Choose a category…</option>${catOpts(cats)}</select><button type="button" class="go" data-subnogo="${esc(k)}">Move it</button><button type="button" class="ghost" data-subchange="${esc(k)}" data-back="1">Cancel</button></div>`;
+  const W=k=>subsWarren[k]?`<p class="small" style="margin:4px 0 0">Warren: <b>${esc(subsWarren[k].verdict)}</b>${subsWarren[k].reason?'. '+esc(subsWarren[k].reason):''}</p>`:'',cap=s=>s[0].toUpperCase()+s.slice(1);
+  const pay=x=>[x.acct.replace(/^(Quick entry|Auto-charge) · /,''),x.day?`around the ${ordinal(x.day)}`:x.m?'added by you':''].filter(Boolean).join(' · ');
+  const row=x=>`<details class="sub-d" data-subx="${esc(x.key)}" ${SUBX.has(x.key)?'open':''}><summary class="fl-r"><span><b>${esc(x.name)}</b><span class="small muted">${esc(pay(x))}</span>${W(x.key)}</span><span class="fl-v num">${esc($c(x.v))} <i aria-hidden="true">›</i></span></summary><div class="sub-b">${x.i?`<p class="small muted" style="margin:0 0 8px">${x.i.charges} charge${x.i.charges===1?'':'s'} in ${esc(x.i.months.map(mLabel).join(', '))}${x.i.paidFrom.length>1?`, from ${esc(x.i.paidFrom.map(p=>p.acct).join(' and '))}`:''}.</p>`:''}<span class="subamt"><span class="num">${esc($c(x.v))} a month</span>${ro?'':` <button type="button" class="linkbtn" data-subedit="${esc(x.key)}" data-val="${x.v}">Change</button>`}${x.i?.edited?` <button type="button" class="linkbtn" data-subreset="${esc(x.key)}">Use ${esc($c(x.i.statementPrice))} from your statement</button>`:''}</span>${ro?'':`<div class="subact" data-k="${esc(x.key)}">${x.m?`<button type="button" class="linkbtn dd-rm" data-subdel="${esc(x.m.id)}">Remove</button>`:`<button type="button" class="linkbtn" data-subnot="${esc(x.key)}">Not a subscription</button><button type="button" class="linkbtn dd-rm" data-subtrash="${esc(x.key)}">Delete</button>`}</div>`}</div></details>`;
+  const q=i=>`<div class="sub-q"><b>${esc(i.name)}</b> <span class="num">${esc($c(i.price))}</span><p class="small muted">${i.status==='missed'?`It’s in ${esc(catName(i.mainCat))} now.`:i.charges===1?'Charged once so far.':'The amount changes from month to month.'}</p>${W(i.key)}${ro?'':`<div class="subact" data-k="${esc(i.key)}"><div class="sub-2"><button type="button" class="spx-o" data-subyes="${esc(i.key)}">Yes, it is</button><button type="button" class="spx-o" data-subnot="${esc(i.key)}">No</button></div></div>`}</div>`;
+  const aq=i=>`<div class="sub-q"><b>${esc(i.name)}</b> <span class="num">${esc($c(i.price))}</span><p class="small muted">Last charged ${esc(new Date(i.last+'T12:00').toLocaleDateString('en-CA',{month:'long',day:'numeric'}))}${i.paidFrom[0]?.acct?` on ${esc(i.paidFrom[0].acct.replace(/^(Quick entry|Auto-charge) · /,''))}`:''}.</p>${ro?'':`<div class="sub-2"><button type="button" class="spx-o" data-subgone="${esc(i.keys.join('|'))}">Yes, cancelled</button><button type="button" class="spx-o" data-subkeep="${esc(i.keys[0])}">Still paying</button></div>`}</div>`;
+  const key=$('#subsBody').contains(document.activeElement);
+  el.innerHTML=`<div class="card"><div class="spx-big num">${esc($c(tot))}</div><p class="small muted" style="margin:3px 0 0">a month, ${esc($m(tot*12))} a year</p></div>
+   ${ask.length?`<div class="card"><h3 style="margin:0">Did you cancel ${ask.length===1?'this':'these'}?</h3><p class="small muted" style="margin:2px 0 0">Not in your total until you answer.</p>${ask.map(aq).join('')}</div>`:''}
+   ${chk.length?`<div class="card"><h3 style="margin:0">${chk.length===1?'Is this a subscription?':'Are these subscriptions?'}</h3>${chk.map(q).join('')}</div>`:''}
+   <div class="card fl"><div class="spx-h3 spx-pad"><h3>Paying now</h3>${ro?'':'<button type="button" class="linkbtn" id="subNew">Add one</button>'}</div>${live.map(row).join('')||'<p class="muted spx-pad" style="margin:0">None found yet.</p>'}</div>
+   ${gone.length?`<div class="card fl"><details class="sub-d" data-subx="*gone" ${SUBX.has('*gone')?'open':''}><summary class="fl-r"><span><b>Cancelled</b><span class="small muted">${gone.length} you told us about</span></span><span class="fl-v"><i aria-hidden="true">›</i></span></summary>${gone.map(i=>`<div class="fl-r"><span><b>${esc(i.name)}</b><span class="small muted">Was ${esc($c(i.price))} a month</span></span>${ro?'':`<button type="button" class="linkbtn" data-subkeep="${esc(i.keys.join('|'))}">Still paying</button>`}</div>`).join('')}</details></div>`:''}
+   <p class="small muted">${A.upTo?`Checked up to ${esc(new Date(A.upTo+'T12:00').toLocaleDateString('en-CA',{month:'long',day:'numeric'}))}, the last charge on your statements.`:'Add a statement and the app will find your subscriptions.'}${A.dupes?` ${A.dupes} duplicate charge${A.dupes===1?'':'s'} counted once.`:''}</p>
+   ${ro||!A.items.length?'':'<p style="margin:0"><button type="button" class="linkbtn" id="subWarren">Ask Warren to check these</button> <span class="small muted" id="subWMsg" role="status"></span></p>'}`}
+document.addEventListener('click',async e=>{const g=e.target.closest?.('[data-subgone]'),k=e.target.closest?.('[data-subkeep]');if(!g&&!k)return;const b=g||k,K=(g?g.dataset.subgone:k.dataset.subkeep).split('|'),st=S.settings||{},was={subsGone:st.subsGone||{},subsAlive:st.subsAlive||{}},G={...was.subsGone},L={...was.subsAlive};b.disabled=true;
+  for(const x of K){if(g){G[x]=todayStr();delete L[x]}else delete G[x]}if(k)L[K[0]]=todayStr();
+  try{await write('app/settings',{subsGone:G,subsAlive:L},true);offerUndo(g?'Marked as cancelled':'Counted again',()=>write('app/settings',was,true))}catch(x){b.disabled=false}});
 
 /* ---------- First day: only for households set up with the new sign-up (settings.setup) ---------- */
 const SETUP=()=>CORP?null:(S.settings?.setup||null);
@@ -6558,7 +6642,7 @@ function renderCorpPL(){const el=$('#corpPL');if(!el||!CORP||LITE)return;el.clas
    ${cs.length?`<h3 class="fl-h">Where the costs went</h3>${cs.map(([c,v])=>`<button type="button" class="fl-r" data-catopen="${esc(c)}"><span><b>${esc(catName(c))}</b></span><span class="fl-v">${esc($m(v))} <i aria-hidden="true">›</i></span></button>`).join('')}`:''}`}
 document.addEventListener('click',e=>{const b=e.target.closest?.('[data-aside]');if(!b)return;const A=corpAside(b.dataset.aside),old=A.L.reduce((a,x)=>a+Math.max(0,x.profit)*CORPTAX.sbr,0),free=old-A.tax,sg=v=>(v<-.5?'−':'')+$m(Math.abs(v)),rows=A.L.filter(x=>Math.abs(x.profit)>.5);
   openFs({title:'Tax to set aside',sub:`${esc($m(A.tax))} for the year so far, at ${(CORPTAX.sbr*100).toFixed(1)}%. Your accountant works out the final amount.`,back:'[data-aside]',html:`<div class="scroll" style="margin-top:12px"><table class="chg al-t"><thead><tr><th>Month</th><th class="n">Profit</th><th class="n">Tax</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${esc(mLabel(x.k))}</td><td class="n${x.profit<0?' neg':''}">${esc(sg(x.profit))}</td><td class="n${x.tax<-.5?' pos':''}">${esc(sg(x.tax))}</td></tr>`).join('')||'<tr><td colspan="3">Nothing logged yet this year.</td></tr>'}<tr class="tot"><td><b>Year so far</b></td><td class="n"><b>${esc(sg(A.profit))}</b></td><td class="n"><b>${esc($m(A.tax))}</b></td></tr></tbody></table></div>${free>=1?`<p class="rq-n"><b>${esc($m(free))} less than month by month.</b> A month with a loss lowers the tax on the others.</p>`:''}`})});
-document.addEventListener('click',e=>{if(e.target.closest?.('[data-pltx]'))goTo('#spending','#txTable')});
+document.addEventListener('click',e=>{if(e.target.closest?.('[data-pltx]')){spFilter('');location.hash='#splist'}});
 /* Wealth */
 function renderCorpWealth(el){const n=netWorth(),q=corpEquity(),nd=S.debts.filter(d=>(+d.balance||0)>0).length,has=S.accounts.length||S.holdings.length||S.debts.length||q.sh.owedToYou||q.sh.youOwe,P=[...S.nwhist].filter(p=>p.nw!=null).sort((a,b)=>a.id<b.id?-1:1),b0=P.filter(p=>p.id<todayStr().slice(0,8)+'01').pop(),ch=b0?Math.round(n.nw-(+b0.nw||0)):0;
   const add=(id,t)=>S.canWrite===false?'':`<button type="button" class="linkbtn" data-wadd="${id}" aria-label="${t}">Add</button>`,R=(h,t,s,v,id,go)=>v!=null?`<a class="fl-r" href="${h}" ${go?`data-wgo="${go}"`:''}><span><b>${t}</b><span class="small muted">${s}</span></span><span class="fl-v">${v} <i aria-hidden="true">›</i></span></a>`:`<div class="fl-r"><span><b>${t}</b><span class="small muted">${s}</span></span>${add(...id)}</div>`;
@@ -7103,7 +7187,7 @@ document.addEventListener('click',async e=>{const a=e.target.closest('[data-rapp
   db.doc('app/inscoach').onSnapshot(s=>{S.inscoach=s.exists?s.data():null;if(S.loaded&&/^#(insurance|coach)$/.test(location.hash)&&!$('#insWarren')?.disabled)try{renderInsurance()}catch(e){}},()=>{});
   db.collection('checks').onSnapshot(s=>{S.checks=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded&&/^#(invest|research)$/.test(location.hash))renderChecks()},()=>{});
   db.collection('files').onSnapshot(s=>{S.files=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded){renderDocs();if(location.hash==='#taxes')renderTaxDocs()}},()=>{});
-  db.collection('budgets').onSnapshot(s=>{const m={};s.docs.forEach(d=>m[d.id]=d.data());S.budgets=m;if(S.loaded){syncBudgetSnap();if(location.hash==='#spending')renderSpending()}},()=>{});
+  db.collection('budgets').onSnapshot(s=>{const m={};s.docs.forEach(d=>m[d.id]=d.data());S.budgets=m;if(S.loaded){syncBudgetSnap();if(/^sp/.test(pageOf()))renderSpending()}},()=>{});
   db.collection('slips').onSnapshot(s=>{S.slips=s.docs.map(d=>({id:d.id,...d.data()}));if(S.loaded)render()},()=>{});
   db.doc('app/taxstatus').onSnapshot(s=>{S.taxstatus=s.exists?s.data():{};if(S.loaded)render()},()=>{});
   db.doc('app/taxcoach').onSnapshot(s=>{S.taxcoach=s.exists?s.data():null;if(S.loaded)render()},()=>{});
