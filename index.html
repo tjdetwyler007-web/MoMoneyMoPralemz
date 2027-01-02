@@ -924,7 +924,7 @@ body:has(#menuDim:not([hidden])) #askBtn{display:none!important}
 body.corp :is(#corpToday,#corpPassive,#corpPL,#corpTax,#corpSHL){margin-bottom:14px}body.corp #v-taxes>.row{margin-bottom:12px}:is(#corpPL,#corpPL2,#corpTax,#corpPassive,.esop-top) .kv{display:flex!important;flex-direction:row!important;justify-content:space-between;gap:12px;align-items:baseline;padding:4px 0}:is(#corpPL,#corpTax) .kv b{white-space:nowrap}
 .esop-plans{margin-top:12px}#wMore{display:block;margin:8px auto 0;min-height:44px;font-weight:700}
 body.nowarren :is(#taxBtns,#invWarren,#wReports,#askBtn,#insWarren,#pvAI,[data-askabout],[data-sgask],[data-nwarren],#morePanel a[data-v=coach],#sugGo){display:none!important}
-/* ---------- 2027-01-02a: holdings and Check an investment ---------- */
+/* ---------- 2027-01-02b: holdings and Check an investment ---------- */
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.ck-row{display:flex!important;align-items:center;padding:0!important;border:0!important;border-top:1px solid var(--line)!important;border-radius:0!important;box-shadow:none!important;background:none!important;margin:0!important}.ck-row .fl-r{border-top:0!important;padding-left:0!important;flex:1;min-width:0}
 .inv-g{display:flex;flex-direction:column;gap:16px}.inv-g>*,.inv-l>*{min-width:0;margin:0!important}.inv-l{display:contents}#invOverview{order:1!important}.inv-g>div:not(.inv-l){order:2!important}#mixCard{order:3!important}@media(min-width:1000px){.inv-g{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);align-items:start}.inv-l{display:grid;gap:16px;align-content:start}}#gTiles .ghost,#chkOut .ad-2 .ghost,#hvDlg .ghost{border:1px solid light-dark(#8a9184,#5d6458)!important}#chkClose{white-space:nowrap;width:auto!important;flex:none}
 .gb-r{display:flex;justify-content:space-between;gap:12px;padding:6px 0;font-size:var(--fb,15px)}.gb-r b{white-space:nowrap}.gb-r>*{min-width:0}.gb-r>.num,.gb-r>:last-child{flex:none}.fl .pos,.hgroup .pos,.hv-l .pos{color:light-dark(#1f7a38,#5fd17f)}.fl .neg,.hgroup .neg{color:light-dark(#b3122f,#ff8a98)}
@@ -1064,7 +1064,7 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulati
  .au{display:block;min-height:0}.au-l{padding:max(26px,env(safe-area-inset-top)) 20px 26px;border-radius:0 0 26px 26px}.au-l h1{font-size:34px;margin-top:18px}.au-ph{display:none}.au-r{padding:26px 20px calc(24px + env(safe-area-inset-bottom))}.au-f h2{font-size:28px;margin-bottom:16px}}
 @media(max-width:899px) and (max-height:640px){.hw-top{padding-top:4px}.hw-n{font-size:min(25vw,96px)!important}.hw-a1,.hw-a2{font-size:17px}.hw-a2{min-height:1.25em}.hw-rows{margin-top:2px;gap:0}.hw-note{font-size:13px;margin:0 0 6px!important}.hw .hw-go .hw-ink{min-height:48px!important}.hw .hw-go .hw-out{min-height:44px!important}.hw-cols{padding-top:0;padding-bottom:0}}
 .su-est{display:grid;gap:8px;background:var(--soft);border-radius:14px;padding:12px;margin:10px 0 0}.su-est label{display:grid;gap:4px;font-weight:600;font-size:var(--fs,14px)}
-/* ---------- 2027-01-02a: what's new, money warnings, quick messages ---------- */
+/* ---------- 2027-01-02b: what's new, money warnings, quick messages ---------- */
 .toast,.undo{inset:auto auto 22px 50%;margin:0;border:0;width:max-content;max-width:min(560px,calc(100vw - 24px));box-sizing:border-box;background:light-dark(#141614,#f5f6f3);color:light-dark(#f5f6f3,#141614);border-radius:14px;padding:6px 8px 6px 16px;min-height:52px;display:flex;align-items:center;justify-content:space-between;gap:14px;font:600 var(--fb,15px)/1.35 Inter,system-ui,sans-serif;box-shadow:0 10px 30px rgba(0,0,0,.35);z-index:60;visibility:hidden}.toast{padding-right:16px}.toast:has(button:not([hidden])){padding-right:8px}.toast.on,.undo.on{visibility:visible;pointer-events:auto}.toast.bad{outline:2px solid #ff5d73}.toast.up{bottom:88px}
 .toast button,.undo button{background:none!important;border:0!important;box-shadow:none!important;color:light-dark(#c5fa54,#3d6200)!important;font-weight:800;min-height:44px!important;padding:0 12px;border-radius:10px;flex:none;white-space:nowrap}.toast button[hidden]{display:none}
 @media(max-width:760px){.toast,.undo{width:calc(100vw - 24px)}.toast.up{bottom:calc(150px + env(safe-area-inset-bottom))!important}}
@@ -1171,6 +1171,13 @@ html{-webkit-text-size-adjust:100%;text-size-adjust:100%;touch-action:manipulati
 .ap-q{border:1.5px solid light-dark(#d9a53a,#6d5420)!important;background:light-dark(#fff6e0,#1f180b)!important;border-radius:16px;padding:14px 16px!important;margin:0 0 12px}.ap-q>b{color:light-dark(#6a4700,#ffdd95)}.ap-q p{margin:3px 0 10px}.ap-q>button{width:100%;min-height:48px;margin-top:8px}.ap-q .fl-r{padding-inline:0!important;background:none!important}.ap-w{color:light-dark(#7a5200,#ffdd95);font-weight:600}
 .dq-w{display:flex;justify-content:space-between;align-items:center;min-height:56px;color:inherit;text-decoration:none;border-top:1px solid var(--line);margin-top:12px}.dq-w small{display:block;color:var(--mut)}.dq-w i{font-style:normal;font-size:20px;color:light-dark(#426300,#c5fa54)}
 .ds-c{padding:2px 16px!important}.ds-r{display:flex!important;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line);margin:0;font-weight:400}.ds-r:first-child{border-top:0}.ds-r>span:first-child{min-width:0;overflow-wrap:anywhere}.ds-r b{display:block;font-weight:650}.ds-r small{display:block}.ds-r select{width:auto!important;min-height:44px}.ds-i{position:relative;flex:none}.ds-i i{position:absolute;left:12px;top:50%;transform:translateY(-50%);font-style:normal;color:var(--mut)}.ds-i input{width:136px!important;min-height:46px;text-align:right;padding-left:24px!important;font-weight:650}.ds-i input[aria-invalid=true]{border-color:light-dark(#b3152c,#ff9aa5)!important}
+.df-h{display:grid;justify-items:center;gap:2px}.df-h>label{color:var(--mut);font-size:var(--fb,15px)}.df-v{display:inline-flex;align-items:baseline;border-bottom:3px solid light-dark(#5f8f0a,#c5fa54);padding:0 8px;max-width:100%}.df-v i{font-style:normal;font-size:42px;font-weight:800;line-height:1.15}#debtDlg#debtDlg .df-v input{border:0!important;background:none!important;box-shadow:none!important;outline:0;padding:0!important;min-height:54px;font-size:42px!important;font-weight:800;letter-spacing:-.04em;width:2ch;min-width:1.2ch;max-width:100%;text-align:left}.df-v:focus-within{background:light-dark(#edf8d9,#1f2713);border-bottom-width:5px;margin-bottom:-2px;border-radius:10px 10px 0 0}
+.df-sl{position:relative;width:100%;padding:6px 0 24px}.df-sl[hidden]{display:none}.df-sl input{width:100%!important;min-height:44px!important;margin:0;display:block;padding:0!important}.df-sl i{position:absolute;top:18px;width:3px;height:20px;border-radius:2px;background:light-dark(#8a5a00,#ffdd95);pointer-events:none;transform:translateX(-50%)}.df-sl small{position:absolute;top:48px;white-space:nowrap;font-size:var(--fm,13px);font-weight:600;color:light-dark(#7a4f00,#ffdd95)}
+#debtForm .df-h .df-b{width:100%;box-sizing:border-box;margin-top:10px}.df-b.low{background:light-dark(#fff4dd,#1f180b)!important;border-color:light-dark(#d9a441,#6d5420)!important}.df-b.low>b{color:light-dark(#7a4f00,#ffdd95)}.df-b button{margin-top:8px;min-height:46px;width:100%}
+.df-r label>span:first-child{min-width:0;flex:0 1 auto}.df-r label small{display:block;font-weight:400;color:var(--mut);font-size:var(--fm,13px)}.df-r label[hidden],.df-r button[hidden]{display:none!important}.df-i{display:flex;align-items:center;justify-content:flex-end;gap:1px;flex:1 1 45%;min-width:0;font-weight:600}.df-i i{font-style:normal;font-size:16px}.df-i:has(input:placeholder-shown) i{color:var(--mut)}.df-i:has([name=dfMin]:placeholder-shown:not([placeholder='0'])) i{display:none}#debtDlg .df-r .df-i input{width:auto;field-sizing:content;min-width:1.5ch;max-width:100%;font-weight:600}@supports not (field-sizing:content){#debtDlg .df-r .df-i input{width:7.5em}}.df-r input::placeholder{color:var(--mut);opacity:1;font-weight:500}.df-r .linkbtn{width:100%;min-height:48px;border-top:1px solid var(--line)!important;border-radius:0;justify-content:center}
+#debtForm input[role=switch]{appearance:none;-webkit-appearance:none;flex:none;width:48px!important;min-width:48px!important;max-width:none!important;height:28px!important;min-height:28px!important;max-height:none!important;border-radius:99px!important;border:0!important;background:light-dark(#8b9285,#4b5148)!important;position:relative;margin:0;cursor:pointer;padding:0!important}#debtForm input[role=switch]:after{content:'';position:absolute;left:3px;top:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .15s}#debtForm input[role=switch]:checked{background:light-dark(#4b7a00,#c5fa54)!important}#debtForm input[role=switch]:checked:after{transform:translateX(20px);background:light-dark(#fff,#111)}#debtForm input[role=switch]:focus-visible{outline:3px solid light-dark(#4b7a00,#c5fa54);outline-offset:2px}
+.df-d>summary{display:flex;align-items:center;gap:8px;min-height:48px;cursor:pointer;list-style:none;font-size:var(--fb,15px)}.df-d>summary::-webkit-details-marker{display:none}.df-d>summary small{color:var(--mut);flex:1;min-width:0;font-size:var(--fs,14px)}.df-d>summary:after{content:'›';color:light-dark(#426300,#c5fa54);font-size:20px;font-weight:700}.df-d[open]>summary:after{transform:rotate(90deg)}
+.df-sv{position:sticky;bottom:0;z-index:2;padding:8px 0 10px;background:var(--card)}.df-sv:after{content:'';position:absolute;left:-2px;right:-2px;top:100%;height:60px;background:inherit;pointer-events:none}.df-sv .go{width:100%;min-height:52px}#dfErr[hidden]{display:none}.bd-h{display:flex;justify-content:space-between}.tw-c{margin:12px 16px 14px;padding:13px 14px;border-radius:14px;background:light-dark(#fff4dd,#1f180b);border:1px solid light-dark(#d9a441,#6d5420)}.tw-c p{margin:3px 0 10px}.tw-c button{width:100%;min-height:46px}.tw-c button+button{margin-top:8px}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -1428,7 +1435,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc"><summary><span>Net worth over time</span><span class="acc-s">saved once a day</span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
     <div class="acc-b"><div class="fig" style="min-height:220px"><svg id="nwChart" aria-label="Net worth over time"></svg></div></div></details>
   <details class="card acc"><summary><span>Cash buffer</span><span class="acc-s" id="sumBuf"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary>
-    <div class="acc-b"><p class="small" style="margin-top:0"><span class="hh">How much you always keep in chequing for bills and surprises. Anything above it in a no-interest account is flagged as idle. Leave blank to use one month of bills and minimum payments.</span><span class="co">How much always stays in the business account for costs and payroll. Anything above it that earns no interest is flagged as idle. Leave blank to use one month of costs.</span></p>
+    <div class="acc-b"><p class="small" style="margin-top:0"><span class="hh">How much you always keep in chequing for bills and surprises. Anything above it in a no-interest account is flagged as idle. Leave blank to use one month of bills and debt payments.</span><span class="co">How much always stays in the business account for costs and payroll. Anything above it that earns no interest is flagged as idle. Leave blank to use one month of costs.</span></p>
     <label style="max-width:240px">Buffer $<input type="number" step="any" inputmode="decimal" id="bufIn"></label></div></details>
   </div>
 </section>
@@ -1705,7 +1712,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <details class="card acc hh" id="hhCard"><summary><span>Household</span><span class="acc-s" id="sumHH"></span><svg class="chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg></summary><div class="acc-b">
     
     <p class="small" style="margin:0 0 8px">Signed in as <b id="hhEmail"></b> · this login is <b id="meWho">not linked yet</b> <button type="button" class="ghost small" id="meChange" style="min-height:28px;padding:0 10px">Change</button></p><p class="small muted" style="margin:-4px 0 8px">Each person signs in with their own login and sees the same household numbers. Every change shows who made it.</p>
-    <p class="small muted" style="margin:0 0 8px">App version <b>2027-01-02a</b></p>
+    <p class="small muted" style="margin:0 0 8px">App version <b>2027-01-02b</b></p>
     <p class="small muted wusage" style="margin:0 0 8px"></p>
     <div class="hh-inv"><b>Invite someone</b><p class="small muted">They open the link, create their own login and see this household.</p><button type="button" class="go" data-nd="invite">Send an invite link</button><p class="small muted">Or give them this code: <b class="num" id="hhCode"></b> <span id="hhCodeNote"></span> <button type="button" class="lbtn" id="hhNewCode">New code</button></p></div>
     <div id="hhMembers" style="margin:0 0 12px"></div>
@@ -1732,31 +1739,35 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <p class="small" id="wpMsg" style="margin:10px 0 0;min-height:1em" role="status"></p>
   <div class="row" style="justify-content:flex-end;gap:8px;margin-top:12px"><button type="button" class="ghost" id="wpCancel">Cancel</button><button type="button" id="wpGo" class="danger" disabled>Delete forever</button></div>
 </div></dialog>
-<dialog id="debtDlg" class="sheet"><form class="dlg" id="debtForm">
-  <h2 style="font-size:var(--fh,24px);margin:0" id="dfTitle">Add a debt</h2>
-  <fieldset class="df-s"><legend class="sr-only">What is it?</legend><label><input type="radio" name="dfSeg" value="card"><span>Card</span></label><label><input type="radio" name="dfSeg" value="loan"><span>Loan</span></label><label><input type="radio" name="dfSeg" value="loc"><span>Line of credit</span></label><label><input type="radio" name="dfSeg" value="tax"><span>CRA</span></label></fieldset>
+<dialog id="debtDlg" class="sheet" aria-labelledby="dfTitle"><form class="dlg" id="debtForm" novalidate>
+  <div class="row" style="flex-wrap:nowrap"><h2 id="dfTitle" tabindex="-1" style="min-width:0;overflow-wrap:anywhere;outline:0">Add a debt</h2><button type="button" class="linkbtn" id="dfCancel">Close</button></div>
+  <fieldset class="df-s" id="dfSegs"><legend class="sr-only">What is it?</legend><label><input type="radio" name="dfSeg" value="card"><span>Card</span></label><label><input type="radio" name="dfSeg" value="loan"><span>Loan</span></label><label><input type="radio" name="dfSeg" value="loc"><span>Line of credit</span></label><label><input type="radio" name="dfSeg" value="tax"><span>CRA</span></label></fieldset>
   <select name="dfCat" id="dfCat" hidden aria-hidden="true" tabindex="-1"><option value="card">Credit card</option><option value="tax">Taxes owed (CRA)</option><option value="loc">Line of credit</option><option value="student">Student loan</option><option value="vehicle">Vehicle loan / lease</option><option value="other">Other loan</option></select>
-  <div class="df-m">
-    <label id="dfLoanL" hidden>Kind of loan<select id="dfLoan"><option value="vehicle">Vehicle loan or lease</option><option value="student">Student loan</option><option value="other">Another loan</option></select></label>
-    <label>Name<input name="dfName" required maxlength="60" autocomplete="off" placeholder="e.g. TD Visa"></label>
-    <div class="df-2"><label>You owe<input name="dfBal" type="number" step="any" min="0" inputmode="decimal" required placeholder="$"></label>
-    <label>Interest rate, %<input name="dfRate" type="number" step="any" min="0" inputmode="decimal" placeholder="If you know it"></label></div>
-    <label id="dfPayL">You pay a month<input name="dfPay" type="number" step="any" min="0" inputmode="decimal" placeholder="$"></label>
+  <div class="df-h" id="dfHero"><label for="dfPay" id="dfPayL">You pay each month</label><div class="df-v"><i aria-hidden="true">$</i><input id="dfPay" name="dfPay" type="text" inputmode="decimal" autocomplete="off" placeholder="0" data-dfm></div>
+    <div class="df-sl" id="dfSl" hidden><input type="range" id="dfRange" aria-label="You pay each month"><i id="dfTk" aria-hidden="true"></i><small id="dfTl"></small></div>
+    <div class="ad-box df-b" id="dfBox" aria-live="polite" hidden></div></div>
+  <div class="te-f df-r" id="dfRows">
+    <label id="dfLoanL" hidden><span>Kind of loan</span><select id="dfLoan"><option value="vehicle">Vehicle</option><option value="student">Student</option><option value="other">Another loan</option></select></label>
+    <label id="dfNameL"><span>Name</span><input name="dfName" maxlength="60" autocomplete="off" placeholder="e.g. TD Visa"></label>
+    <label><span>You owe</span><span class="df-i"><i aria-hidden="true">$</i><input name="dfBal" type="text" inputmode="decimal" autocomplete="off" placeholder="0" data-dfm></span></label>
+    <label><span>Interest rate</span><span class="df-i"><input name="dfRate" type="text" inputmode="decimal" autocomplete="off" placeholder="If you know it"><i aria-hidden="true">%</i></span></label>
+    <label id="dfMinL" hidden><span>Minimum<small id="dfMinH"></small></span><span class="df-i"><i aria-hidden="true">$</i><input name="dfMin" type="text" inputmode="decimal" autocomplete="off" placeholder="" data-dfm></span></label>
+    <label><span>Paid automatically<small id="dfAutoH"></small></span><input type="checkbox" role="switch" name="dfAuto" id="dfAuto"></label>
   </div>
-  <div class="ad-box df-b" id="dfBox" aria-live="polite" hidden></div>
-  <details class="fs-mu df-d" id="dfMore"><summary><b>More details</b><span class="small muted">Automatic payments, whose it is, limit, notes</span></summary><div class="df-m">
-    <label class="be-s"><span><b>My bank pays this automatically</b><span class="small muted" id="dfAutoH">You set the amount and day next.</span></span><input type="checkbox" name="dfAuto" id="dfAuto"></label>
-    <label>Whose is it?<select name="dfOwner" data-people="Joint"></select></label>
-    <label>Kind of payment<select name="dfType" id="dfType"><option value="minimum">Minimum payment (card)</option><option value="amortizing">Pays down the balance</option><option value="interest-only">Interest only</option><option value="none">No set payment</option></select></label>
-    <div class="df-2"><label>Someone else pays a month<input name="dfCoPay" type="number" step="any" min="0" inputmode="decimal" placeholder="$"></label>
-    <label>Who?<input name="dfCoPayer" maxlength="40" placeholder="e.g. a parent"></label></div>
-    <label>Credit limit<input name="dfLimit" type="number" step="any" min="0" inputmode="decimal" placeholder="$"></label>
-    <label>Interest-only ends<input name="dfConv" type="month"></label>
-    <label id="dfStartL">Owed when you started<input name="dfStart" type="number" step="any" inputmode="decimal" min="0"><span class="small muted">For progress only. Leave blank to start from today’s balance.</span></label>
-    <label class="be-s"><span><b>The rate moves with prime</b></span><input type="checkbox" name="dfVar" id="dfVar"></label>
-    <label>Note<input name="dfNote" maxlength="200"></label>
+  <details class="df-d" id="dfMore"><summary><b>More</b><small id="dfMoreT"></small></summary><div class="te-f df-r" id="dfMoreIn">
+    <label><span>Whose</span><select name="dfOwner" data-people="Joint"></select></label>
+    <label data-dff="loan"><span>Your payment</span><select name="dfType" id="dfType"><option value="amortizing">Pays it down</option><option value="interest-only">Covers interest only</option><option value="minimum">Minimum</option><option value="none">None set</option></select></label>
+    <label data-dff="io"><span>Interest-only ends</span><input name="dfConv" type="month"></label>
+    <label data-dff="co"><span>Someone else pays<small>Each month</small></span><span class="df-i"><i aria-hidden="true">$</i><input name="dfCoPay" type="text" inputmode="decimal" autocomplete="off" placeholder="0" data-dfm></span></label>
+    <label data-dff="co"><span>Who?</span><input name="dfCoPayer" maxlength="40" autocomplete="off" placeholder="e.g. a parent"></label>
+    <label data-dff="limit"><span>Credit limit</span><span class="df-i"><i aria-hidden="true">$</i><input name="dfLimit" type="text" inputmode="decimal" autocomplete="off" placeholder="Not set" data-dfm></span></label>
+    <label data-dff="var"><span>Rate moves with prime</span><input type="checkbox" role="switch" name="dfVar" id="dfVar"></label>
+    <label id="dfStartL"><span>Owed when you started</span><span class="df-i"><i aria-hidden="true">$</i><input name="dfStart" type="text" inputmode="decimal" autocomplete="off" placeholder="0" data-dfm></span></label>
+    <label><span>Note</span><input name="dfNote" maxlength="200" autocomplete="off"></label>
+    <button type="button" class="linkbtn" id="dfKind">Change the kind of debt</button>
   </div></details>
-  <div class="row" style="gap:8px;flex-wrap:nowrap"><button type="button" class="ghost" id="dfCancel">Cancel</button><button class="go" type="submit" style="flex:1" id="dfSave">Save</button></div>
+  <p class="small neg" id="dfErr" role="alert" hidden></p>
+  <div class="df-sv"><button class="go" type="submit" id="dfSave">Save</button></div>
 </form></dialog>
 <dialog id="inboxDlg" aria-labelledby="wnT"><div class="dlg" id="inboxList"></div></dialog>
 <dialog id="chgDlg"><div class="dlg">
@@ -1768,7 +1779,7 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
   <div class="form"><label>Amount paid $<input type="number" step="any" inputmode="decimal" min="0" id="payAmt" required></label><label>Date<input type="date" id="payDate"></label><label>Note<input id="payNote" placeholder="optional"></label><label>Paid from<select id="payFrom"><option value="">Not tracked here</option></select></label></div>
   <label style="display:flex;gap:8px;align-items:center;font-weight:500;color:var(--ink)"><input type="checkbox" id="payReduce" style="width:20px;min-height:0"> Lower the balance</label>
   <p class="small muted" id="payHint" style="margin:0"></p>
-  <label class="hh" style="display:flex;gap:8px;align-items:flex-start;font-weight:500;color:var(--ink)"><input type="checkbox" id="payFromSpend" style="width:20px;min-height:0;margin-top:2px"> <span>This came out of everyday spending money<br><span class="small muted">Tick this for payments above your plan, paid from everyday money. It lowers this month's spending budget and today's amount. Leave it unticked for minimum payments and your plan's extra, which are already set aside.</span></span></label>
+  <label class="hh" style="display:flex;gap:8px;align-items:flex-start;font-weight:500;color:var(--ink)"><input type="checkbox" id="payFromSpend" style="width:20px;min-height:0;margin-top:2px"> <span>This came out of everyday spending money<br><span class="small muted">Tick this for payments above your plan, paid from everyday money. It lowers this month's spending budget and today's amount. Leave it unticked for your regular payments and your plan's extra, which are already set aside.</span></span></label>
   <div class="row"><button type="button" class="ghost" id="payCancel">Cancel</button><button class="go" type="submit">Save payment</button></div></form></dialog>
 <dialog id="acctDlg"><form class="dlg" id="acctForm">
   <h2 style="font-size:var(--fh,26px)" id="afTitle">Add an account</h2>
@@ -1850,9 +1861,9 @@ btns.forEach(btn=>btn.addEventListener('click',()=>apply(NEXT[mode])));
 <div class="toast" id="toast" popover="manual" role="status"><span id="toastT"></span><button type="button" id="toastB" hidden></button></div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=2027-01-02a"></script>
-<script src="shim.js?v=2027-01-02a"></script>
-<script src="app.js?v=2027-01-02a"></script>
+<script src="config.js?v=2027-01-02b"></script>
+<script src="shim.js?v=2027-01-02b"></script>
+<script src="app.js?v=2027-01-02b"></script>
 <dialog id="billsDlg"><div class="dlg" id="billsBody"></div></dialog>
 <dialog id="limitsDlg"><div class="dlg" id="limitsBody"></div></dialog>
 <dialog id="trackDlg"><div class="dlg" id="trackBody"></div></dialog>
